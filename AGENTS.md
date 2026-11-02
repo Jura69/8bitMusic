@@ -1,0 +1,63 @@
+# AGENTS.md — Ngữ cảnh và Bất biến cho Worker AGY (8bitMusic)
+
+Tài liệu này là nguồn ngữ cảnh bắt buộc phải đọc đầu tiên cho mọi worker AGY làm việc trong repository `8bitMusic`.
+
+## 1. Thiết lập Shell & Lệnh Build / Test / Lint
+
+Đầu **mỗi** phiên PowerShell, bắt buộc nạp PATH cho Cargo:
+
+```powershell
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+```
+
+Các lệnh kiểm tra chuẩn (phải chạy `npm run build` trong `app/` trước khi chạy `clippy`/`build` toàn workspace vì `tauri::generate_context!` cần `app/dist`):
+
+```powershell
+# Build frontend
+cd app && npm.cmd ci && npm.cmd run build && cd ..
+
+# Format, Lint, Test, License
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo deny check licenses
+
+# Test phần cứng (chỉ chạy khi task có nhãn [HW], luôn đơn luồng)
+cargo test --workspace --features hw-tests -- --test-threads=1
+```
+
+## 2. Bất biến xuyên suốt (Non-Negotiable Constraints)
+
+- **Giấy phép & Thương hiệu:** Toàn bộ workspace dùng `GPL-3.0-or-later`. Mọi file `.rs` phải mở đầu bằng `// SPDX-License-Identifier: GPL-3.0-or-later`. Tên sản phẩm (`8bitMusic`) tuyệt đối **không** chứa chữ `"ASIO"` (điều khoản thương hiệu Steinberg).
+- **Chế độ độc quyền (Exclusive):** Không viết code kernel; không bao giờ âm thầm fallback sang WASAPI shared mode; tuyệt đối không bật cờ `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM` hoặc `AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY`.
+- **Đường dữ liệu Bit-Perfect:** Nguồn lossless (PCM/FLAC/ALAC/WAV/AIFF/DSD) **không bao giờ** đi qua biến đổi số thực (`f32`/`f64`). Ngoại lệ duy nhất là nguồn vốn đã là float hoặc lossy (MP3/AAC/WAV float): lượng tử hóa sang số nguyên (`i32` ưu tiên, rơi về `i24`) và huy hiệu **không bao giờ** báo bit-perfect.
+- **Quy tắc luồng thời gian thực (RT):** Luồng callback/render RT không cấp phát bộ nhớ (`Vec`, `Box`, `String`, `format!`), không khóa (`Mutex`, `RwLock`), không gọi I/O hay IPC, không `unwrap`/`expect`/`panic`. Giao tiếp với luồng điều khiển chỉ đi qua `rtrb` (SPSC wait-free) và các biến nguyên tử trong `OutputShared`.
+- **Ranh giới đa nền tảng:** `bitmusic-engine-core` hoàn toàn độc lập nền tảng, không chứa bất kỳ kiểu hay phụ thuộc riêng nào của Windows (được bảo vệ bởi job CI `core-portability` trên Ubuntu).
+- **FFI & Unsafe:** Không dùng crate `asio-sys`; tự viết FFI tối thiểu qua vtable COM `IASIO`. Mọi khối `unsafe` bắt buộc có chú thích `// SAFETY:` giải thích điều kiện bất biến; bật `unsafe_op_in_unsafe_fn = "deny"`.
+- **DoP Opt-in:** Chỉ gửi khung DoP tới thiết bị đã được bật cờ opt-in DoP theo thiết bị (`dop_enabled_for_device`).
+
+## 3. Đặc tính phần cứng mục tiêu (SHANLING ONIX Alpha XI1)
+
+- **Định danh thiết bị:**
+  - WASAPI Endpoint ID: `{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}`
+  - ASIO Driver Name: `"ONIX_XI1 ASIO"` (phiên bản driver đã kiểm: `6.0.1.4031`; nếu đổi bản driver phải chạy lại các script trong `tools/probes/`).
+- **Quirk WASAPI Exclusive:** Từ chối định dạng 24-in-32 (`container=32, valid=24`). Nguồn 24-bit bắt buộc đóng gói 3 byte (`3B/24`) hoặc mở rộng sang 32-in-32 đệm 0 ở byte thấp (`4B/32`, `valid=32`).
+- **Quirk ASIO & Native DSD:**
+  - Hỗ trợ PCM 44.1–768 kHz (`ASIOSTInt32LSB = 18`) và Native DSD64–DSD512 với kiểu mẫu `33` (`ASIOSTDSDInt8MSB1`); DSD1024 bị từ chối.
+  - `IASIO::future`: `kAsioCanDoIoFormat = 0x23112004` trả `ASE_SUCCESS` (`0x3f4847a0`), nhưng `kAsioGetIoFormat = 0x23111983` trả `ASE_NotPresent`.
+  - Quy trình chuyển DSD bắt buộc: gọi `CanDo` (`0x23112004`) → gọi `Set` (`kAsioSetIoFormat = 0x23111961`) **trước** `createBuffers` → bắt buộc kiểm tra `sampleType == 33` từ `getChannelInfo` **sau** `createBuffers` trước khi phát byte DSD.
+- **Quirk Volume phần cứng:** Dải điều chỉnh phần cứng của XI1 chỉ rộng `0,25 dB` (< ngưỡng tối thiểu `20 dB`), nên volume phần cứng trên XI1 phải khóa cứng ở **100% (0 dB)**.
+
+## 4. An toàn thính giác (Hearing Safety)
+
+- User cố định mức âm lượng trên DAC ở **28**; worker được phép chạy tự động các bài test phần cứng mà không chặn hỏi mỗi phase.
+- **Lớp bảo vệ tự động bắt buộc:**
+  - Mọi fixture phát ra phần cứng thật phải được tạo từ `hw_safe_signal()` với biên độ đỉnh **≤ -40 dBFS** (có `assert!` ngay lúc sinh).
+  - Lệnh `hw-probe play` phải từ chối mọi tệp có đỉnh > -40 dBFS trừ khi có cờ xác nhận trực tiếp từ người dùng.
+  - Chỉ **một** tiến trình/worker được mở XI1 tại một thời điểm; luôn truyền `--test-threads=1` khi chạy `hw-tests`.
+
+## 5. Quy tắc điều phối Worker Orca
+
+- **Git:** Worker **không** chạy `git commit` hay `git push` trên nhánh `main` (PM sẽ audit rồi mới commit/push). Ngoại lệ duy nhất: task chạy trên worktree con riêng (như Phase 8) được commit trên nhánh của worktree đó.
+- **Phạm vi file (Ownership):** Chỉ tạo/sửa các file liệt kê trong mục `File Inventory` của phase hiện tại. Cần chạm file ngoài phạm vi hoặc cần thay đổi chữ ký hợp đồng đã chốt ở Phase 2 (`AudioOutput`, `OutputShared`, `TapReport`/`SessionReport`, máy trạng thái RT) thì phải hỏi PM qua `orca orchestration ask` và chờ `reply` chấp thuận.
+- **Tổ chức mã nguồn & Báo cáo:** Mỗi file `.rs` không vượt quá 200 dòng (nếu lớn hơn phải tách module). Ghi báo cáo thực thi/kiểm chứng đầy đủ bằng chứng (lệnh + tóm tắt output thật) vào `plans/reports/`.

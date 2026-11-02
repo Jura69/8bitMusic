@@ -1,0 +1,34 @@
+# Rust / Cargo
+/target/
+
+# Frontend (Vite + Svelte + Tauri)
+app/node_modules/
+app/dist/
+app/.svelte-kit/
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
+*.db.bak*
+
+# Generated test fixtures (committed fixtures reside in fixtures/committed/)
+fixtures/generated/
+
+# Local AI / IDE directories
+.claude/
+.orca/
+
+# Secrets, environment files, and signing keys/certificates
+.env
+.env*
+*.pfx
+*.pem
+*.p12
+*.key
+*.cer
+*.crt
+
+# OS metadata
+.DS_Store
+Thumbs.db
