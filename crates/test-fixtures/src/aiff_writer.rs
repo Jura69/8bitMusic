@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+
+/// Encodes a positive integer sample rate into an 80-bit IEEE 754 extended big-endian float.
+fn encode_ieee80_u32(value: u32) -> [u8; 10] {
+    if value == 0 {
+        return [0u8; 10];
+    }
+    let lz = value.leading_zeros();
+    let msb = 31 - lz;
+    let exp = (16383 + msb) as u16;
+    let mantissa = u64::from(value) << (32 + lz);
+    let mut out = [0u8; 10];
+    out[0..2].copy_from_slice(&exp.to_be_bytes());
+    out[2..10].copy_from_slice(&mantissa.to_be_bytes());
+    out
+}
+
+/// Writes right-aligned signed PCM samples (`16`, `24`, or `32` bit) to a big-endian AIFF file.
+pub fn write_aiff_pcm(
+    path: &Path,
+    sample_rate: u32,
+    channels: u16,
+    bits: u8,
+    samples: &[i32],
+) -> io::Result<()> {
+    let bytes_per_sample: usize = match bits {
+        16 => 2,
+        24 => 3,
+        32 => 4,
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "unsupported AIFF PCM bit depth",
+            ));
+        }
+    };
+    if channels == 0 || !samples.len().is_multiple_of(usize::from(channels)) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "sample count is not a multiple of channel count",
+        ));
+    }
+
+    let num_frames = u32::try_from(samples.len() / usize::from(channels))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many AIFF frames"))?;
+    let pcm_bytes = u32::try_from(samples.len() * bytes_per_sample)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "AIFF payload exceeds 4 GiB"))?;
+
+    // SSND chunk has 8 bytes header (offset + blockSize) before PCM data.
+    let ssnd_size: u32 = 8 + pcm_bytes;
+    let pad_byte: u32 = ssnd_size & 1;
+    // FORM size = 4 ("AIFF") + (8 + 18 COMM) + (8 + ssnd_size + pad_byte)
+    let form_size: u32 = 4 + 26 + 8 + ssnd_size + pad_byte;
+
+    let file = File::create(path)?;
+    let mut w = BufWriter::with_capacity(64 * 1024, file);
+
+    w.write_all(b"FORM")?;
+    w.write_all(&form_size.to_be_bytes())?;
+    w.write_all(b"AIFF")?;
+
+    // COMM chunk (18 bytes)
+    w.write_all(b"COMM")?;
+    w.write_all(&18u32.to_be_bytes())?;
+    w.write_all(&(channels as i16).to_be_bytes())?;
+    w.write_all(&num_frames.to_be_bytes())?;
+    w.write_all(&i16::from(bits).to_be_bytes())?;
+    w.write_all(&encode_ieee80_u32(sample_rate))?;
+
+    // SSND chunk
+    w.write_all(b"SSND")?;
+    w.write_all(&ssnd_size.to_be_bytes())?;
+    w.write_all(&0u32.to_be_bytes())?; // offset
+    w.write_all(&0u32.to_be_bytes())?; // blockSize
+
+    match bits {
+        16 => {
+            for &s in samples {
+                w.write_all(&(s as i16).to_be_bytes())?;
+            }
+        }
+        24 => {
+            for &s in samples {
+                let be = s.to_be_bytes();
+                w.write_all(&be[1..4])?;
+            }
+        }
+        32 => {
+            for &s in samples {
+                w.write_all(&s.to_be_bytes())?;
+            }
+        }
+        _ => unreachable!(),
+    }
+
+    if pad_byte == 1 {
+        w.write_all(&[0u8])?;
+    }
+    w.flush()
+}

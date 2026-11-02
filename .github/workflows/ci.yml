@@ -27,6 +27,15 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: Cache FLAC 1.5.0 CLI
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/tools/flac-1.5.0
+          key: flac-win64-1.5.0-53f1500f0d6e7c61379d7fee50d4a9f7f504c650009506d9ba015530d76c0dde
+
+      - name: Fetch and verify FLAC 1.5.0 CLI
+        run: powershell -ExecutionPolicy Bypass -File tools/fetch-flac.ps1
+
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -63,6 +72,9 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install FLAC CLI (Ubuntu)
+        run: sudo apt-get update && sudo apt-get install -y flac
 
       - name: Test portable crates on Linux
         run: cargo test -p bitmusic-engine-core -p bitmusic-test-fixtures --locked

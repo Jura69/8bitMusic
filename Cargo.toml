@@ -19,7 +19,16 @@ publish = false
 repository = "https://github.com/Jura69/8bitMusic"
 
 [workspace.dependencies]
-symphonia = { version = "0.6.1", default-features = false }
+symphonia = { version = "0.6.1", default-features = false, features = [
+  "flac",
+  "pcm",
+  "wav",
+  "aiff",
+  "alac",
+  "isomp4",
+  "mp3",
+  "aac",
+] }
 rtrb = "0.4.1"
 md-5 = "0.10"
 wasapi = "=0.26.0"
@@ -30,6 +39,12 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 walkdir = "2.5"
 tauri = "2"
 tauri-build = "2"
+
+[profile.release]
+overflow-checks = true
+
+[profile.release.package.bitmusic-engine-core]
+overflow-checks = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
