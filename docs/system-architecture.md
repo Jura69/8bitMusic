@@ -26,7 +26,7 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 
 | Crate | Loại | Nền tảng | Trách nhiệm chính |
 |---|---|---|---|
-| `bitmusic-engine-core` | `lib` | Mọi OS (Windows, Linux, macOS) | Kiểu định dạng (`SourceFormat`, `DeviceFormat`), thương lượng định dạng (`negotiate`), đóng gói mẫu (`sample_packing`), giải mã (`PcmDecoder`, DSF/DFF), máy trạng thái vòng đọc RT (`rt_ring_reader`), kiểm chứng băm (`HashTap`), trait `AudioOutput`, `OutputShared`, `FileOutput`/`NullOutput`, `PipelineSession`. |
+| `bitmusic-engine-core` | `lib` | Mọi OS (Windows, Linux, macOS) | Kiểu định dạng (`SourceFormat`, `DeviceFormat`), thương lượng định dạng (`negotiate`), đóng gói mẫu (`sample_packing`), giải mã & đo thông số luồng thật (`PcmDecoder`, `source_spec`, DSF/DFF), máy trạng thái vòng đọc RT (`rt_ring_reader`), kiểm chứng băm (`HashTap`), trait `AudioOutput`, `OutputShared`, `FileOutput`/`NullOutput`, `PipelineSession`. |
 | `bitmusic-output-wasapi` | `lib` | `cfg(windows)` | Triển khai `AudioOutput` qua Windows WASAPI Exclusive event-driven (crate `wasapi` + `windows`). |
 | `bitmusic-output-asio` | `lib` | `cfg(windows)` | Triển khai `AudioOutput` qua vtable COM `IASIO` tự viết (PCM `Int32LSB`, DoP và Native DSD `DSDInt8MSB1` qua `ASIOFuture`). |
 | `bitmusic-library` | `lib` | Mọi OS | Quét thư mục (`walkdir`), đọc thẻ siêu dữ liệu (`lofty` + parser DSF/DFF + `id3`), lưu trữ SQLite + tìm kiếm FTS5 (`rusqlite`), quản lý và xuất nhập playlist M3U8. |
@@ -66,14 +66,16 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 
 ### 3.1. Kiểu định dạng và Thương lượng (`format.rs`, `negotiate.rs`)
 
-- `SourceKind`: `Pcm { bits }`, `Float { bits }`, `Lossy`, `Dsd { dsd_rate_hz }`.
+- `SourceKind`: `Pcm { bits }` (`bits` = độ rộng mẫu thật do decoder phát ra, hợp lệ `1..=32`), `Float { bits }`, `Lossy`, `Dsd { dsd_rate_hz }`.
 - `SourceFormat::lossless()` chỉ trả `true` cho `Pcm` và `Dsd`.
+- `NegotiateError`: `DsdRateRequiresNativeAsio`, `DopNotEnabledForDevice`, `UnsupportedChannelCount`, `UnsupportedBitDepth { bits: u8 }` (khi `bits == 0 || bits > 32`, được kiểm tra trước kênh).
 - Thứ tự ứng viên `negotiate(&SourceFormat, &NegotiateCtx) -> Result<Vec<Candidate>, NegotiateError>`:
-  - **PCM 16-bit:** `2B/16`, sau đó `4B/32` (căn trái, 2 byte thấp bằng `0x00`), `bit_perfect_possible = true`.
-  - **PCM 24-bit:** `3B/24`, sau đó `4B/32` (căn trái, 1 byte thấp bằng `0x00`), `bit_perfect_possible = true`. **Tuyệt đối không bao giờ** sinh định dạng `container_bytes = 4, valid_bits = 24` (`24-in-32`).
-  - **PCM 32-bit:** `4B/32`, `bit_perfect_possible = true`.
+  - **PCM `1..=16` bit (gồm 8-bit, 12-bit, 16-bit):** `[2B/16, 4B/32]` (căn trái trong container, các bit thấp đệm `0`), `bit_perfect_possible = true`.
+  - **PCM `17..=24` bit (gồm 20-bit, 24-bit):** `[3B/24, 4B/32]` (căn trái trong container, các bit thấp đệm `0`), `bit_perfect_possible = true`. **Tuyệt đối không bao giờ** sinh định dạng `container_bytes = 4, valid_bits = 24` (`24-in-32`).
+  - **PCM `25..=32` bit:** `[4B/32]`, `bit_perfect_possible = true`.
   - **Float / Lossy:** lượng tử hóa clamp (không dither) sang `4B/32`, sau đó `3B/24`; luôn đặt `bit_perfect_possible = false`.
   - **DSD:** ưu tiên `NativeDsd` (`1B/8` ở `dsd_rate_hz`, chỉ khi `backend == Asio` và `dsd_mode == Native`), sau đó DoP `3B/24` và `4B/32` ở `dsd_rate_hz / 16` khi `dop_enabled_for_device == true`. Nếu `dsd_rate_hz / 16 > 768_000` (DSD512+) mà không có ứng viên Native DSD → trả `Err(NegotiateError::DsdRateRequiresNativeAsio)`.
+- WAV 8-bit là unsigned (`0..=255`, điểm giữa `128`): được chuyển sang có dấu chuẩn (`u8 - 128 -> i8`) rồi căn trái trong `i32` (`<< 24`); AIFF 8-bit là signed `i8` căn trái (`<< 24`).
 - `ring_frame_bytes(&DeviceFormat)` là nguồn duy nhất quy định kích thước frame trong ring:
   - `Encoding::Pcm`: `container_bytes * channels`
   - `Encoding::Dop`: `2 * channels` (luồng RT tự đóng gói marker `0x05`/`0xFA` và byte đệm `0x00` cho `4B/32`)
@@ -82,10 +84,21 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 ### 3.2. Trait `AudioOutput`, `OpenOptions`, `TapReport` và `OutputShared` (`output.rs`, `output_shared.rs`)
 
 - Mỗi lần gọi `AudioOutput::open` bắt buộc cấp phát một `rtrb::RingBuffer<u8>` mới ở luồng non-RT (dung lượng ≈ 1 giây, làm tròn xuống bội số `ring_frame_bytes`). Nếu `open` thất bại (ví dụ lỗi thiết bị hoặc không mở được file dump ở `FileOutput`), trả lại `Consumer<u8>` qua `OpenFailure`.
-- `OpenOptions { pub hash_tap: bool, pub native_bits: Option<u8> }`: truyền tường minh bit-depth gốc của nguồn PCM (`Some(16 | 24 | 32)`) vào `HashTap` khi mở phiên (không dùng biến toàn cục) để đưa container `4B/32` về đúng độ sâu gốc; nếu `None` thì mặc định dùng `DeviceFormat::valid_bits`.
-- `TapReport::md5_device_raw`: MD5 đúng byte **dữ liệu** đã ghi vào driver (gồm marker DoP và byte đệm), không gồm im lặng do engine chèn. Chỉ commit period vào `HashTap` sau khi ghi ra driver/file thành công; nếu ghi lỗi thì tăng `OutputShared::write_failures` và bỏ qua commit period đó.
+- `OpenOptions { pub hash_tap: bool, pub native_bits: Option<u8> }`: truyền tường minh bit-depth gốc của nguồn PCM (`1..=32`) vào `HashTap` khi mở phiên (không dùng biến toàn cục); nếu `None` thì mặc định dùng `DeviceFormat::valid_bits`.
+- `HashTap` (`hash_tap.rs`):
+  - `md5_native`: băm theo đúng quy ước `STREAMINFO` của FLAC — mỗi mẫu có dấu, căn phải bằng dịch phải số học `container_bits - bits`, trích `ceil(bits / 8)` byte little-endian interleaved (xử lý theo lô trên mảng tĩnh stack, không cấp phát heap).
+  - `padding_violations`: đếm mọi mẫu có bất kỳ bit đệm thấp nào (`container_bits - bits` bit thấp) khác `0`, áp dụng cho cả container `2B/16`, `3B/24` và `4B/32` khi `bits` không chia hết cho 8 (như `12-in-16`, `8-in-16`, `20-in-24`, `20-in-32`).
+  - `md5_device_raw`: MD5 đúng byte **dữ liệu** đã ghi vào driver (gồm marker DoP và byte đệm), không gồm im lặng do engine chèn. Chỉ commit period vào `HashTap` sau khi ghi ra driver/file thành công; nếu ghi lỗi thì tăng `OutputShared::write_failures` và bỏ qua commit period đó.
 - `OutputShared` chỉ chứa đúng 15 trường nguyên tử:
   `session_generation`, `frames_played`, `data_frames`, `priming_frames`, `underruns`, `underrun_last_stream_frame`, `padding_violations`, `marker_violations`, `write_failures`, `flush_epoch_req`, `flush_epoch_ack`, `eos`, `drained`, `dsd_pause_silence`, và `error_code` (`DeviceInvalidated`, `DriverResetRequest`, `DriverOverload`, `RtStalled`).
+
+### 3.3. Đo Thông số Kỹ thuật từ Luồng Thật (`source_spec.rs`, `pcm_decoder.rs`)
+
+- Không bao giờ dùng giá trị mặc định đoán mò (`unwrap_or(16)` / `unwrap_or(32)`) khi phân loại codec: nếu `AudioCodecParameters` thiếu thông số thì đọc từ buffer giải mã đầu tiên; vẫn thiếu thì trả `Err(OutputError::DecodeError)`.
+- `MeasuredSpec { format: SourceFormat, effective_bits: Option<u8>, total_frames: u64, mismatches: Vec<SpecMismatch> }`:
+  - `analyze_source(path: &Path) -> Result<MeasuredSpec, OutputError>`: giải mã toàn bộ luồng (không phát, không qua float cho nguồn lossless) để đo `total_frames` thật, `effective_bits` (`Some(1..=32)` cho PCM khác im lặng, `None` nếu toàn im lặng hoặc nguồn Float/Lossy/DSD), và ghi nhận mọi sai lệch `SpecMismatch { field: SpecField, declared: u64, measured: u64 }` (`SampleRate`, `Channels`, `BitsPerSample`, `TotalFrames`).
+  - `PcmDecoder::measured(&self) -> MeasuredSpec`: đo tăng dần trong lúc phát và hoàn chỉnh khi giải mã tới EOF.
+  - Với codec PCM số nguyên word cố định (WAV/AIFF, mọi `CODEC_ID_PCM_*`), `SourceKind::Pcm.bits` dùng để phát và băm **luôn** bằng độ rộng word (`codec_word_bits`), không phụ thuộc `wValidBitsPerSample`/`COMM.sampleSize` khai báo hay nội dung packet; FLAC/ALAC giữ `bps` mã hóa của luồng. Trường "valid bits" khai báo chỉ dùng để đối chiếu: khi `effective_bits` đo trên toàn bộ tệp lớn hơn số khai báo thì ghi nhận `SpecMismatch { field: SpecField::BitsPerSample, declared, measured: effective }`.
 
 ### 3.3. Máy trạng thái Luồng Thời gian thực (`rt_ring_reader.rs`)
 

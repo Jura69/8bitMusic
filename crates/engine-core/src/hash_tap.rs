@@ -56,9 +56,7 @@ impl HashTap {
         }
         let slice = &bytes[..frames.saturating_mul(fb).min(bytes.len())];
         if self.data_frames > 0 && self.trailing_drain_silence > 0 {
-            self.silence_inside_data = self
-                .silence_inside_data
-                .saturating_add(self.trailing_drain_silence);
+            self.silence_inside_data += self.trailing_drain_silence;
             self.trailing_drain_silence = 0;
         }
         self.md5_device_raw.update(slice);
@@ -83,9 +81,9 @@ impl HashTap {
         }
         let slice = &bytes[..frames.saturating_mul(fb).min(bytes.len())];
         if is_streaming_underrun {
-            self.silence_inside_data = self.silence_inside_data.saturating_add(frames as u64);
+            self.silence_inside_data += frames as u64;
         } else if self.data_frames > 0 {
-            self.trailing_drain_silence = self.trailing_drain_silence.saturating_add(frames as u64);
+            self.trailing_drain_silence += frames as u64;
         }
         let (pad_v, mark_v) = self.inspect_frames(slice, false);
         self.padding_violations = self.padding_violations.saturating_add(pad_v);
@@ -101,37 +99,45 @@ impl HashTap {
             self.format.container_bytes as usize,
         );
         match self.format.encoding {
-            Encoding::Pcm => match cb {
-                2 | 3 if is_data => self.md5_native.update(slice),
-                4 => {
-                    let pad = match self.native_bits {
-                        16 => 2usize,
-                        24 => 1usize,
-                        _ => 0usize,
-                    };
-                    for s in slice.as_chunks::<4>().0 {
-                        for &b in &s[..pad] {
-                            if b != 0 {
-                                pad_v += 1;
-                            }
-                        }
+            Encoding::Pcm if matches!(cb, 2..=4) => {
+                let c_bits = (cb * 8) as u8;
+                let pad_bits = c_bits - self.native_bits.clamp(1, c_bits);
+                if pad_bits == 0 {
+                    if is_data {
+                        self.md5_native.update(slice);
+                    }
+                } else {
+                    let n_bytes = ((c_bits - pad_bits) as usize).div_ceil(8);
+                    let (pad_mask, mut batch, mut bpos) = ((1i32 << pad_bits) - 1, [0u8; 256], 0);
+                    for s in slice.chunks_exact(cb) {
+                        let c_val = match cb {
+                            2 => i16::from_le_bytes([s[0], s[1]]) as i32,
+                            3 => i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8,
+                            _ => i32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+                        };
+                        pad_v += u64::from((c_val & pad_mask) != 0);
                         if is_data {
-                            self.md5_native.update(&s[pad..4]);
+                            if bpos + n_bytes > batch.len() {
+                                self.md5_native.update(&batch[..bpos]);
+                                bpos = 0;
+                            }
+                            let le = (c_val >> pad_bits).to_le_bytes();
+                            batch[bpos..bpos + n_bytes].copy_from_slice(&le[..n_bytes]);
+                            bpos += n_bytes;
                         }
                     }
+                    if bpos > 0 {
+                        self.md5_native.update(&batch[..bpos]);
+                    }
                 }
-                _ => {}
-            },
+            }
+            Encoding::Pcm => {}
             Encoding::Dop => {
                 for frame in slice.chunks_exact(cb * ch) {
                     let expected = self.expected_dop_marker;
                     for s in frame.chunks_exact(cb) {
-                        if cb == 4 && s[0] != 0 {
-                            pad_v += 1;
-                        }
-                        if s[cb - 1] != expected {
-                            mark_v += 1;
-                        }
+                        pad_v += u64::from(cb == 4 && s[0] != 0);
+                        mark_v += u64::from(s[cb - 1] != expected);
                         if is_data {
                             self.md5_native.update([s[cb - 2], s[cb - 3]]);
                         }
@@ -145,7 +151,6 @@ impl HashTap {
         (pad_v, mark_v)
     }
 
-    /// Produces a snapshot `TapReport` without consuming the tap.
     #[must_use]
     pub fn report(&self) -> TapReport {
         TapReport {
@@ -156,5 +161,40 @@ impl HashTap {
             marker_violations: self.marker_violations,
             silence_inside_data: self.silence_inside_data,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn odd_bit_md5_native_and_padding_violations() {
+        let fmt = |cb, vb| DeviceFormat {
+            rate: 48_000,
+            channels: 1,
+            container_bytes: cb,
+            valid_bits: vb,
+            encoding: Encoding::Pcm,
+        };
+        let mut t24 = HashTap::with_native_bits(fmt(3, 24), 20);
+        let mut t32 = HashTap::with_native_bits(fmt(4, 32), 20);
+        t24.record_data_frames(&[0xF0, 0xFF, 0xFF, 0x50, 0x34, 0x12], 2);
+        t32.record_data_frames(&[0x00, 0xF0, 0xFF, 0xFF, 0x00, 0x50, 0x34, 0x12], 2);
+        let exp20: [u8; 16] = Md5::digest([0xFF, 0xFF, 0xFF, 0x45, 0x23, 0x01]).into();
+        let (r24, r32) = (t24.report(), t32.report());
+        assert_eq!((r24.md5_native, r32.md5_native), (exp20, exp20));
+        t24.record_data_frames(&[0xF1, 0xFF, 0xFF], 1);
+        assert_eq!(t24.report().padding_violations, 1);
+        assert_eq!(r32.padding_violations, 0);
+        let mut t12 = HashTap::with_native_bits(fmt(2, 16), 12);
+        let mut t8 = HashTap::with_native_bits(fmt(2, 16), 8);
+        t12.record_data_frames(&[0xF0, 0xFF, 0x34, 0x12], 2);
+        t8.record_data_frames(&[0x00, 0x80, 0x02, 0x7F], 2);
+        let (r12, r8) = (t12.report(), t8.report());
+        let exp12: [u8; 16] = Md5::digest([0xFF, 0xFF, 0x23, 0x01]).into();
+        let exp8: [u8; 16] = Md5::digest([0x80, 0x7F]).into();
+        assert_eq!((r12.md5_native, r8.md5_native), (exp12, exp8));
+        assert_eq!((r12.padding_violations, r8.padding_violations), (1, 1));
     }
 }

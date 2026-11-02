@@ -3,10 +3,17 @@
 /// Classification of the source audio stream prior to hardware format negotiation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
-    Pcm { bits: u8 },
-    Float { bits: u8 },
+    /// Lossless integer PCM; `bits` is the true sample width from the stream (`1..=32`).
+    Pcm {
+        bits: u8,
+    },
+    Float {
+        bits: u8,
+    },
     Lossy,
-    Dsd { dsd_rate_hz: u32 },
+    Dsd {
+        dsd_rate_hz: u32,
+    },
 }
 
 /// Canonical description of a decoded audio source stream.

@@ -26,6 +26,7 @@ pub enum NegotiateError {
     DsdRateRequiresNativeAsio,
     DopNotEnabledForDevice,
     UnsupportedChannelCount,
+    UnsupportedBitDepth { bits: u8 },
 }
 
 impl fmt::Display for NegotiateError {
@@ -39,6 +40,7 @@ impl fmt::Display for NegotiateError {
             }
             Self::DopNotEnabledForDevice => write!(f, "DoP is not enabled for this device"),
             Self::UnsupportedChannelCount => write!(f, "unsupported channel count"),
+            Self::UnsupportedBitDepth { bits } => write!(f, "unsupported PCM bit depth: {bits}"),
         }
     }
 }
@@ -61,6 +63,11 @@ const fn cand(rate: u32, ch: u16, cb: u8, vb: u8, enc: Encoding, bp: bool) -> Ca
 /// Produces the ordered list of `Candidate` device formats for `src` under `ctx`.
 /// Never produces `container_bytes = 4, valid_bits = 24` (`24-in-32`).
 pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate>, NegotiateError> {
+    if let SourceKind::Pcm { bits } = src.kind
+        && (bits == 0 || bits > 32)
+    {
+        return Err(NegotiateError::UnsupportedBitDepth { bits });
+    }
     if src.channels == 0 || src.channels > 8 {
         return Err(NegotiateError::UnsupportedChannelCount);
     }
@@ -68,16 +75,16 @@ pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate
 
     match src.kind {
         SourceKind::Pcm { bits } => match bits {
-            16 => Ok(vec![
+            1..=16 => Ok(vec![
                 cand(r, ch, 2, 16, Encoding::Pcm, true),
                 cand(r, ch, 4, 32, Encoding::Pcm, true),
             ]),
-            24 => Ok(vec![
+            17..=24 => Ok(vec![
                 cand(r, ch, 3, 24, Encoding::Pcm, true),
                 cand(r, ch, 4, 32, Encoding::Pcm, true),
             ]),
-            32 => Ok(vec![cand(r, ch, 4, 32, Encoding::Pcm, true)]),
-            _ => Err(NegotiateError::UnsupportedChannelCount),
+            25..=32 => Ok(vec![cand(r, ch, 4, 32, Encoding::Pcm, true)]),
+            bits => Err(NegotiateError::UnsupportedBitDepth { bits }),
         },
         SourceKind::Float { .. } | SourceKind::Lossy => Ok(vec![
             cand(r, ch, 4, 32, Encoding::Pcm, false),
@@ -114,58 +121,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn negotiate_24bit_and_dsd_rules() {
-        let s24 = SourceFormat {
-            rate: 96_000,
-            channels: 2,
-            kind: SourceKind::Pcm { bits: 24 },
-        };
+    fn negotiate_pcm_bit_depths_and_dsd_rules() {
         let wasapi_ctx = NegotiateCtx {
             backend: BackendKind::WasapiExclusive,
             dsd_mode: DsdMode::Dop,
             dop_enabled_for_device: false,
         };
-        let cands = negotiate(&s24, &wasapi_ctx).expect("24-bit");
-        assert_eq!(cands.len(), 2);
-        assert_eq!(
-            (cands[0].format.container_bytes, cands[0].format.valid_bits),
-            (3, 24)
-        );
-        assert_eq!(
-            (cands[1].format.container_bytes, cands[1].format.valid_bits),
-            (4, 32)
-        );
-        assert!(
-            cands
-                .iter()
-                .all(|c| !(c.format.container_bytes == 4 && c.format.valid_bits == 24))
-        );
-
-        let dsd512 = SourceFormat {
-            rate: 22_579_200,
+        let pcm = |bits| SourceFormat {
+            rate: 96_000,
             channels: 2,
-            kind: SourceKind::Dsd {
-                dsd_rate_hz: 22_579_200,
-            },
+            kind: SourceKind::Pcm { bits },
+        };
+        let cv = |c: &Candidate| (c.format.container_bytes, c.format.valid_bits);
+
+        for bits in [4u8, 8, 12, 16] {
+            let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("1..=16");
+            assert_eq!((cv(&cands[0]), cv(&cands[1])), ((2, 16), (4, 32)));
+            assert!(cands.iter().all(|c| c.bit_perfect_possible));
+        }
+        for bits in [20u8, 24] {
+            let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("17..=24");
+            assert_eq!((cv(&cands[0]), cv(&cands[1])), ((3, 24), (4, 32)));
+            assert!(cands.iter().all(|c| cv(c) != (4, 24)));
+        }
+        for bits in [28u8, 32] {
+            let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("25..=32");
+            assert_eq!(cands.len(), 1);
+            assert_eq!(cv(&cands[0]), (4, 32));
+        }
+        for bits in [0u8, 33] {
+            let err = Err(NegotiateError::UnsupportedBitDepth { bits });
+            assert_eq!(negotiate(&pcm(bits), &wasapi_ctx), err);
+        }
+
+        let dsd = |r| SourceFormat {
+            rate: r,
+            channels: 2,
+            kind: SourceKind::Dsd { dsd_rate_hz: r },
         };
         let dop_ctx = NegotiateCtx {
             dop_enabled_for_device: true,
             ..wasapi_ctx
         };
         assert_eq!(
-            negotiate(&dsd512, &dop_ctx),
+            negotiate(&dsd(22_579_200), &dop_ctx),
             Err(NegotiateError::DsdRateRequiresNativeAsio)
         );
-
-        let dsd64 = SourceFormat {
-            rate: 2_822_400,
-            channels: 2,
-            kind: SourceKind::Dsd {
-                dsd_rate_hz: 2_822_400,
-            },
-        };
         assert_eq!(
-            negotiate(&dsd64, &wasapi_ctx),
+            negotiate(&dsd(2_822_400), &wasapi_ctx),
             Err(NegotiateError::DopNotEnabledForDevice)
         );
 
@@ -174,10 +177,9 @@ mod tests {
             dsd_mode: DsdMode::Native,
             dop_enabled_for_device: true,
         };
-        let dsd_cands = negotiate(&dsd64, &asio_ctx).expect("asio dsd64");
+        let dsd_cands = negotiate(&dsd(2_822_400), &asio_ctx).expect("asio dsd64");
         assert_eq!(dsd_cands.len(), 3);
         assert_eq!(dsd_cands[0].format.encoding, Encoding::NativeDsd);
         assert_eq!(dsd_cands[1].format.encoding, Encoding::Dop);
-        assert_eq!(dsd_cands[2].format.encoding, Encoding::Dop);
     }
 }

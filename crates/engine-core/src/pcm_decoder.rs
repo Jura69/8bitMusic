@@ -4,6 +4,7 @@ use crate::format::{DeviceFormat, SourceFormat, ring_frame_bytes};
 use crate::output::OutputError;
 use crate::output_shared::OutputShared;
 use crate::pcm_buffer_pack::{open_symphonia_track, pack_symphonia_buffer};
+use crate::source_spec::{MeasuredSpec, SpecAccumulator};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,25 +36,29 @@ pub struct PcmDecoder {
     decoded_frames: u64,
     has_seeked: bool,
     scratch: Vec<u8>,
+    spec: SpecAccumulator,
 }
 
 impl PcmDecoder {
     /// Opens an audio file, probes container/codec parameters, and initializes the decoder.
     pub fn open(path: &Path, verify: bool) -> Result<Self, OutputError> {
         let opened = open_symphonia_track(path, verify)?;
+        let spec = SpecAccumulator::open_and_probe(path, &opened)?;
+        let source_format = spec.format;
         Ok(Self {
             reader: opened.reader,
             decoder: opened.decoder,
             track_id: opened.track_id,
             start_ts: opened.start_ts,
             total_frames: opened.total_frames,
-            source_format: opened.source_format,
+            source_format,
             streaminfo_md5: opened.streaminfo_md5,
             verify_enabled: verify,
             frames_to_skip: 0,
             decoded_frames: 0,
             has_seeked: false,
             scratch: Vec::with_capacity(64 * 1024),
+            spec,
         })
     }
 
@@ -72,27 +77,30 @@ impl PcmDecoder {
         self.total_frames
     }
 
+    /// Returns the incrementally measured specification of the decoded stream.
+    #[must_use]
+    pub fn measured(&self) -> MeasuredSpec {
+        self.spec.snapshot()
+    }
+
     /// Seeks to the exact sample frame `target_frame` (0-based from track start).
     pub fn seek_to_frame(&mut self, target_frame: u64) -> Result<(), OutputError> {
         let ts = self.start_ts.saturating_add(SymDuration::new(target_frame));
+        let target = SeekTo::Timestamp {
+            ts,
+            track_id: self.track_id,
+        };
         let seeked = catch_unwind(AssertUnwindSafe(|| {
-            self.reader.seek(
-                SeekMode::Accurate,
-                SeekTo::Timestamp {
-                    ts,
-                    track_id: self.track_id,
-                },
-            )
+            self.reader.seek(SeekMode::Accurate, target)
         }))
         .map_err(|_| OutputError::DecodePanic("panic during seek".into()))?
         .map_err(|e| OutputError::DecodeError(e.to_string()))?;
         self.decoder.reset();
-        self.frames_to_skip = seeked
+        let skip = seeked
             .required_ts
             .duration_from(seeked.actual_ts)
-            .map(|d| d.get() as usize)
-            .unwrap_or(0);
-        self.has_seeked = true;
+            .map_or(0, |d| d.get() as usize);
+        (self.frames_to_skip, self.has_seeked) = (skip, true);
         Ok(())
     }
 
@@ -105,8 +113,10 @@ impl PcmDecoder {
         shared: &OutputShared,
         stop_flag: &AtomicBool,
     ) -> Result<DecodeOutcome, OutputError> {
+        let is_stopped =
+            || stop_flag.load(Ordering::Acquire) || shared.error_code.load(Ordering::Acquire) != 0;
         loop {
-            if stop_flag.load(Ordering::Acquire) || shared.error_code.load(Ordering::Acquire) != 0 {
+            if is_stopped() {
                 return Ok(DecodeOutcome::Stopped);
             }
             let next_res = catch_unwind(AssertUnwindSafe(|| self.reader.next_packet()));
@@ -115,24 +125,15 @@ impl PcmDecoder {
                     shared.eos.store(true, Ordering::Release);
                     return Err(OutputError::DecodePanic("panic in next_packet".into()));
                 }
-                Ok(Ok(Some(pkt))) => pkt,
-                Ok(Ok(None)) => {
-                    if self.verify_enabled
+                Ok(Ok(Some(pkt))) if !pkt.data.is_empty() => pkt,
+                Ok(Ok(_)) => {
+                    let bad_md5 = self.verify_enabled
                         && !self.has_seeked
-                        && self.decoder.finalize().verify_ok == Some(false)
-                    {
-                        return Err(OutputError::DecodeError(
-                            "Symphonia MD5 verify failed".into(),
-                        ));
+                        && self.decoder.finalize().verify_ok == Some(false);
+                    if bad_md5 {
+                        return Err(OutputError::DecodeError("MD5 verify failed".into()));
                     }
-                    if !self.has_seeked
-                        && self.source_format.lossless()
-                        && let Some(expected) = self.total_frames
-                        && expected > 0
-                        && self.decoded_frames < expected
-                    {
-                        return Err(OutputError::DecodeError("truncated lossless stream".into()));
-                    }
+                    self.spec.eof_reached = true;
                     return Ok(DecodeOutcome::Eof);
                 }
                 Ok(Err(e)) => return Err(OutputError::DecodeError(e.to_string())),
@@ -140,27 +141,33 @@ impl PcmDecoder {
             if packet.track_id != self.track_id {
                 continue;
             }
+            if self
+                .spec
+                .coded_frame_bytes()
+                .is_some_and(|cfb| !packet.data.len().is_multiple_of(cfb))
+            {
+                return Err(OutputError::DecodeError("partial PCM frame".into()));
+            }
+            let cb = dev_fmt.container_bytes;
             let pkt_res = catch_unwind(AssertUnwindSafe(|| -> Result<usize, OutputError> {
                 let buf = self
                     .decoder
                     .decode(&packet)
                     .map_err(|e| OutputError::DecodeError(e.to_string()))?;
-                let pkt_frames = buf.frames();
-                if self.frames_to_skip >= pkt_frames {
-                    self.frames_to_skip -= pkt_frames;
+                self.spec.observe_buffer(&buf)?;
+                self.source_format = self.spec.format;
+                let n = buf.frames();
+                if self.frames_to_skip >= n {
+                    self.frames_to_skip -= n;
                     return Ok(0);
                 }
-                let (offset, keep) = (self.frames_to_skip, pkt_frames - self.frames_to_skip);
+                let (off, keep) = (self.frames_to_skip, n - self.frames_to_skip);
                 self.frames_to_skip = 0;
-                pack_symphonia_buffer(
-                    &buf,
+                let (ll, ch) = (
                     self.source_format.lossless(),
                     self.source_format.channels as usize,
-                    dev_fmt.container_bytes,
-                    offset,
-                    keep,
-                    &mut self.scratch,
-                )?;
+                );
+                pack_symphonia_buffer(&buf, ll, ch, cb, off, keep, &mut self.scratch)?;
                 self.decoded_frames = self.decoded_frames.saturating_add(keep as u64);
                 Ok(keep)
             }));
@@ -173,12 +180,9 @@ impl PcmDecoder {
                 Ok(Ok(0)) => continue,
                 Ok(Ok(keep)) => keep,
             };
-            let fb = ring_frame_bytes(dev_fmt);
-            let mut written = 0usize;
+            let (fb, mut written) = (ring_frame_bytes(dev_fmt), 0usize);
             while written < self.scratch.len() {
-                if stop_flag.load(Ordering::Acquire)
-                    || shared.error_code.load(Ordering::Acquire) != 0
-                {
+                if is_stopped() {
                     return Ok(DecodeOutcome::Stopped);
                 }
                 let avail_frames = producer.slots() / fb;

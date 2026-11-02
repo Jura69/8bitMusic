@@ -16,6 +16,7 @@ pub mod pipeline_session;
 pub mod rt_ring_reader;
 pub mod rt_silence;
 pub mod sample_packing;
+pub mod source_spec;
 
 pub use file_output::{DEFAULT_FILE_PERIOD_FRAMES, FileOutput, FileOutputMode};
 pub use format::{
@@ -36,6 +37,7 @@ pub use pipeline::{
     run_file_with_candidate,
 };
 pub use rt_ring_reader::{PeriodSummary, RtRingReader, RtState};
+pub use source_spec::{MeasuredSpec, SpecField, SpecMismatch, analyze_source};
 
 pub const ENGINE_CORE_CRATE: &str = "bitmusic-engine-core";
 

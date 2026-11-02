@@ -3,8 +3,7 @@
 use crate::aiff_writer::write_aiff_pcm;
 use crate::fixture_cache::{ensure_cached_file, fixture_cache_dir};
 use crate::flac_cli::{encode_wav_to_flac, read_flac_streaminfo_md5};
-use crate::prng::compute_native_pcm_md5;
-use crate::signal::prng_full_scale_signal;
+use crate::signal::{compute_pcm_md5, prng_full_scale_signal};
 use crate::wav_writer::write_wav_pcm;
 use std::fs;
 use std::path::PathBuf;
@@ -64,6 +63,16 @@ impl MatrixSpec {
     pub const fn frames(&self) -> usize {
         (self.sample_rate as usize) * MATRIX_DURATION_SECS
     }
+
+    /// Returns the stream sample bit width used by the decoder and `HashTap`
+    /// (encoded bps for FLAC; container word width `ceil(bits/8)*8` for WAV/AIFF).
+    #[must_use]
+    pub const fn stream_bits(&self) -> u8 {
+        match self.container {
+            FixtureContainer::Flac => self.bits,
+            FixtureContainer::Wav | FixtureContainer::Aiff => self.bits.div_ceil(8) * 8,
+        }
+    }
 }
 
 const fn flac_spec(name: &'static str, sample_rate: u32, bits: u8, seed: u64) -> MatrixSpec {
@@ -90,6 +99,20 @@ pub const MATRIX_SPECS: [MatrixSpec; 11] = [
     aiff_spec("aiff_24_96000", 96_000, 24, 0x0302_9600_0024),
 ];
 
+/// Odd and 8-bit lossless fixtures added in Phase 2b:
+/// FLAC 8/44.1, 12/48, 20/96, 20/192; WAV 8/44.1 (unsigned), WAV 20-valid-in-24 extensible;
+/// AIFF 8/44.1, 20/96.
+pub const ODD_BIT_MATRIX_SPECS: [MatrixSpec; 8] = [
+    flac_spec("flac_8_44100", 44_100, 8, 0x0107_4410_0008),
+    flac_spec("flac_12_48000", 48_000, 12, 0x0108_4800_0012),
+    flac_spec("flac_20_96000", 96_000, 20, 0x0109_9600_0020),
+    flac_spec("flac_20_192000", 192_000, 20, 0x010A_1920_0020),
+    wav_spec("wav_8_44100", 44_100, 8, 0x0204_4410_0008),
+    wav_spec("wav_20_96000", 96_000, 20, 0x0205_9600_0020),
+    aiff_spec("aiff_8_44100", 44_100, 8, 0x0303_4410_0008),
+    aiff_spec("aiff_20_96000", 96_000, 20, 0x0304_9600_0020),
+];
+
 #[derive(Debug, Clone)]
 pub struct GeneratedFixture {
     pub spec: MatrixSpec,
@@ -111,7 +134,9 @@ pub fn generate_fixture(spec: &MatrixSpec) -> GeneratedFixture {
     let dir = fixture_cache_dir();
     let target = dir.join(format!("{}.{}", spec.name, spec.container.extension()));
     let samples = spec_samples(spec);
-    let expected_prng_md5 = compute_native_pcm_md5(&samples, spec.bits);
+    let word_shift = spec.stream_bits() - spec.bits;
+    let word_samples: Vec<i32> = samples.iter().map(|&s| s << word_shift).collect();
+    let expected_prng_md5 = compute_pcm_md5(&word_samples, spec.stream_bits());
     let (sr, ch, bits) = (spec.sample_rate, spec.channels, spec.bits);
 
     let path = ensure_cached_file(&target, |tmp| match spec.container {
@@ -144,9 +169,16 @@ pub fn generate_fixture(spec: &MatrixSpec) -> GeneratedFixture {
 }
 
 static MATRIX_ONCE: OnceLock<Vec<GeneratedFixture>> = OnceLock::new();
+static ODD_MATRIX_ONCE: OnceLock<Vec<GeneratedFixture>> = OnceLock::new();
 
-/// Returns all 11 lossless matrix fixtures, initialized once per process.
+/// Returns all 11 standard lossless matrix fixtures, initialized once per process.
 #[must_use]
 pub fn lossless_matrix() -> &'static [GeneratedFixture] {
     MATRIX_ONCE.get_or_init(|| MATRIX_SPECS.iter().map(generate_fixture).collect())
+}
+
+/// Returns all 8 odd/8-bit lossless matrix fixtures, initialized once per process.
+#[must_use]
+pub fn odd_bit_lossless_matrix() -> &'static [GeneratedFixture] {
+    ODD_MATRIX_ONCE.get_or_init(|| ODD_BIT_MATRIX_SPECS.iter().map(generate_fixture).collect())
 }
