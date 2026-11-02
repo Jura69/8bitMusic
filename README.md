@@ -5,14 +5,17 @@ Trình phát nhạc mã nguồn mở (**GPL-3.0-or-later**) chứng minh đượ
 ## Mục đích & Kiến trúc
 
 - **Bit-perfect có kiểm chứng:** Engine Rust giữ nguyên định dạng mẫu gốc từ bộ giải mã tới buffer driver mà không đi qua đường số thực (float) đối với nguồn lossless, kèm bộ đo băm (`HashTap`) đối chiếu trực tiếp với MD5 `STREAMINFO` của FLAC và đáp án PRNG độc lập.
+  - *Lưu ý ranh giới kiểm chứng:* `HashTap` chứng minh tính toàn vẹn từng bit tới đúng ranh giới bộ đệm giao cho driver phần cứng (`IAudioRenderClient::GetBuffer`/`ReleaseBuffer` với WASAPI Exclusive hoặc buffer `IASIO` với ASIO), kèm việc cấm tuyệt đối shared mode và các cờ tự chuyển đổi mẫu (`AUTOCONVERTPCM`, `SRC_DEFAULT_QUALITY`).
 - **Đầu ra phần cứng chuyên biệt (Windows):**
-  - **WASAPI Exclusive** (event-driven, không âm thầm fallback sang shared mode, không bật cờ `AUTOCONVERTPCM`/`SRC_DEFAULT_QUALITY`).
+  - **WASAPI Exclusive** (event-driven, không âm thầm fallback sang shared mode, không bật cờ `AUTOCONVERTPCM`/`SRC_DEFAULT_QUALITY`, tự xử lý `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`).
   - **ASIO** (giao tiếp trực tiếp qua vtable COM `IASIO` tự viết, hỗ trợ PCM, DoP và DSD gốc qua `ASIOFuture`).
 - **Giao diện & Thư viện:** Tauri 2 + Svelte 5 + SQLite FTS5, danh sách ảo hóa hỗ trợ ≥ 10.000 bài và playlist M3U8.
 
 ## Trạng thái dự án
 
 - **Phase 1 (Workspace, toolchain và CI):** Khởi tạo Cargo workspace, khung Tauri 2 + Svelte 5, kiểm tra giấy phép (`cargo-deny`) và CI đa nền tảng.
+- **Phase 2 & 2b (Decode pipeline, bit-depth lẻ & `MeasuredSpec`):** Hoàn thiện `bitmusic-engine-core` và `bitmusic-test-fixtures` với giải mã PCM lossless không qua float (8/12/16/20/24/32-bit, WAV/AIFF/FLAC/ALAC tới 768 kHz), `analyze_source` đo thông số thật của luồng, máy trạng thái RT (`Priming → Streaming → Draining`) không cấp phát bộ nhớ, và kiểm chứng 2 oracle MD5 độc lập.
+- **Phase 3 (Backend WASAPI Exclusive & `hw-probe`):** Hoàn thiện `bitmusic-output-wasapi` và CLI `bitmusic-hw-probe` (`list`, `wasapi-formats`, `play`), vượt qua ma trận kiểm thử phần cứng bit-perfect 11 tổ hợp (gồm 16/44.1–32/768 kHz, दोनों container `3B/24` & `4B/32`, và bit-depth lẻ `20/96`, `8/44.1`) trên DAC mục tiêu **SHANLING ONIX Alpha XI1**.
 
 ## Yêu cầu môi trường build
 
@@ -42,7 +45,16 @@ cargo test --workspace --locked
 # 3. Kiểm tra giấy phép phụ thuộc
 cargo deny check licenses
 
-# 4. Chạy ứng dụng ở chế độ phát triển
+# 4. Công cụ dò phần cứng WASAPI Exclusive (bitmusic-hw-probe)
+cargo run -p bitmusic-hw-probe -- list
+cargo run -p bitmusic-hw-probe -- wasapi-formats --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}"
+cargo run -p bitmusic-hw-probe -- play --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}" --file <path-to-safe-file.flac> --container 24 --hash
+
+# 5. Chạy kiểm thử phần cứng WASAPI Exclusive (yêu cầu gắn DAC, luôn chạy đơn luồng)
+$env:BITMUSIC_HW_DEVICE='{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}'
+cargo test -p bitmusic-output-wasapi --features hw-tests -- --test-threads=1
+
+# 6. Chạy ứng dụng ở chế độ phát triển
 cd app
 npm run tauri dev
 ```
@@ -50,8 +62,9 @@ npm run tauri dev
 ## Ghi chú an toàn khi chạy kiểm thử phần cứng (`hw-tests`)
 
 > **CẢNH BÁO AN TOÀN THÍNH GIÁC:**
-> Chạy `hw-tests` cần kết nối DAC phần cứng (ví dụ: SHANLING ONIX Alpha XI1) và **bắt buộc hạ volume DAC xuống mức an toàn (≤ 28)** hoặc rút tai nghe trước khi chạy.
-> - Mọi tín hiệu kiểm thử phần cứng đều được sinh qua `hw_safe_signal()` với mức đỉnh ≤ -40 dBFS.
+> Chạy `hw-tests` hoặc `bitmusic-hw-probe play` cần kết nối DAC phần cứng (ví dụ: SHANLING ONIX Alpha XI1) và **bắt buộc hạ volume DAC xuống mức an toàn (≤ 28)** hoặc rút tai nghe trước khi chạy.
+> - Mọi tín hiệu kiểm thử phần cứng đều được sinh qua `hw_safe_signal()` với mức đỉnh ≤ -40 dBFS (có `assert!` ngay lúc sinh).
+> - Lệnh `bitmusic-hw-probe play` giải mã và đo đỉnh mẫu thực tế trên toàn bộ tệp trước khi mở thiết bị, tự động từ chối mọi tệp có đỉnh > -40 dBFS trừ khi truyền cờ `--allow-loud`.
 > - Thiết bị WASAPI Exclusive và ASIO không cho phép mở song song; luôn chạy `hw-tests` tuần tự với `-- --test-threads=1`.
 
 ## Giấy phép

@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống (System Architecture)
 
-Tài liệu này mô tả cấu trúc Cargo workspace, đồ thị phụ thuộc giữa các crate, luồng dữ liệu âm thanh từ tệp nguồn tới bộ đệm phần cứng, hợp đồng `bitmusic-engine-core` đã chốt ở Phase 2, và các ranh giới bất biến của **8bitMusic**.
+Tài liệu này mô tả cấu trúc Cargo workspace, đồ thị phụ thuộc giữa các crate, luồng dữ liệu âm thanh từ tệp nguồn tới bộ đệm phần cứng, hợp đồng `bitmusic-engine-core` đã chốt ở Phase 2, mô hình COM/luồng RT của `bitmusic-output-wasapi` (Phase 3), và các ranh giới bất biến của **8bitMusic**.
 
 ---
 
@@ -27,11 +27,11 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 | Crate | Loại | Nền tảng | Trách nhiệm chính |
 |---|---|---|---|
 | `bitmusic-engine-core` | `lib` | Mọi OS (Windows, Linux, macOS) | Kiểu định dạng (`SourceFormat`, `DeviceFormat`), thương lượng định dạng (`negotiate`), đóng gói mẫu (`sample_packing`), giải mã & đo thông số luồng thật (`PcmDecoder`, `source_spec`, DSF/DFF), máy trạng thái vòng đọc RT (`rt_ring_reader`), kiểm chứng băm (`HashTap`), trait `AudioOutput`, `OutputShared`, `FileOutput`/`NullOutput`, `PipelineSession`. |
-| `bitmusic-output-wasapi` | `lib` | `cfg(windows)` | Triển khai `AudioOutput` qua Windows WASAPI Exclusive event-driven (crate `wasapi` + `windows`). |
+| `bitmusic-output-wasapi` | `lib` | `cfg(windows)` | Triển khai `AudioOutput` qua Windows WASAPI Exclusive event-driven (crate `wasapi` 0.26 + `windows` 0.62). |
 | `bitmusic-output-asio` | `lib` | `cfg(windows)` | Triển khai `AudioOutput` qua vtable COM `IASIO` tự viết (PCM `Int32LSB`, DoP và Native DSD `DSDInt8MSB1` qua `ASIOFuture`). |
 | `bitmusic-library` | `lib` | Mọi OS | Quét thư mục (`walkdir`), đọc thẻ siêu dữ liệu (`lofty` + parser DSF/DFF + `id3`), lưu trữ SQLite + tìm kiếm FTS5 (`rusqlite`), quản lý và xuất nhập playlist M3U8. |
 | `bitmusic-test-fixtures` | `lib` | Mọi OS | Bộ sinh PRNG xác định (`SplitMix64`), ghi WAV/AIFF, gọi `flac` CLI chính thức, cache fixture nguyên tử, bộ tạo tín hiệu an toàn phần cứng `hw_safe_signal()` (đỉnh ≤ -40 dBFS). |
-| `bitmusic-hw-probe` | `bin` | Mọi OS (backend thực tế theo OS) | Công cụ CLI dò khả năng phần cứng (tần số lấy mẫu, độ sâu bit, dải volume) và phát thử an toàn. |
+| `bitmusic-hw-probe` | `bin` | Mọi OS (backend thực tế theo OS) | Công cụ CLI dò khả năng phần cứng (`list`, `wasapi-formats`, `play`), đo thông số thật (`analyze_source`) và bảo vệ thính giác (`loudness_guard` chặn đỉnh > -40 dBFS). |
 | `bitmusic-app` | `bin` | Desktop (Tauri 2) | Quản lý trạng thái ứng dụng, cầu nối IPC (`Channel` cho tiến độ 10 Hz, `Command`/`Event` cho điều khiển) và giao diện Svelte 5. |
 
 ---
@@ -100,7 +100,7 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
   - `PcmDecoder::measured(&self) -> MeasuredSpec`: đo tăng dần trong lúc phát và hoàn chỉnh khi giải mã tới EOF.
   - Với codec PCM số nguyên word cố định (WAV/AIFF, mọi `CODEC_ID_PCM_*`), `SourceKind::Pcm.bits` dùng để phát và băm **luôn** bằng độ rộng word (`codec_word_bits`), không phụ thuộc `wValidBitsPerSample`/`COMM.sampleSize` khai báo hay nội dung packet; FLAC/ALAC giữ `bps` mã hóa của luồng. Trường "valid bits" khai báo chỉ dùng để đối chiếu: khi `effective_bits` đo trên toàn bộ tệp lớn hơn số khai báo thì ghi nhận `SpecMismatch { field: SpecField::BitsPerSample, declared, measured: effective }`.
 
-### 3.3. Máy trạng thái Luồng Thời gian thực (`rt_ring_reader.rs`)
+### 3.4. Máy trạng thái Luồng Thời gian thực (`rt_ring_reader.rs`)
 
 Luồng RT vận hành máy trạng thái 3 pha không cấp phát bộ nhớ, không khóa:
 
@@ -118,14 +118,14 @@ Luồng RT vận hành máy trạng thái 3 pha không cấp phát bộ nhớ, k
   - `Encoding::Dop`: payload DSD `0x69` mỗi byte kèm marker luân phiên `0x05` / `0xFA` theo từng frame
   - `Encoding::NativeDsd`: `0x69`
 
-### 3.4. Giao thức Seek / Flush / Drain (`pipeline_session.rs`, `rt_ring_reader.rs`)
+### 3.5. Giao thức Seek / Flush / Drain (`pipeline_session.rs`, `rt_ring_reader.rs`)
 
 1. Luồng điều khiển đặt cờ dừng và yêu cầu luồng decode tạm dừng tại ranh giới packet gần nhất (không đẩy frame dở dang vào ring) rồi chờ xác nhận từ luồng decode.
 2. Luồng điều khiển xóa `eos`/`drained` và tăng `flush_epoch_req = e`.
 3. Luồng RT (kể cả khi backend đang ở trạng thái `stop`, thức dậy định kỳ) phát hiện `flush_epoch_req != last_flush_epoch`, xả toàn bộ byte còn trong ring, gọi `tap.reset()` để mở phân đoạn băm mới, đưa máy trạng thái về `Priming`, và ghi `flush_epoch_ack = e` trong `≤ 100 ms`.
 4. Nếu quá `500 ms` không nhận được `flush_epoch_ack == e`, luồng điều khiển bật cờ `OutputErrorFlags::RtStalled` trong `error_code` và trả `Err(OutputError::RtStalled)`. Khi nhận được ack, luồng decode thực hiện seek chính xác tới mẫu (`required_ts - actual_ts` frame đầu của packet sau seek bị bỏ qua) rồi tiếp tục đẩy dữ liệu mới vào ring.
 
-### 3.5. Hai Oracle MD5 Độc lập (`test-fixtures`, `hash_tap.rs`)
+### 3.6. Hai Oracle MD5 Độc lập (`test-fixtures`, `hash_tap.rs`)
 
 Để chứng minh đường dữ liệu lossless là bit-perfect mà không rơi vào lỗi tự kiểm chứng chéo giữa packer và tap:
 1. **Oracle 1 (PRNG trực tiếp):** `compute_native_pcm_md5` băm trực tiếp mảng mẫu số nguyên sinh từ `SplitMix64` theo độ sâu bit gốc (16/24/32-bit little-endian), hoàn toàn độc lập với `sample_packing` và `HashTap`.
@@ -134,7 +134,22 @@ Luồng RT vận hành máy trạng thái 3 pha không cấp phát bộ nhớ, k
 
 ---
 
-## 4. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
+## 4. Backend WASAPI Exclusive & Mô hình COM / Luồng RT (`bitmusic-output-wasapi`, Phase 3)
+
+### 4.1. Tính chất `!Send` của `IAudioClient` và Thiết kế Sở hữu trên Luồng RT
+
+Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClient`, `wasapi::AudioClient`, `wasapi::AudioRenderClient` và `wasapi::Handle` đều bọc con trỏ COM `windows_core::IUnknown(NonNull<c_void>)` hoặc `HANDLE` nguyên thủy nên **`!Send` và `!Sync`**. Do đó:
+
+- **Kiểm tra COM Apartment ở luồng gọi (`ensure_mta`):** Trước khi mở phiên, `ensure_mta()` gọi `wasapi::initialize_mta()` (`CoInitializeEx(None, COINIT_MULTITHREADED)`). Nếu luồng gọi đang ở STA (ví dụ luồng UI Tauri hoặc test STA) làm COM trả `RPC_E_CHANGED_MODE` (`0x80010106`), `open()` lập tức trả `Err(OpenFailure { error: OutputError::InvalidState("WrongComApartment"), consumer })`, bảo toàn nguyên vẹn `rtrb::Consumer<u8>`. Nếu trả `S_FALSE` (đã ở MTA trước đó), gọi `wasapi::deinitialize()` để cân bằng bộ đếm tham chiếu.
+- **Khởi tạo trực tiếp trên luồng RT (`bitmusic-wasapi-rt`):** `WasapiExclusiveOutput::open()` sinh luồng `bitmusic-wasapi-rt` ngay lúc `open()` và dùng kênh đồng bộ 1-shot `mpsc::sync_channel(1)` để bắt tay trước khi vòng lặp RT bắt đầu:
+  1. Luồng `bitmusic-wasapi-rt` gọi `ensure_mta()`, mở `IMMDevice` (`open_render_device`), truy vấn `IAudioEndpointVolume` (`query_endpoint_volume`, khóa cứng volume ở 100% / 0 dB với `VolumeLockReason::RangeTooNarrow` khi dải dB `< 20 dB`, như `0,25 dB` trên ONIX XI1).
+  2. Kiểm tra định dạng qua `is_supported_exclusive_with_quirks` và gọi `initialize_client(&wf, &Direction::Render, &StreamMode::EventsExclusive { period_hns })`. Nếu driver trả `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`, đọc `get_buffer_size()`, tính lại `period_hns` căn chỉnh theo frame bằng `calculate_period_100ns`, lấy `AudioClient` mới và khởi tạo lại.
+  3. Cấp phát trước `scratch: Vec<u8>` đúng bằng `period_frames * device_frame_bytes` và khởi tạo `HashTap::with_native_bits(format, native_bits)` **trước** khi gửi `Ok(vol_caps)` qua `open_tx` về luồng điều khiển. Nếu bất kỳ bước nào lỗi, trả `Err(OpenFailure { error, consumer })` về `open()`.
+- **Vòng lặp RT không cấp phát:** Sau khi bắt tay `open()`, luồng `bitmusic-wasapi-rt` đăng ký MMCSS `"Pro Audio"` (`AvSetMmThreadCharacteristicsW`), giữ trạng thái `Priming` tới khi ring có tối thiểu 1 period dữ liệu (tránh underrun giả ở 384/768 kHz khi `start()` gọi trước packet giải mã đầu tiên), chỉ commit period vào `HashTap` sau khi `write_to_device` trả `Ok(())`, và thức dậy định kỳ ngay cả khi `stop()` để xử lý `flush_epoch_req` trong `≤ 100 ms`.
+
+---
+
+## 5. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
 
 - `bitmusic-engine-core` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.
