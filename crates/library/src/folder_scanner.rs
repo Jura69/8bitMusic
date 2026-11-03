@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Parallel folder scanner with `(mtime, size)` cache, `scan_journal` quarantine, and batch WAL writes.
+//! Parallel folder scanner with `(mtime, size)` cache, `scan_journal` quarantine,
+//! cover art extraction + backfill, and batch WAL writes.
 
+use crate::cover_backfill::run_cover_backfill_batches;
+use crate::cover_cache_store::CoverContext;
+use crate::cover_source_resolver::FolderSidecarMemo;
 use crate::folder_scanner_db::*;
+use crate::scan_classification::{
+    apply_quarantine_and_restore, classify_discovered, discover_audio_files,
+    mark_missing_and_relink,
+};
 use crate::schema_migrations::{LibraryError, open_connection};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
-    time::UNIX_EPOCH,
 };
-use walkdir::WalkDir;
 
 pub const BATCH_SIZE: usize = 500;
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
@@ -73,6 +79,7 @@ pub fn remove_folder(conn: &mut Connection, folder_id: i64) -> Result<(), Librar
 pub fn scan_folder<F: FnMut(usize, usize)>(
     db_path: &Path,
     folder_id: i64,
+    ctx: &CoverContext,
     mut on_progress: F,
 ) -> Result<ScanReport, LibraryError> {
     let mut conn = open_connection(db_path)?;
@@ -82,79 +89,57 @@ pub fn scan_folder<F: FnMut(usize, usize)>(
         .optional()?
         .ok_or_else(|| LibraryError::NotFound(format!("folder_id {folder_id}")))?;
     let (journal, existing) = (load_journal_paths(&conn)?, load_existing_tracks(&conn)?);
-    let mut discovered = Vec::new();
-    for e in WalkDir::new(&folder_str).into_iter().filter_map(Result::ok) {
-        if e.file_type().is_file()
-            && is_supported_audio_file(e.path())
-            && let Ok(meta) = e.metadata()
-        {
-            let mt = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-            let (mtime, size) = (mt.map_or(0, |d| d.as_millis() as i64), meta.len() as i64);
-            let p = e.path().to_path_buf();
-            discovered.push((p.clone(), p.to_string_lossy().into_owned(), mtime, size));
-        }
-    }
+    let discovered = discover_audio_files(&folder_str);
     let (total, mut processed) = (discovered.len(), 0usize);
     let mut rep = ScanReport {
         total_files_seen: total,
         ..Default::default()
     };
-    let mut seen = HashSet::with_capacity(total);
-    let (mut to_quar, mut to_rest, mut to_parse) = (Vec::new(), Vec::new(), Vec::new());
-    for (p, ps, mtime, size) in discovered {
-        seen.insert(ps.clone());
-        if journal.contains(&ps) {
-            to_quar.push((ps, mtime, size));
-        } else if let Some(ex) = existing.get(&ps) {
-            if ex.quarantined {
-                (rep.quarantined_count, processed) = (rep.quarantined_count + 1, processed + 1);
-            } else if ex.mtime == mtime && ex.size == size {
-                if ex.missing || ex.folder_id != Some(folder_id) {
-                    to_rest.push(ex.id);
-                } else {
-                    (rep.skipped_unchanged_count, processed) =
-                        (rep.skipped_unchanged_count + 1, processed + 1);
-                }
-            } else {
-                to_parse.push((p, ps, mtime, size));
-            }
-        } else {
-            to_parse.push((p, ps, mtime, size));
-        }
-    }
-    if !to_quar.is_empty() || !to_rest.is_empty() {
-        let tx = conn.transaction()?;
-        for (ps, mtime, size) in &to_quar {
-            quarantine_from_journal(&tx, folder_id, ps, *mtime, *size)?;
-            (rep.quarantined_count, processed) = (rep.quarantined_count + 1, processed + 1);
-        }
-        for id in &to_rest {
-            let u = "UPDATE tracks SET missing = 0, folder_id = ?1 WHERE id = ?2;";
-            tx.execute(u, params![folder_id, id])?;
-            (rep.skipped_unchanged_count, processed) =
-                (rep.skipped_unchanged_count + 1, processed + 1);
-        }
-        rep.relinked_playlist_items += relink_all_orphaned_playlist_items(&tx)?;
-        tx.commit()?;
+    let cls = classify_discovered(
+        discovered,
+        folder_id,
+        &journal,
+        &existing,
+        ctx,
+        &mut rep,
+        &mut processed,
+    );
+    let backfill_ids: HashSet<i64> = cls.to_backfill.iter().map(|(id, _, _)| *id).collect();
+    if apply_quarantine_and_restore(
+        &mut conn,
+        folder_id,
+        &cls.to_quar,
+        &cls.to_rest,
+        &backfill_ids,
+        &mut rep,
+        &mut processed,
+    )? {
         on_progress(processed, total);
     }
-    for chunk in to_parse.chunks(BATCH_SIZE) {
+
+    let memo = FolderSidecarMemo::new();
+    for chunk in cls.to_parse.chunks(BATCH_SIZE) {
         let (now, jtx) = (now_unix_secs(), conn.transaction()?);
         for (_, ps, _, _) in chunk {
             let jsql = "INSERT OR REPLACE INTO scan_journal(path, started_at) VALUES (?1, ?2);";
             jtx.execute(jsql, params![ps, now])?;
         }
         jtx.commit()?;
-        let outcomes = parse_chunk_parallel(chunk);
+        let outcomes = parse_chunk_parallel(chunk, ctx, &memo);
         let tx = conn.transaction()?;
         for ((_, ps, mtime, size), outcome) in chunk.iter().zip(outcomes) {
             if let Ok(res) = outcome {
                 match res {
-                    Ok(tr) => {
-                        let rl = upsert_analyzed_track(&tx, folder_id, ps, *mtime, *size, &tr)?;
+                    Ok((tr, cov)) => {
+                        let rl = upsert_analyzed_track(
+                            &tx,
+                            folder_id,
+                            ps,
+                            *mtime,
+                            *size,
+                            &tr,
+                            cov.as_ref(),
+                        )?;
                         (rep.relinked_playlist_items, rep.tags_read_count) =
                             (rep.relinked_playlist_items + rl, rep.tags_read_count + 1);
                     }
@@ -168,25 +153,29 @@ pub fn scan_folder<F: FnMut(usize, usize)>(
         tx.commit()?;
         on_progress(processed, total);
     }
-    let mtx = conn.transaction()?;
-    for (ps, ex) in &existing {
-        if ex.folder_id == Some(folder_id) && !ex.quarantined && !seen.contains(ps) {
-            mtx.execute("UPDATE tracks SET missing = 1 WHERE id = ?1;", [ex.id])?;
-            rep.missing_marked_count += usize::from(!ex.missing);
-        }
-    }
-    rep.relinked_playlist_items += relink_all_orphaned_playlist_items(&mtx)?;
-    mtx.commit()?;
+
+    run_cover_backfill_batches(
+        &mut conn,
+        &cls.to_backfill,
+        ctx,
+        &memo,
+        &mut rep,
+        &mut processed,
+        &mut on_progress,
+    )?;
+
+    mark_missing_and_relink(&mut conn, folder_id, &existing, &cls.seen, &mut rep)?;
     Ok(rep)
 }
 
 pub fn scan_all_folders<F: FnMut(usize, usize)>(
     db_path: &Path,
+    ctx: &CoverContext,
     mut on_progress: F,
 ) -> Result<ScanReport, LibraryError> {
     let mut sum = ScanReport::default();
     for f in list_folders(&open_connection(db_path)?)? {
-        let r = scan_folder(db_path, f.id, &mut on_progress)?;
+        let r = scan_folder(db_path, f.id, ctx, &mut on_progress)?;
         sum.total_files_seen += r.total_files_seen;
         sum.tags_read_count += r.tags_read_count;
         sum.skipped_unchanged_count += r.skipped_unchanged_count;

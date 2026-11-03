@@ -10,7 +10,9 @@ repository.workspace = true
 [dependencies]
 bitmusic-engine-core = { path = "../engine-core" }
 id3.workspace = true
+image.workspace = true
 lofty.workspace = true
+md-5.workspace = true
 rusqlite.workspace = true
 walkdir.workspace = true
 

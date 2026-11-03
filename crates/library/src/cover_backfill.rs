@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Parallel cover-only backfill for unchanged v0.1 tracks (`cover_scanned = 0` or missing cache files)
+//! with `scan_journal` crash protection and `BATCH_SIZE` chunked transactions.
+
+use crate::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
+use crate::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+use crate::folder_scanner::{BATCH_SIZE, ScanReport};
+use crate::folder_scanner_db::now_unix_secs;
+use crate::scan_classification::BackfillItem;
+use crate::schema_migrations::LibraryError;
+use crate::tag_reader::read_embedded_picture;
+use rusqlite::{Connection, Transaction, params};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+type BackfillOutcome = Result<Option<CoverRecord>, Box<dyn std::any::Any + Send>>;
+
+pub(crate) fn upsert_cover_record(
+    tx: &Transaction<'_>,
+    cov: &CoverRecord,
+) -> Result<(), LibraryError> {
+    let sql = "INSERT OR IGNORE INTO covers (id, dominant_color, source_width, source_height, created_at) \
+               VALUES (?1, ?2, ?3, ?4, ?5);";
+    let (w, h, now) = (
+        i64::from(cov.source_width),
+        i64::from(cov.source_height),
+        now_unix_secs(),
+    );
+    tx.execute(sql, params![cov.id, cov.dominant_color, w, h, now])?;
+    Ok(())
+}
+
+fn backfill_chunk_parallel(
+    chunk: &[BackfillItem],
+    ctx: &CoverContext,
+    memo: &FolderSidecarMemo,
+) -> Vec<BackfillOutcome> {
+    let workers = std::thread::available_parallelism()
+        .map_or(2, |n| n.get().min(4))
+        .min(chunk.len().max(1));
+    let next_idx = AtomicUsize::new(0);
+    let results: Mutex<Vec<(usize, BackfillOutcome)>> = Mutex::new(Vec::with_capacity(chunk.len()));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                    if idx >= chunk.len() {
+                        break;
+                    }
+                    let path = &chunk[idx].1;
+                    let res = catch_unwind(AssertUnwindSafe(|| {
+                        let embedded = read_embedded_picture(path);
+                        resolve_cover_bytes(path, embedded, memo)
+                            .and_then(|bytes| ensure_cover(ctx, &bytes))
+                    }));
+                    results.lock().expect("backfill lock").push((idx, res));
+                }
+            });
+        }
+    });
+    let mut vec = results.into_inner().expect("backfill inner");
+    vec.sort_by_key(|(idx, _)| *idx);
+    vec.into_iter().map(|(_, r)| r).collect()
+}
+
+pub(crate) fn run_cover_backfill_batches<F: FnMut(usize, usize)>(
+    conn: &mut Connection,
+    items: &[BackfillItem],
+    ctx: &CoverContext,
+    memo: &FolderSidecarMemo,
+    rep: &mut ScanReport,
+    processed: &mut usize,
+    on_progress: &mut F,
+) -> Result<(), LibraryError> {
+    let total = rep.total_files_seen;
+    for chunk in items.chunks(BATCH_SIZE) {
+        let now = now_unix_secs();
+        let jtx = conn.transaction()?;
+        for (_, _, ps) in chunk {
+            let jsql = "INSERT OR REPLACE INTO scan_journal(path, started_at) VALUES (?1, ?2);";
+            jtx.execute(jsql, params![ps, now])?;
+        }
+        jtx.commit()?;
+
+        let outcomes = backfill_chunk_parallel(chunk, ctx, memo);
+        let tx = conn.transaction()?;
+        for ((track_id, _, ps), outcome) in chunk.iter().zip(outcomes) {
+            if let Ok(cov_opt) = outcome {
+                if let Some(ref cov) = cov_opt {
+                    upsert_cover_record(&tx, cov)?;
+                }
+                let cid = cov_opt.as_ref().map(|c| c.id.as_str());
+                tx.execute(
+                    "UPDATE tracks SET cover_id = ?1, cover_scanned = 1 WHERE id = ?2;",
+                    params![cid, track_id],
+                )?;
+                tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [ps])?;
+                rep.tags_read_count += 1;
+            }
+            *processed += 1;
+        }
+        tx.commit()?;
+        on_progress(*processed, total);
+    }
+    Ok(())
+}

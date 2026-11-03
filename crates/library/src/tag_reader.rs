@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Audio metadata reader combining `engine_core::analyze_source` (for all stream technical specs)
-//! with `lofty` (PCM/lossy tags) and `id3` + DSF/DFF parsers (DSD tags).
+//! with `lofty` (PCM/lossy tags + pictures) and `id3` + DSF/DFF parsers (DSD tags + pictures).
 
-use crate::schema_migrations::LibraryError;
-use bitmusic_engine_core::{
-    SourceKind, analyze_source, dff_parser::parse_dff_header, dsf_parser::parse_dsf_header,
+use crate::cover_picture_select::{select_id3_picture, select_lofty_picture};
+use crate::dsd_tag_reader::{
+    default_tags_for_path, lower_ext, read_dsd_id3_only, read_dsd_tags_and_id3,
 };
-use id3::TagLike;
+use crate::schema_migrations::LibraryError;
+use bitmusic_engine_core::{SourceKind, analyze_source};
 use lofty::config::ParseOptions;
 use lofty::prelude::{Accessor, ItemKey, TaggedFileExt};
 use lofty::probe::Probe;
-use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static PANIC_ON_FILENAME: Mutex<Option<String>> = Mutex::new(None);
 static TAGS_READ_COUNT: AtomicUsize = AtomicUsize::new(0);
+static ANALYZE_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 pub fn set_panic_on_filename(filename: Option<&str>) {
     if let Ok(mut guard) = PANIC_ON_FILENAME.lock() {
@@ -33,6 +33,24 @@ pub fn reset_tags_read_count() {
 #[must_use]
 pub fn tags_read_count() -> usize {
     TAGS_READ_COUNT.load(Ordering::SeqCst)
+}
+
+pub fn reset_analyze_count() {
+    ANALYZE_COUNT.store(0, Ordering::SeqCst);
+}
+
+#[must_use]
+pub fn analyze_count() -> usize {
+    ANALYZE_COUNT.load(Ordering::SeqCst)
+}
+
+fn check_simulated_panic(path: &Path) {
+    if let Ok(g) = PANIC_ON_FILENAME.lock()
+        && let Some(ref trig) = *g
+        && path.file_name().and_then(|n| n.to_str()) == Some(trig.as_str())
+    {
+        panic!("simulated tag_reader panic on {trig}");
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,74 +79,19 @@ pub struct AnalyzedTrack {
     pub lossless: bool,
 }
 
-fn non_empty(opt: Option<&str>) -> Option<String> {
+pub(crate) fn non_empty(opt: Option<&str>) -> Option<String> {
     let s = opt?.trim();
     (!s.is_empty()).then(|| s.to_string())
 }
 
-fn default_tags_for_path(path: &Path) -> TrackTags {
-    let stem = path.file_stem().or_else(|| path.file_name());
-    let title = stem.map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    TrackTags {
-        title,
-        artist: String::new(),
-        album: String::new(),
-        album_artist: String::new(),
-        track_no: None,
-        disc_no: None,
-        year: None,
-        genre: None,
-    }
-}
-
-fn apply_id3_to_tags(id3_tag: &id3::Tag, t: &mut TrackTags) {
-    t.title = non_empty(id3_tag.title()).unwrap_or_else(|| t.title.clone());
-    t.artist = non_empty(id3_tag.artist()).unwrap_or_else(|| t.artist.clone());
-    t.album = non_empty(id3_tag.album()).unwrap_or_else(|| t.album.clone());
-    t.album_artist = non_empty(id3_tag.album_artist()).unwrap_or_else(|| t.artist.clone());
-    (t.track_no, t.disc_no) = (id3_tag.track(), id3_tag.disc());
-    let yr = id3_tag
-        .year()
-        .or_else(|| id3_tag.date_recorded().map(|d| d.year));
-    t.year = yr.and_then(|y| u32::try_from(y).ok());
-    t.genre = non_empty(id3_tag.genre_parsed().as_deref());
-}
-
-fn read_dsd_tags(path: &Path, is_dsf: bool, mut tags: TrackTags) -> TrackTags {
-    let Ok(file) = File::open(path) else {
-        return tags;
-    };
-    let mut r = BufReader::new(file);
-    if is_dsf {
-        if let Ok(info) = parse_dsf_header(&mut r)
-            && let Some(off) = info.metadata_pointer
-            && r.seek(SeekFrom::Start(off)).is_ok()
-            && let Ok(id3_tag) = id3::Tag::read_from2(&mut r)
-        {
-            apply_id3_to_tags(&id3_tag, &mut tags);
-        }
-    } else if let Ok(info) = parse_dff_header(&mut r) {
-        tags.title = non_empty(info.diin_title.as_deref()).unwrap_or(tags.title);
-        if let Some(a) = non_empty(info.diin_artist.as_deref()) {
-            (tags.artist, tags.album_artist) = (a.clone(), a);
-        }
-        if let Some((off, len)) = info.id3_offset_len
-            && r.seek(SeekFrom::Start(off)).is_ok()
-            && let Ok(id3_tag) = id3::Tag::read_from2(&mut r.take(len))
-        {
-            apply_id3_to_tags(&id3_tag, &mut tags);
-        }
-    }
-    tags
-}
-
-fn read_lofty_tags(path: &Path, mut t: TrackTags) -> TrackTags {
+fn read_lofty_tags_and_pic(path: &Path, mut t: TrackTags) -> (TrackTags, Option<Vec<u8>>) {
     let opts = ParseOptions::new().read_properties(false);
     let Ok(tagged) = Probe::open(path).and_then(|p| p.options(opts).read()) else {
-        return t;
+        return (t, None);
     };
+    let pic = select_lofty_picture(&tagged);
     let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else {
-        return t;
+        return (t, pic);
     };
     t.title = non_empty(tag.title().as_deref()).unwrap_or(t.title);
     t.artist = non_empty(tag.artist().as_deref()).unwrap_or(t.artist);
@@ -141,25 +104,45 @@ fn read_lofty_tags(path: &Path, mut t: TrackTags) -> TrackTags {
         .or_else(|| tag.get_string(ItemKey::RecordingDate));
     t.year = yr.and_then(|s| s.trim().get(..4)?.parse().ok());
     t.genre = non_empty(tag.genre().as_deref());
-    t
+    (t, pic)
 }
 
-pub fn read_track_metadata(path: &Path) -> Result<AnalyzedTrack, LibraryError> {
+/// Reads only the embedded cover picture from `path` without calling `analyze_source`.
+pub fn read_embedded_picture(path: &Path) -> Option<Vec<u8>> {
     TAGS_READ_COUNT.fetch_add(1, Ordering::SeqCst);
-    if let Ok(g) = PANIC_ON_FILENAME.lock()
-        && let Some(ref trig) = *g
-        && path.file_name().and_then(|n| n.to_str()) == Some(trig.as_str())
-    {
-        panic!("simulated tag_reader panic on {trig}");
+    check_simulated_panic(path);
+    match lower_ext(path).as_str() {
+        "dsf" => read_dsd_id3_only(path, true).and_then(|t| select_id3_picture(&t)),
+        "dff" => read_dsd_id3_only(path, false).and_then(|t| select_id3_picture(&t)),
+        _ => {
+            let opts = ParseOptions::new().read_properties(false);
+            let tagged = Probe::open(path)
+                .and_then(|p| p.options(opts).read())
+                .ok()?;
+            select_lofty_picture(&tagged)
+        }
     }
+}
+
+pub(crate) fn read_track_metadata_with_picture(
+    path: &Path,
+) -> Result<(AnalyzedTrack, Option<Vec<u8>>), LibraryError> {
+    TAGS_READ_COUNT.fetch_add(1, Ordering::SeqCst);
+    ANALYZE_COUNT.fetch_add(1, Ordering::SeqCst);
+    check_simulated_panic(path);
     let spec = analyze_source(path).map_err(|e| LibraryError::Engine(e.to_string()))?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    let ext = ext.to_ascii_lowercase();
+    let ext = lower_ext(path);
     let base = default_tags_for_path(path);
-    let tags = match ext.as_str() {
-        "dsf" => read_dsd_tags(path, true, base),
-        "dff" => read_dsd_tags(path, false, base),
-        _ => read_lofty_tags(path, base),
+    let (tags, pic) = match ext.as_str() {
+        "dsf" => {
+            let (t, id3) = read_dsd_tags_and_id3(path, true, base);
+            (t, id3.as_ref().and_then(select_id3_picture))
+        }
+        "dff" => {
+            let (t, id3) = read_dsd_tags_and_id3(path, false, base);
+            (t, id3.as_ref().and_then(select_id3_picture))
+        }
+        _ => read_lofty_tags_and_pic(path, base),
     };
     let rate_u64 = u64::from(spec.format.rate.max(1));
     let (bit_depth, dsd_rate, duration_ms) = match spec.format.kind {
@@ -184,16 +167,23 @@ pub fn read_track_metadata(path: &Path) -> Result<AnalyzedTrack, LibraryError> {
         ("mp3", _) => "MP3",
         _ => "PCM",
     };
-    Ok(AnalyzedTrack {
-        tags,
-        duration_ms,
-        sample_rate: spec.format.rate,
-        bit_depth,
-        effective_bits: spec.effective_bits,
-        spec_mismatch: !spec.mismatches.is_empty(),
-        channels: spec.format.channels,
-        codec: codec.to_string(),
-        dsd_rate,
-        lossless,
-    })
+    Ok((
+        AnalyzedTrack {
+            tags,
+            duration_ms,
+            sample_rate: spec.format.rate,
+            bit_depth,
+            effective_bits: spec.effective_bits,
+            spec_mismatch: !spec.mismatches.is_empty(),
+            channels: spec.format.channels,
+            codec: codec.to_string(),
+            dsd_rate,
+            lossless,
+        },
+        pic,
+    ))
+}
+
+pub fn read_track_metadata(path: &Path) -> Result<AnalyzedTrack, LibraryError> {
+    read_track_metadata_with_picture(path).map(|(tr, _)| tr)
 }

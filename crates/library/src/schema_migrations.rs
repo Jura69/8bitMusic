@@ -2,6 +2,7 @@
 
 //! SQLite connection setup, WAL pragmas, `VACUUM INTO` backup, and `PRAGMA user_version` migrations.
 
+use crate::schema_v2_covers_queue::SCHEMA_V2;
 use rusqlite::Connection;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -115,7 +116,7 @@ CREATE INDEX idx_playlist_items_pos ON playlist_items(playlist_id, position);
 CREATE TABLE scan_journal (path TEXT PRIMARY KEY, started_at INTEGER NOT NULL);
 ";
 
-pub const MIGRATIONS: &[&str] = &[SCHEMA_V1];
+pub const MIGRATIONS: &[&str] = &[SCHEMA_V1, SCHEMA_V2];
 pub const LATEST_VERSION: i32 = MIGRATIONS.len() as i32;
 
 #[must_use]

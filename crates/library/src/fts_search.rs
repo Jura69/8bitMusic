@@ -29,7 +29,7 @@ pub fn sanitize_fts5_query(raw: &str) -> Option<String> {
     }
 }
 
-/// Searches non-quarantined tracks via FTS5 `MATCH` with bound parameters and pagination.
+/// Searches non-quarantined, non-external tracks via FTS5 `MATCH` with bound parameters and pagination.
 pub fn search_tracks(
     conn: &Connection,
     raw_query: &str,
@@ -43,7 +43,8 @@ pub fn search_tracks(
         "SELECT {TRACK_SELECT_COLS}
          FROM tracks_fts f
          JOIN tracks t ON t.id = f.rowid
-         WHERE tracks_fts MATCH ?1 AND t.quarantined = 0
+         LEFT JOIN covers c ON c.id = t.cover_id
+         WHERE tracks_fts MATCH ?1 AND t.quarantined = 0 AND t.external = 0
          ORDER BY f.rank ASC, t.id ASC
          LIMIT ?2 OFFSET ?3;"
     );

@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and testable Rust core functions for music library browsing, FTS5 search,
-//! folder management, and native folder-picker scanning.
+//! Tauri commands and testable Rust core functions for music library browsing and FTS5 search.
+
+#[path = "library_scan_commands.rs"]
+pub mod library_scan_commands;
+pub use library_scan_commands::*;
 
 use crate::dto::{
-    AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, ScanProgressPayload, ScanReportDto,
-    TrackDto, TrackFilterDto, TracksPageDto,
+    AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
 };
 use crate::library_handle::LibraryHandle;
-use bitmusic_library::{
-    add_folder, list_albums, list_artists, list_folders, remove_folder, scan_all_folders,
-    scan_folder, search_tracks,
-};
-use std::path::Path;
-use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use bitmusic_library::{list_albums, list_artists, list_folders, search_tracks};
+use tauri::State;
 
-type LibState<'a> = State<'a, LibraryHandle>;
+pub(crate) type LibState<'a> = State<'a, LibraryHandle>;
 
 pub fn core_library_folders(lib: &LibraryHandle) -> Result<Vec<FolderDto>, String> {
     let folders = lib.with_conn(|c| list_folders(c))?;
@@ -27,30 +24,6 @@ pub fn core_library_folders(lib: &LibraryHandle) -> Result<Vec<FolderDto>, Strin
             display_path: f.path.to_string_lossy().into_owned(),
         })
         .collect())
-}
-
-pub fn core_library_add_folder<F: FnMut(usize, usize)>(
-    lib: &LibraryHandle,
-    folder_path: &Path,
-    on_progress: F,
-) -> Result<ScanReportDto, String> {
-    let folder_id = lib.with_conn(|c| add_folder(c, folder_path))?;
-    scan_folder(lib.db_path(), folder_id, on_progress)
-        .map(ScanReportDto::from)
-        .map_err(|e| e.to_string())
-}
-
-pub fn core_library_remove_folder(lib: &LibraryHandle, folder_id: i64) -> Result<(), String> {
-    lib.with_conn(|c| remove_folder(c, folder_id))
-}
-
-pub fn core_library_rescan<F: FnMut(usize, usize)>(
-    lib: &LibraryHandle,
-    on_progress: F,
-) -> Result<ScanReportDto, String> {
-    scan_all_folders(lib.db_path(), on_progress)
-        .map(ScanReportDto::from)
-        .map_err(|e| e.to_string())
 }
 
 pub fn core_library_albums(
@@ -106,42 +79,10 @@ where
         .map_err(|e| e.to_string())?
 }
 
-fn emit_scan(app: &AppHandle, processed: usize, total: usize) {
-    let _ = app.emit("scan-progress", ScanProgressPayload { processed, total });
-}
-
 #[tauri::command]
 pub async fn library_folders(lib: LibState<'_>) -> Result<Vec<FolderDto>, String> {
     let l = lib.inner().clone();
     run_blocking(move || core_library_folders(&l)).await
-}
-
-/// Opens a native OS folder picker dialog on the Rust side (no path accepted from JS).
-#[tauri::command]
-pub async fn library_add_folder(
-    app: AppHandle,
-    lib: LibState<'_>,
-) -> Result<Option<ScanReportDto>, String> {
-    let l = lib.inner().clone();
-    run_blocking(move || {
-        let Some(FilePath::Path(p)) = app.dialog().file().blocking_pick_folder() else {
-            return Ok(None);
-        };
-        core_library_add_folder(&l, &p, |pr, tot| emit_scan(&app, pr, tot)).map(Some)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn library_remove_folder(lib: LibState<'_>, folder_id: i64) -> Result<(), String> {
-    let l = lib.inner().clone();
-    run_blocking(move || core_library_remove_folder(&l, folder_id)).await
-}
-
-#[tauri::command]
-pub async fn library_rescan(app: AppHandle, lib: LibState<'_>) -> Result<ScanReportDto, String> {
-    let l = lib.inner().clone();
-    run_blocking(move || core_library_rescan(&l, |pr, tot| emit_scan(&app, pr, tot))).await
 }
 
 #[tauri::command]

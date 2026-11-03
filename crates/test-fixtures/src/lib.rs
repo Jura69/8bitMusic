@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod aiff_writer;
+pub mod cover_fixtures;
 pub mod dff_writer;
 pub mod dsd_reference;
 pub mod dsf_writer;

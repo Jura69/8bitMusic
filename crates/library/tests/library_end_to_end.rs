@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! End-to-end integration tests covering all 13 Phase 8 library scenarios.
+//! End-to-end integration tests covering all 13 Phase 8 library scenarios updated for Schema V2.
 
 use bitmusic_library::*;
 use bitmusic_test_fixtures::{fixture_cache::fixture_cache_dir, signal::hw_safe_signal};
 use bitmusic_test_fixtures::{tagged_fixtures::*, wav_writer::*};
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, sync::Mutex, sync::MutexGuard};
 
-fn fresh_test_dir(name: &str) -> PathBuf {
+static E2E_LOCK: Mutex<()> = Mutex::new(());
+
+fn fresh_test_dir(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
+    let g = E2E_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = fixture_cache_dir().join("phase08_tests").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create test dir");
-    dir
+    (g, dir)
 }
 
 #[test]
 fn scan_formats_measured_spec_fts_rescan_and_untagged_fallback() {
-    let root = fresh_test_dir("scan_and_fts");
+    let (_g, root) = fresh_test_dir("scan_and_fts");
     let (db_path, music) = (root.join("library.db"), root.join("music"));
+    let ctx = CoverContext::new(root.join("covers"));
     fs::create_dir_all(&music).unwrap();
     let wav_p = music.join("01_mismatch.wav");
     let sig24 = hw_safe_signal(101, 44_100, 4_410, 2, 24);
@@ -38,7 +42,7 @@ fn scan_formats_measured_spec_fts_rescan_and_untagged_fallback() {
     let conn = open_and_migrate(&db_path).unwrap();
     let fid = add_folder(&conn, &music).unwrap();
     reset_tags_read_count();
-    let rep1 = scan_folder(&db_path, fid, |_, _| {}).unwrap();
+    let rep1 = scan_folder(&db_path, fid, &ctx, |_, _| {}).unwrap();
     assert_eq!((rep1.total_files_seen, rep1.tags_read_count), (5, 5));
     assert_eq!(count_tracks(&conn).unwrap(), 5);
 
@@ -51,21 +55,18 @@ fn scan_formats_measured_spec_fts_rescan_and_untagged_fallback() {
     assert_eq!((flac_t.sample_rate, flac_t.bit_depth), (96_000, Some(24)));
     assert!(flac_t.lossless);
     let (dsf_t, dff_t) = (by_codec("DSF"), by_codec("DFF"));
-    assert_eq!(dsf_t.dsd_rate, Some(2_822_400));
-    assert_eq!(dsf_t.title, "Gamma DSD64");
-    assert_eq!(dff_t.dsd_rate, Some(2_822_400));
-    assert_eq!(dff_t.title, "Delta DFF DIIN");
+    assert_eq!(
+        (dsf_t.dsd_rate, dff_t.dsd_rate),
+        (Some(2_822_400), Some(2_822_400))
+    );
+    assert_eq!(
+        (&*dsf_t.title, &*dff_t.title),
+        ("Gamma DSD64", "Delta DFF DIIN")
+    );
     let untag_t = tracks.iter().find(|t| t.sample_rate == 48_000).unwrap();
     assert_eq!(untag_t.title, "05_untagged_piece");
 
-    for q in [
-        "\"Quote\"",
-        "Beta *",
-        "NEAR(x)",
-        "Gamma OR",
-        "Alpha -",
-        "\" * - (",
-    ] {
+    for q in "\"Quote\"|Beta *|NEAR(x)|Gamma OR|Alpha -|\" * - (".split('|') {
         let res = search_tracks(&conn, q, 0, 20).expect("FTS5 query must not fail");
         assert!(!matches!(q, "\"Quote\"" | "Beta *" | "NEAR(x)") || !res.is_empty());
     }
@@ -75,29 +76,31 @@ fn scan_formats_measured_spec_fts_rescan_and_untagged_fallback() {
     assert_eq!(alb.len(), 2);
 
     reset_tags_read_count();
-    let rep2 = scan_all_folders(&db_path, |_, _| {}).unwrap();
+    let rep2 = scan_all_folders(&db_path, &ctx, |_, _| {}).unwrap();
     assert_eq!((rep2.tags_read_count, tags_read_count()), (0, 0));
     assert_eq!(rep2.skipped_unchanged_count, 5);
 }
 
 #[test]
 fn migrations_backup_newer_version_quarantine_and_concurrent_reads() {
-    let root = fresh_test_dir("migrations_and_quarantine");
+    let (_g, root) = fresh_test_dir("migrations_and_quarantine");
     let (db_path, music) = (root.join("lib.db"), root.join("music"));
+    let ctx = CoverContext::new(root.join("covers"));
     fs::create_dir_all(&music).unwrap();
     let mut conn = open_and_migrate(&db_path).unwrap();
     add_folder(&conn, &music).unwrap();
 
-    let v2 = [
+    let v3 = [
         MIGRATIONS[0],
+        MIGRATIONS[1],
         "ALTER TABLE playlists ADD COLUMN notes TEXT;",
     ];
-    migrate_with_list(&mut conn, &db_path, &v2).unwrap();
-    let bak_conn = rusqlite::Connection::open(backup_db_path(&db_path, 1)).unwrap();
+    migrate_with_list(&mut conn, &db_path, &v3).unwrap();
+    let bak_conn = rusqlite::Connection::open(backup_db_path(&db_path, 2)).unwrap();
     let ver_sql = "PRAGMA user_version;";
     let bak_ver: i32 = bak_conn.query_row(ver_sql, [], |r| r.get(0)).unwrap();
     let new_ver: i32 = conn.query_row(ver_sql, [], |r| r.get(0)).unwrap();
-    assert_eq!((bak_ver, new_ver), (1, 2));
+    assert_eq!((bak_ver, new_ver), (2, 3));
     drop(conn);
 
     let newer_db = root.join("newer.db");
@@ -127,11 +130,11 @@ fn migrations_backup_newer_version_quarantine_and_concurrent_reads() {
                 let _ = search_tracks(&rconn, "good", 0, 50).unwrap();
             }
         });
-        let rep_crash = scan_folder(&db2, fid2, |_, _| {}).unwrap();
+        let rep_crash = scan_folder(&db2, fid2, &ctx, |_, _| {}).unwrap();
         assert_eq!(rep_crash.tags_read_count, 1);
         reader.join().unwrap();
     });
-    let rep_next = scan_folder(&db2, fid2, |_, _| {}).unwrap();
+    let rep_next = scan_folder(&db2, fid2, &ctx, |_, _| {}).unwrap();
     set_panic_on_filename(None);
     assert_eq!(rep_next.quarantined_count, 1);
     assert_eq!(count_tracks(&conn2).unwrap(), 1);
@@ -140,8 +143,9 @@ fn migrations_backup_newer_version_quarantine_and_concurrent_reads() {
 
 #[test]
 fn playlist_missing_folder_relink_reorder_and_m3u8_export() {
-    let root = fresh_test_dir("playlists_and_m3u8");
+    let (_g, root) = fresh_test_dir("playlists_and_m3u8");
     let (db_path, music) = (root.join("pl.db"), root.join("music"));
+    let ctx = CoverContext::new(root.join("covers"));
     fs::create_dir_all(&music).unwrap();
     let sig = hw_safe_signal(77, 44_100, 44_100, 2, 16);
     let (p1, p2, p3) = (
@@ -158,7 +162,7 @@ fn playlist_missing_folder_relink_reorder_and_m3u8_export() {
 
     let mut conn = open_and_migrate(&db_path).unwrap();
     let fid = add_folder(&conn, &music).unwrap();
-    scan_folder(&db_path, fid, |_, _| {}).unwrap();
+    scan_folder(&db_path, fid, &ctx, |_, _| {}).unwrap();
     let tracks = list_tracks(&conn, 0, 10).unwrap();
     let tids: Vec<i64> = tracks.iter().map(|t| t.id).collect();
 
@@ -170,7 +174,7 @@ fn playlist_missing_folder_relink_reorder_and_m3u8_export() {
     assert_eq!((positions, items[0].item_id), (vec![0, 1, 2], iids[2]));
 
     fs::remove_file(&p2).unwrap();
-    let rep_del = scan_folder(&db_path, fid, |_, _| {}).unwrap();
+    let rep_del = scan_folder(&db_path, fid, &ctx, |_, _| {}).unwrap();
     assert_eq!(rep_del.missing_marked_count, 1);
     let after_del = list_playlist_items(&conn, pid).unwrap();
     assert!(after_del.iter().any(|i| i.path == p2 && i.missing));
@@ -180,7 +184,7 @@ fn playlist_missing_folder_relink_reorder_and_m3u8_export() {
     let after_rm = list_playlist_items(&conn, pid).unwrap();
     assert!(after_rm.iter().all(|i| i.track_id.is_none() && i.missing));
     let fid_new = add_folder(&conn, &music).unwrap();
-    scan_folder(&db_path, fid_new, |_, _| {}).unwrap();
+    scan_folder(&db_path, fid_new, &ctx, |_, _| {}).unwrap();
     let relinked = list_playlist_items(&conn, pid).unwrap();
     assert!(relinked.iter().all(|i| i.track_id.is_some() && !i.missing));
 

@@ -40,6 +40,9 @@ fn main() {
             let _ = std::fs::create_dir_all(&data_dir);
             let db_path = data_dir.join("library.sqlite3");
             let settings_path = data_dir.join("settings.json");
+            let covers_dir = data_dir.join("covers");
+            let _ = std::fs::create_dir_all(&covers_dir);
+            let cover_ctx = bitmusic_library::CoverContext::new(covers_dir);
 
             let lib_handle = LibraryHandle::open(db_path)
                 .map_err(|e| std::io::Error::other(format!("library init failed: {e}")))?;
@@ -53,6 +56,7 @@ fn main() {
                 sub_state.clone(),
             );
 
+            app.manage(cover_ctx);
             app.manage(lib_handle);
             app.manage(engine_handle);
             app.manage(sub_state);

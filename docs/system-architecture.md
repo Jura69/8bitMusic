@@ -277,6 +277,12 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 - **Kết nối và Pragmas:** Trước khi bật `PRAGMA journal_mode = WAL`, `open_and_migrate` đọc `PRAGMA user_version` ở chế độ chỉ đọc để nếu tệp DB được tạo bởi phiên bản ứng dụng mới hơn (`db_version > LATEST_VERSION`), hàm trả về `Err(LibraryError::DatabaseFromNewerVersion { db_version, supported_version })` ngay lập tức mà **không sửa đổi bất kỳ byte nào** trên đĩa. Khi phiên bản hợp lệ, kết nối bật `journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`, `foreign_keys = ON`.
 - **Sao lưu trước khi nâng cấp Schema:** Khi `0 < user_version < target_version` và tệp DB đã có bảng người dùng, `migrate_with_list` thực thi `VACUUM INTO '<db_path>.bak-v{old_version}'` trước khi mở transaction chạy tuần tự các bước trong `MIGRATIONS` và cập nhật `PRAGMA user_version`.
 - **Schema v1:** Gồm `library_folders`, `tracks` (lưu cả `bit_depth`, `effective_bits`, `spec_mismatch`, `dsd_rate`, `lossless`, `missing`, `quarantined`), bảng ảo `tracks_fts` (`fts5` external-content đồng bộ tự động qua 3 trigger `AFTER INSERT/DELETE/UPDATE`), `playlists`, `playlist_items` (`track_id REFERENCES tracks(id) ON DELETE SET NULL` kèm cột `path` lưu bản sao đường dẫn và index `(playlist_id, position)` không đặt `UNIQUE` để tái sắp xếp không bao giờ đụng độ), và `scan_journal(path PRIMARY KEY, started_at)`.
+- **Schema v2 (`schema_v2_covers_queue.rs`, v0.2 Phase 1):** Nâng cấp một bước (`user_version` 1 → 2, tự động tạo bản sao lưu `<db_path>.bak-v1`):
+  - Bảng `covers(id TEXT PRIMARY KEY, dominant_color TEXT NOT NULL, source_width INTEGER NOT NULL, source_height INTEGER NOT NULL, created_at INTEGER NOT NULL)` lưu siêu dữ liệu ảnh bìa định danh theo mã băm MD5 32 ký tự hex thường của bytes ảnh gốc.
+  - Bảng `tracks` bổ sung `cover_id TEXT REFERENCES covers(id) ON DELETE SET NULL`, `cover_scanned INTEGER NOT NULL DEFAULT 0`, `external INTEGER NOT NULL DEFAULT 0` kèm chỉ mục `idx_tracks_cover`.
+  - Tạo lại trigger `tracks_au AFTER UPDATE OF title, artist, album, album_artist, genre ON tracks` để các thao tác cập nhật cột kỹ thuật (`cover_id`, `cover_scanned`, `missing`, `external`) không kích hoạt ghi thừa vào chỉ mục FTS5.
+  - Bảng `queue_items(position INTEGER PRIMARY KEY, track_id INTEGER REFERENCES tracks(id) ON DELETE SET NULL, path TEXT NOT NULL)` và `playback_state(id INTEGER PRIMARY KEY CHECK (id = 1), current_index INTEGER, position_ms INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)` phục vụ khôi phục hàng đợi (Phase 8).
+  - *Quy ước hậu RC:* Sau bản Release Candidate đầu tiên của v0.2, mọi thay đổi lược đồ phát sinh bắt buộc tách thành `SCHEMA_V3`, tuyệt đối không sửa đổi `SCHEMA_V2`.
 
 ### 9.2. Đọc Tag, Đo Thông số Luồng Thật và Cơ chế Cách ly File Độc (`tag_reader.rs`, `folder_scanner.rs`)
 
@@ -291,18 +297,35 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 - **FTS5 Sanitizer (`sanitize_fts5_query`):** Tách từ theo khoảng trắng, lọc bỏ ký tự điều khiển, nhân đôi mọi dấu ngoặc kép `"` bên trong từ (`"` → `""`), và bọc mỗi token thành `"..."*` nối bằng khoảng trắng (AND ngầm định), biến mọi toán tử đặc biệt của FTS5 (`" * - NEAR( OR AND NOT ^ :`) thành chuỗi tìm kiếm tiền tố an toàn.
 - **Xuất M3U8 (`export_playlist_m3u8`):** Chỉ chấp nhận đuôi `.m3u8`, ghi UTF-8 **không BOM** mở đầu bằng `#EXTM3U\n`, lọc bỏ ký tự điều khiển và `\r`/`\n` khỏi siêu dữ liệu `#EXTINF` để chống chèn dòng giả mạo, chuẩn hóa dấu phân cách đường dẫn sang `\`, dùng đường dẫn tương đối khi cùng ổ đĩa (hoặc cùng gốc) và đường dẫn tuyệt đối khi khác ổ đĩa Windows.
 
-### 9.4. Kết quả Benchmark 10.000 Track (`tests/scan_10k_benchmark.rs`)
+### 9.4. Cover Art Pipeline (`cover_picture_select.rs`, `cover_source_resolver.rs`, `cover_image_processing.rs`, `cover_cache_store.rs`, `cover_backfill.rs`)
 
-Kết quả đo thực tế trên 10.000 tệp WAV/DSF có gắn thẻ (`cargo test -p bitmusic-library --test scan_10k_benchmark -- --ignored --nocapture`):
+- **Nguồn ảnh và Thứ tự ưu tiên:**
+  1. **Ảnh nhúng trong thẻ:** Duyệt toàn bộ `TaggedFile::tags()` của `lofty` (FLAC/MP3/M4A/ALAC/WAV/AIFF/AAC) hoặc `id3::Tag::pictures()` tại `metadata_pointer` / chunk `ID3 ` (DSF/DFF). Ưu tiên `CoverFront` > `Other` (do `lofty` gán mọi ảnh MP4 `covr` thành `PictureType::Other`) > ảnh hợp lệ đầu tiên.
+  2. **Ảnh rời cùng thư mục (Sidecar fallback):** Khi tệp nhạc không có ảnh nhúng hợp lệ, trình phân giải tra cứu tệp `(cover|folder|front).(jpg|jpeg|png)` (không phân biệt hoa thường, có `FolderSidecarMemo` lưu cache theo thư mục trong suốt lượt quét).
+- **Hàng rào An toàn & Chặn Bộ nhớ:**
+  - Từ chối ngay lập tức mọi blob ảnh `> 16 MiB` (`MAX_COVER_BYTES`) **trước** khi băm MD5 hoặc giải mã; nhận diện định dạng bằng magic bytes thực tế (`FF D8 FF` cho JPEG, `89 50 4E 47 0D 0A 1A 0A` cho PNG), không tin trường MIME khai báo trong tag.
+  - Giải mã bằng `image` (`default-features = false, features = ["jpeg", "png"]`) với `image::Limits` (`max_image_width = 6000`, `max_image_height = 6000`, `max_alloc = 128 MiB`), bọc trong `std::panic::catch_unwind` và giới hạn tối đa **2 luồng giải mã đồng thời** qua semaphore. Ảnh hỏng hoặc vượt ngưỡng chỉ làm track có `cover_id = None`, **không** đánh dấu `quarantined`.
+  - Worker trong `parse_chunk_parallel` tự băm → khử trùng lặp qua `CoverInFlight` (`id -> OnceLock<Option<CoverRecord>>` sống toàn vòng đời tiến trình, xóa entry lỗi để cho phép thử lại) → giải mã & ghi 3 file JPEG chất lượng 85 (`xs = 96px`, `s = 320px`, `l = 800px`, giữ tỉ lệ, không phóng to ảnh nhỏ) qua file tạm tên duy nhất `<id>-<size>.<pid>-<tid>-<nonce>.tmp` (`create_new` + `rename`), rồi giải phóng ngay bytes ảnh trong worker và chỉ trả `CoverRecord` nhỏ (~100 byte) về luồng gom.
+- **Màu nền chủ đạo (`extract_dominant_color`):** Thu ảnh về `16×16`, gom vào các bucket RGB 4-bit/kênh có trọng số theo độ bão hòa, lấy trung bình có trọng số của bucket lớn nhất và làm tối dần tới khi đạt tỷ lệ tương phản WCAG 2.x `>= 4,5:1` so với chữ sáng `#EEF1F6`; ảnh xám trả về màu chuẩn `#181D27`.
+- **Quét bù (`cover_backfill.rs`) & Tự phục hồi Cache:** Với các track nâng cấp từ v0.1 (`cover_scanned = 0 AND quarantined = 0 AND missing = 0`, file không đổi) hoặc track có `cover_id` bị thiếu bất kỳ file nào trong bộ 3 file (`-xs.jpg`, `-s.jpg`, `-l.jpg`), trình quét ghi `scan_journal`, chạy worker song song chỉ đọc tag/ảnh (không gọi `analyze_source`), commit theo lô `BATCH_SIZE = 500` và đặt `cover_scanned = 1`.
+- **Track `external` & Chính sách Dọn dẹp (Hoãn sang v0.3):**
+  - Các truy vấn duyệt và đếm thư viện (`list_tracks`, `list_tracks_by_album`, `list_tracks_by_artist`, `list_albums`, `list_artists`, `count_tracks`, `fts_search::search_tracks`) lọc `external = 0`; riêng `get_track_by_id` và `get_track_by_path` giữ nguyên không lọc `external` để phục vụ phát nhạc và hiển thị metadata khi mở tệp ngoài thư viện. Khi thư mục chứa track `external = 1` được thêm và quét, nhánh `to_rest` và `upsert_analyzed_track` tự động đặt lại `external = 0, folder_id = <folder_id>`.
+  - Trong phạm vi v0.2, ứng dụng **không** tự động xóa các tệp ảnh cache mồ côi trong `<app_data_dir>/covers` và **không** tự động dọn các dòng `tracks` có `external = 1`; cơ chế thu gom rác (garbage collection) cho cache ảnh mồ côi và track `external` được hoãn sang **v0.3**.
 
-| Phép đo | Kết quả thực tế | Ngưỡng mục tiêu |
-|---|---:|---:|
-| Quét lần đầu 10.000 track (`initial_scan_ms`) | `2.304–2.925 ms` (~3.400–4.340 track/giây) | `< 120.000 ms` |
-| Quét lại 10.000 track không đổi (`rescan_unchanged_ms`, `tags_read_count = 0`) | `68–87 ms` | `< 2.000 ms` |
-| Truy vấn phân trang 200 dòng tại `offset = 5000` (`page_200_offset_5000_us`) | `16,42–21,88 ms` | `< 50 ms` |
-| Truy vấn danh sách Album (`albums_query_us`) | `8,30–11,07 ms` | `< 50 ms` |
-| Truy vấn danh sách Artist (`artists_query_us`) | `1,91–2,41 ms` | `< 50 ms` |
-| Tìm kiếm FTS5 trả 200 kết quả (`fts_200_us`) | `15,94–19,60 ms` | `< 50 ms` |
+### 9.5. Kết quả Benchmark 10.000 Track & Peak RSS (`tests/scan_10k_benchmark.rs`)
+
+Kết quả đo thực tế ở chế độ `--release` (`cargo test -p bitmusic-library --release --test scan_10k_benchmark -- --ignored --nocapture`):
+
+| Phép đo | Kết quả v0.1 (không cover) | Kết quả v0.2 (có cover, Schema V2) | Ngưỡng mục tiêu |
+|---|---:|---:|---:|
+| Quét lần đầu 10.000 track (`initial_scan_ms`) | `2.304–2.925 ms` | `10.147 ms` | `< 120.000 ms` |
+| Quét bù cover 10.000 track v0.1 (`backfill_scan_ms`, `analyze_count = 0`) | — | `4.093 ms` | `< 120.000 ms` |
+| Quét lại 10.000 track không đổi (`rescan_unchanged_ms`, `tags_read_count = 0`) | `68–87 ms` | `50 ms` | `<= 174 ms` (`2× v0.1`) |
+| Truy vấn phân trang 200 dòng tại `offset = 5000` (`page_200_offset_5000_us`) | `16,42–21,88 ms` | `23,26 ms` | `< 50 ms` |
+| Truy vấn danh sách Album kèm cover (`albums_query_us`) | `8,30–11,07 ms` | `39,76 ms` | `< 50 ms` |
+| Truy vấn danh sách Artist (`artists_query_us`) | `1,91–2,41 ms` | `11,20 ms` | `< 50 ms` |
+| Tìm kiếm FTS5 trả 200 kết quả kèm cover (`fts_200_us`) | `15,94–19,60 ms` | `18,55 ms` | `< 50 ms` |
+| Peak RSS khi quét 500 track × ảnh PNG `15 MiB` (`peak_rss_mib`) | — | `137 MiB` | `< 600 MiB` |
 
 ---
 
