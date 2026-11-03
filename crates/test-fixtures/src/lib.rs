@@ -11,6 +11,7 @@ pub mod matrix;
 pub mod prng;
 pub mod sigma_delta_modulator;
 pub mod signal;
+pub mod tagged_fixtures;
 pub mod wav_writer;
 
 use std::fs;
