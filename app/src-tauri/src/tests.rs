@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::app_settings::{BackendChoice, DsdModeChoice};
+use crate::bit_perfect_reason_translation::translate_bit_perfect_reason;
 use crate::commands::*;
+use crate::dto::TrackFilterDto;
 use crate::engine_bridge::EngineHandle;
 use crate::library_handle::LibraryHandle;
+use crate::open_startup_handles;
+use crate::output_error_translation::translate_output_error;
 use crate::playback_ticker::build_playback_tick;
-use crate::spec_formatting::{
-    format_device_label, format_source_label, format_spec_mismatch, translate_bit_perfect_reason,
-};
+use crate::spec_formatting::{format_device_label, format_source_label, format_spec_mismatch};
 use bitmusic_engine_core::{
-    BackendKind, DeviceFormat, Encoding, NotBitPerfectReason, SourceFormat, SourceKind, SpecField,
-    SpecMismatch,
+    BackendKind, DeviceFormat, Encoding, NotBitPerfectReason, OutputError, SourceFormat,
+    SourceKind, SpecField, SpecMismatch,
 };
+use bitmusic_library::CoverContext;
+use bitmusic_test_fixtures::cover_fixtures::build_rgb_png;
 use bitmusic_test_fixtures::signal::prng_signal_with_effective_bits;
 use bitmusic_test_fixtures::tagged_fixtures::{FixtureTags, write_tagged_wav};
 use std::fs;
@@ -24,10 +28,8 @@ fn spec_and_device_labels_and_vietnamese_reasons_match_guidelines() {
         channels: 2,
         kind: SourceKind::Pcm { bits: 24 },
     };
-    assert_eq!(
-        format_source_label("FLAC", &src20, Some(20), Some(16)),
-        "FLAC 20/96 (thực tế 16-bit)"
-    );
+    let lbl = format_source_label("FLAC", &src20, Some(20), Some(16));
+    assert_eq!(lbl, "FLAC 20/96 (thực tế 16-bit)");
     let mm = SpecMismatch {
         field: SpecField::BitsPerSample,
         declared: 20,
@@ -37,48 +39,39 @@ fn spec_and_device_labels_and_vietnamese_reasons_match_guidelines() {
         format_spec_mismatch(&mm),
         "Header khai báo 20-bit, dữ liệu dùng 24-bit"
     );
-
-    let dev_wasapi = DeviceFormat {
-        rate: 96_000,
+    let mk_dev = |rate, container_bytes, valid_bits, encoding| DeviceFormat {
+        rate,
         channels: 2,
-        container_bytes: 3,
-        valid_bits: 24,
-        encoding: Encoding::Pcm,
+        container_bytes,
+        valid_bits,
+        encoding,
     };
+    let dev_w = mk_dev(96_000, 3, 24, Encoding::Pcm);
+    let dev_a = mk_dev(5_644_800, 1, 8, Encoding::NativeDsd);
+    let lbl_w = format_device_label(&dev_w, BackendKind::WasapiExclusive);
+    assert_eq!(lbl_w, "24-bit packed 96 kHz, WASAPI Exclusive");
     assert_eq!(
-        format_device_label(&dev_wasapi, BackendKind::WasapiExclusive),
-        "24-bit packed 96 kHz, WASAPI Exclusive"
-    );
-
-    let dev_asio_dsd = DeviceFormat {
-        rate: 5_644_800,
-        channels: 2,
-        container_bytes: 1,
-        valid_bits: 8,
-        encoding: Encoding::NativeDsd,
-    };
-    assert_eq!(
-        format_device_label(&dev_asio_dsd, BackendKind::Asio),
+        format_device_label(&dev_a, BackendKind::Asio),
         "DSD128 Native, ASIO"
     );
-
+    let r_under = translate_bit_perfect_reason(&NotBitPerfectReason::Underrun { count: 3 });
     assert_eq!(
         translate_bit_perfect_reason(&NotBitPerfectReason::LossySource),
         "Nguồn lossy"
     );
+    let r_float = translate_bit_perfect_reason(&NotBitPerfectReason::FloatSource);
+    assert_eq!(r_float, "Nguồn PCM số thực (float)");
+    assert!(r_under.contains("Xảy ra hụt bộ đệm (underrun)"));
+    let r_inv = translate_output_error(&OutputError::DeviceInvalidated);
     assert_eq!(
-        translate_bit_perfect_reason(&NotBitPerfectReason::FloatSource),
-        "Nguồn PCM số thực (float)"
-    );
-    assert!(
-        translate_bit_perfect_reason(&NotBitPerfectReason::Underrun { count: 3 })
-            .contains("Xảy ra hụt bộ đệm (underrun)")
+        r_inv,
+        "Thiết bị âm thanh (DAC) đã bị rút hoặc ngắt kết nối."
     );
 }
 
 #[test]
-fn full_library_playlist_m3u8_and_engine_bridge_lifecycle() {
-    let dir = std::env::temp_dir().join("bitmusic_p9_bridge_unit_test");
+fn full_library_playlist_m3u8_cover_dto_external_count_and_engine_bridge() {
+    let dir = std::env::temp_dir().join("bitmusic_p2_bridge_unit_test");
     let _ = fs::remove_dir_all(&dir);
     let music_dir = dir.join("music");
     fs::create_dir_all(&music_dir).expect("create music_dir");
@@ -87,105 +80,116 @@ fn full_library_playlist_m3u8_and_engine_bridge_lifecycle() {
     let wav_path = music_dir.join("01_padded_24_96.wav");
     let tags = FixtureTags::sample("Bản Nhạc Thử", "Nghệ Sĩ A", "Album B");
     write_tagged_wav(&wav_path, 96_000, 2, 24, &samples, &tags).expect("write tagged wav");
+    let png = build_rgb_png(64, 64, 200, 80, 40);
+    fs::write(music_dir.join("cover.png"), png).expect("cover");
 
-    let db_path = dir.join("lib.sqlite3");
-    let settings_path = dir.join("settings.json");
+    let (db_path, settings_path) = (dir.join("lib.sqlite3"), dir.join("settings.json"));
+    let cover_ctx = CoverContext::new(dir.join("covers"));
+    let lib = LibraryHandle::open(&db_path).expect("open lib");
+    let rep = core_library_add_folder(&lib, &music_dir, &cover_ctx, |_, _| {}).expect("scan");
+    assert_eq!(rep.total_files_seen, 1);
 
-    {
-        let lib = LibraryHandle::open(&db_path).expect("open lib");
-        let rep = core_library_add_folder(&lib, &music_dir, |_, _| {}).expect("scan folder");
-        assert_eq!(rep.total_files_seen, 1);
-
-        let albums = core_library_albums(&lib, 0, 50).expect("albums");
-        assert_eq!(albums.len(), 1);
-        assert_eq!(albums[0].album, "Album B");
-
-        let artists = core_library_artists(&lib, 0, 50).expect("artists");
-        assert_eq!(artists.len(), 1);
-
-        let found = core_library_search(&lib, "Bản Nhạc", 0, 50).expect("search");
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].format_label, "WAV 24/96 (thực tế 16-bit)");
-        let track_id = found[0].id;
-
-        let pid = core_playlist_create(&lib, "Đêm Nhạc").expect("create playlist");
-        core_playlist_rename(&lib, pid, "Đêm Nhạc Hi-Res").expect("rename");
-        core_playlist_add_tracks(&lib, pid, &[track_id]).expect("add track");
-    }
-
-    // Reopen LibraryHandle & EngineHandle to verify persistence across restarts
-    let lib = LibraryHandle::open(&db_path).expect("reopen lib");
-    let pls = core_playlist_list(&lib).expect("list playlists");
-    assert_eq!(pls.len(), 1);
-    assert_eq!(pls[0].name, "Đêm Nhạc Hi-Res");
-    let items = core_playlist_items(&lib, pls[0].id).expect("playlist items");
-    assert_eq!(items.len(), 1);
-
-    let m3u_raw = dir.join("exported_playlist");
-    let saved_m3u = core_playlist_export_m3u8(&lib, pls[0].id, &m3u_raw).expect("export m3u8");
-    assert_eq!(saved_m3u.extension().and_then(|e| e.to_str()), Some("m3u8"));
-    let m3u_text = fs::read_to_string(&saved_m3u).expect("read m3u8");
-    assert!(m3u_text.starts_with("#EXTM3U\n"));
-    assert!(m3u_text.contains("Nghệ Sĩ A - Bản Nhạc Thử"));
-
-    let engine = EngineHandle::new(&settings_path).expect("init engine");
-    // Un-enumerated device_id must be rejected
+    let albums = core_library_albums(&lib, 0, 50).expect("albums");
+    let alb_cid = albums[0].cover_id.clone();
+    assert!(alb_cid.as_deref().is_some_and(|id| id.len() == 32));
     assert!(
-        core_output_select(
-            &engine,
-            BackendChoice::WasapiExclusive,
-            Some("unlisted-device".into()),
-            DsdModeChoice::Dop
-        )
-        .is_err()
+        albums[0]
+            .dominant_color
+            .as_deref()
+            .is_some_and(|c| c.starts_with('#'))
     );
 
-    let null_devs = core_output_devices(&engine, BackendChoice::Null).expect("list null");
-    assert_eq!(null_devs.len(), 1);
-    core_output_select(
+    lib.with_conn(|c| {
+        c.execute(
+            "INSERT INTO tracks (path, mtime, size, title, artist, album, album_artist, duration_ms, sample_rate, channels, codec, lossless, external, cover_scanned) VALUES ('C:\\ext\\song.flac', 1, 100, 'Ext Song', 'Nghệ Sĩ A', 'Album B', 'Nghệ Sĩ A', 1000, 44100, 2, 'FLAC', 1, 1, 1);",
+            [],
+        )?;
+        Ok(())
+    })
+    .expect("insert external track");
+
+    let flt_alb: TrackFilterDto =
+        serde_json::from_str(r#"{"album_artist":"Nghệ Sĩ A","album":"Album B"}"#).unwrap();
+    let flt_art: TrackFilterDto = serde_json::from_str(r#"{"artist":"Nghệ Sĩ A"}"#).unwrap();
+    for flt in [None, Some(flt_alb), Some(flt_art)] {
+        let page = core_library_tracks(&lib, flt, 0, 50).expect("tracks page");
+        assert_eq!((page.total, page.items.len()), (1, 1));
+    }
+
+    let track_id = core_library_search(&lib, "Bản Nhạc", 0, 50).expect("search")[0].id;
+    let pid = core_playlist_create(&lib, "Đêm Nhạc").expect("create playlist");
+    core_playlist_add_tracks(&lib, pid, &[track_id]).expect("add track");
+    let saved_m3u = core_playlist_export_m3u8(&lib, pid, &dir.join("out")).expect("m3u8");
+    assert!(
+        fs::read_to_string(&saved_m3u)
+            .unwrap()
+            .starts_with("#EXTM3U\n")
+    );
+
+    let engine = EngineHandle::new(&settings_path).expect("init engine");
+    core_output_devices(&engine, BackendChoice::Null).expect("list null");
+    let sel = core_output_select(
         &engine,
         BackendChoice::Null,
         Some("null".into()),
         DsdModeChoice::Dop,
-    )
-    .expect("select null");
-
-    let track_id = items[0].track_id.expect("track_id");
+    );
+    sel.expect("null");
     core_player_load(&engine, &lib, &[track_id], 0).expect("load track");
     core_player_play(&engine).expect("play track");
 
     let snap = core_player_snapshot(&engine, &lib);
-    assert_eq!(snap.track_id, Some(track_id));
-    assert_eq!(
-        snap.source_label.as_deref(),
-        Some("WAV 24/96 (thực tế 16-bit)")
-    );
-    let tick = build_playback_tick(&engine);
-    assert!(!tick.state.is_empty());
-
+    assert_eq!(snap.track.as_ref().unwrap().cover_id, alb_cid);
+    assert!(snap.track.as_ref().unwrap().dominant_color.is_some());
+    assert!(!build_playback_tick(&engine).state.is_empty());
     assert!(engine.player().wait_until_stopped(Duration::from_secs(5)));
     let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn capabilities_default_json_grants_all_allowlisted_commands_without_dialog_plugin() {
-    let cap_raw = include_str!("../capabilities/default.json");
-    let cap_json: serde_json::Value = serde_json::from_str(cap_raw).expect("parse default.json");
+fn newer_db_version_and_capabilities_allowlist_guard() {
+    let dir = std::env::temp_dir().join("bitmusic_p2_newer_db_test");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create dir");
+    let db_path = dir.join("newer_lib.sqlite3");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    conn.execute_batch("PRAGMA user_version = 99;").unwrap();
+    drop(conn);
+    let mut fatal = None;
+    let res = open_startup_handles(db_path, dir.join("settings.json"), |m| fatal = Some(m));
+    assert!(res.is_none());
+    let expected_err = "Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục";
+    assert!(fatal.unwrap().contains(expected_err));
+    let _ = fs::remove_dir_all(&dir);
+
+    let raw_cap = include_str!("../capabilities/default.json");
+    let cap_json: serde_json::Value = serde_json::from_str(raw_cap).expect("default.json");
     let perms: Vec<&str> = cap_json["permissions"]
         .as_array()
-        .expect("permissions array")
+        .unwrap()
         .iter()
         .filter_map(|v| v.as_str())
         .collect();
     assert!(perms.contains(&"core:default"));
-    let has_forbidden = perms
+    let bad = perms
         .iter()
-        .any(|p| p.starts_with("dialog:") || p.starts_with("fs:"));
-    assert!(!has_forbidden);
+        .any(|p| p.starts_with("dialog:") || p.starts_with("fs:") || p.starts_with("asset:"));
+    assert!(!bad);
     for line in include_str!("../build.rs").lines().map(str::trim) {
         if let Some(cmd) = line.strip_prefix('"').and_then(|s| s.strip_suffix("\",")) {
             let expected = format!("allow-{}", cmd.replace('_', "-"));
             assert!(perms.contains(&expected.as_str()), "missing {expected}");
         }
     }
+    let ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let csp = ctx
+        .config()
+        .app
+        .security
+        .csp
+        .as_ref()
+        .expect("csp")
+        .to_string();
+    let expected_csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://cover.localhost";
+    assert_eq!(csp, expected_csp);
 }

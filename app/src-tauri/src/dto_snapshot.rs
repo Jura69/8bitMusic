@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Snapshot, Catalog, Playlist, Page, and Output Device DTOs for Tauri IPC.
+//! Snapshot, Playlist, Scan Report, and Output Device DTOs for Tauri IPC.
 
 use crate::app_settings::{BackendChoice, DsdModeChoice};
-use crate::dto::{BitPerfectDto, TrackDto, VolumeCapsDto};
-use bitmusic_library::{AlbumSummary, ArtistSummary, Playlist, PlaylistItemEntry, ScanReport};
+use crate::dto::{BitPerfectDto, VolumeCapsDto};
+pub use crate::dto_library::{
+    AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
+};
+use bitmusic_library::{Playlist, PlaylistItemEntry, ScanReport};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,71 +31,6 @@ impl From<ScanReport> for ScanReportDto {
             relinked_playlist_items: r.relinked_playlist_items,
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct TrackFilterDto {
-    pub album_artist: Option<String>,
-    pub album: Option<String>,
-    pub artist: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FolderDto {
-    pub id: i64,
-    pub display_path: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct QuarantinedTrackDto {
-    pub id: i64,
-    pub file_name: String,
-    pub folder_id: Option<i64>,
-    pub size: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AlbumDto {
-    pub album_artist: String,
-    pub album: String,
-    pub year: Option<u32>,
-    pub track_count: usize,
-}
-
-impl From<AlbumSummary> for AlbumDto {
-    fn from(a: AlbumSummary) -> Self {
-        Self {
-            album_artist: a.album_artist,
-            album: a.album,
-            year: a.year,
-            track_count: a.track_count,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ArtistDto {
-    pub artist: String,
-    pub album_count: usize,
-    pub track_count: usize,
-}
-
-impl From<ArtistSummary> for ArtistDto {
-    fn from(a: ArtistSummary) -> Self {
-        Self {
-            artist: a.artist,
-            album_count: a.album_count,
-            track_count: a.track_count,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TracksPageDto {
-    pub total: usize,
-    pub offset: usize,
-    pub limit: usize,
-    pub items: Vec<TrackDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

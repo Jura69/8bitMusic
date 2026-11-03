@@ -3,12 +3,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 pub mod app_settings;
+pub mod bit_perfect_reason_translation;
 pub mod commands;
+pub mod cover_protocol;
 pub mod dto;
+pub mod dto_library;
 pub mod dto_snapshot;
 pub mod dynamic_output;
 pub mod engine_bridge;
 pub mod library_handle;
+pub mod output_error_translation;
 pub mod playback_ticker;
 pub mod spec_formatting;
 
@@ -19,11 +23,13 @@ mod tests;
 mod hw_tests;
 
 use crate::commands::*;
+use crate::cover_protocol::handle_cover_uri_scheme;
 use crate::engine_bridge::EngineHandle;
 use crate::library_handle::LibraryHandle;
 use crate::playback_ticker::{PlaybackSubscriberState, spawn_playback_ticker};
 use std::path::PathBuf;
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 fn resolve_app_data_dir(app: &tauri::App) -> PathBuf {
     app.path()
@@ -32,9 +38,47 @@ fn resolve_app_data_dir(app: &tauri::App) -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("8bitMusic"))
 }
 
+pub(crate) fn open_startup_handles<F: FnOnce(String)>(
+    db_path: PathBuf,
+    settings_path: PathBuf,
+    on_fatal: F,
+) -> Option<(LibraryHandle, EngineHandle)> {
+    let lib_handle = match LibraryHandle::open(db_path) {
+        Ok(h) => h,
+        Err(msg) => {
+            on_fatal(msg);
+            return None;
+        }
+    };
+    let engine_handle = match EngineHandle::new(settings_path) {
+        Ok(h) => h,
+        Err(msg) => {
+            on_fatal(msg);
+            return None;
+        }
+    };
+    Some((lib_handle, engine_handle))
+}
+
+fn show_fatal_dialog_and_exit(app: &tauri::App, message: String) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    let handle = app.handle().clone();
+    app.dialog()
+        .message(message)
+        .title("8bitMusic — Lỗi khởi động")
+        .kind(MessageDialogKind::Error)
+        .buttons(MessageDialogButtons::Ok)
+        .show(move |_| {
+            handle.exit(1);
+        });
+}
+
 fn main() {
-    tauri::Builder::default()
+    let run_result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("cover", handle_cover_uri_scheme)
         .setup(|app| {
             let data_dir = resolve_app_data_dir(app);
             let _ = std::fs::create_dir_all(&data_dir);
@@ -44,10 +88,13 @@ fn main() {
             let _ = std::fs::create_dir_all(&covers_dir);
             let cover_ctx = bitmusic_library::CoverContext::new(covers_dir);
 
-            let lib_handle = LibraryHandle::open(db_path)
-                .map_err(|e| std::io::Error::other(format!("library init failed: {e}")))?;
-            let engine_handle = EngineHandle::new(settings_path)
-                .map_err(|e| std::io::Error::other(format!("engine init failed: {e}")))?;
+            let Some((lib_handle, engine_handle)) =
+                open_startup_handles(db_path, settings_path, |msg| {
+                    show_fatal_dialog_and_exit(app, msg);
+                })
+            else {
+                return Ok(());
+            };
             let sub_state = PlaybackSubscriberState::new();
 
             spawn_playback_ticker(
@@ -97,6 +144,10 @@ fn main() {
             player_set_volume,
             subscribe_playback,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+
+    if let Err(err) = run_result {
+        eprintln!("8bitMusic runtime error: {err}");
+        std::process::exit(1);
+    }
 }

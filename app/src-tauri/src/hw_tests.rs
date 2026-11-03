@@ -60,7 +60,9 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
 
     // 2. Scan folder into LibraryHandle
     let lib = LibraryHandle::open(dir.join("lib.sqlite3")).expect("open lib");
-    let scan_rep = core_library_add_folder(&lib, &music_dir, |_, _| {}).expect("scan folder");
+    let cover_ctx = bitmusic_library::CoverContext::new(dir.join("covers"));
+    let scan_rep =
+        core_library_add_folder(&lib, &music_dir, &cover_ctx, |_, _| {}).expect("scan folder");
     assert_eq!(scan_rep.total_files_seen, 4);
 
     let items = core_library_tracks(&lib, None, 0, 20)

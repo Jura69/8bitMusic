@@ -3,9 +3,11 @@
 //! Pure formatting and Vietnamese localization helpers for `MeasuredSpec`, `DeviceFormat`,
 //! `BitPerfectStatus`, and `OutputError`.
 
+pub use crate::bit_perfect_reason_translation::translate_bit_perfect_reason;
+pub use crate::output_error_translation::translate_output_error;
 use bitmusic_engine_core::{
-    BackendKind, DeviceFormat, Encoding, MeasuredSpec, NotBitPerfectReason, OutputError,
-    SourceFormat, SourceKind, SpecField, SpecMismatch,
+    BackendKind, DeviceFormat, Encoding, MeasuredSpec, SourceFormat, SourceKind, SpecField,
+    SpecMismatch,
 };
 
 #[must_use]
@@ -138,62 +140,5 @@ pub fn format_device_label(fmt: &DeviceFormat, backend: BackendKind) -> String {
             let dsd_tier = dsd_tier_name(fmt.rate.saturating_mul(16));
             format!("{dsd_tier} DoP ({rate_s} kHz), {b_name}")
         }
-    }
-}
-
-#[must_use]
-pub fn translate_bit_perfect_reason(reason: &NotBitPerfectReason) -> String {
-    match *reason {
-        NotBitPerfectReason::NoActiveSession => "Chưa có phiên phát đang hoạt động".to_string(),
-        NotBitPerfectReason::NonExclusiveBackend => {
-            "Backend đầu ra không ở chế độ độc quyền (Exclusive)".to_string()
-        }
-        NotBitPerfectReason::LossySource => "Nguồn lossy".to_string(),
-        NotBitPerfectReason::FloatSource => "Nguồn PCM số thực (float)".to_string(),
-        NotBitPerfectReason::FormatMismatch => {
-            "Định dạng thiết bị không khớp bit-perfect với nguồn".to_string()
-        }
-        NotBitPerfectReason::Underrun { count } => {
-            format!("Xảy ra hụt bộ đệm (underrun): {count} lần")
-        }
-        NotBitPerfectReason::SilenceInsideData { frames } => {
-            format!("Chèn {frames} frame im lặng giữa luồng dữ liệu")
-        }
-        NotBitPerfectReason::WriteFailures { count } => {
-            format!("Lỗi ghi dữ liệu xuống thiết bị ({count} lần)")
-        }
-        NotBitPerfectReason::PaddingViolation { count } => {
-            format!("Vi phạm byte đệm 0 trong khung mẫu ({count} mẫu)")
-        }
-        NotBitPerfectReason::DopMarkerViolation { count } => {
-            format!("Vi phạm chuỗi marker DoP 0x05/0xFA ({count} khung)")
-        }
-    }
-}
-
-#[must_use]
-pub fn translate_output_error(err: &OutputError) -> String {
-    match err {
-        OutputError::DeviceInUse => {
-            "Thiết bị đang bị ứng dụng khác giữ độc quyền (DeviceBusy / Exclusive). Không chuyển sang Shared mode.".to_string()
-        }
-        OutputError::DeviceInvalidated => {
-            "Thiết bị âm thanh (DAC) đã bị rút hoặc ngắt kết nối.".to_string()
-        }
-        OutputError::FormatNotSupported(fmt) => {
-            format!("Thiết bị không hỗ trợ định dạng yêu cầu ({} Hz, {:?}).", fmt.rate, fmt.encoding)
-        }
-        OutputError::VolumeLocked => {
-            "Volume phần cứng khóa ở 100% (0 dB) — chỉnh trên DAC/amp.".to_string()
-        }
-        OutputError::DriverResetRequest => "Driver yêu cầu khởi tạo lại (Reset Request).".to_string(),
-        OutputError::DriverOverload => "Driver báo quá tải luồng thời gian thực.".to_string(),
-        OutputError::RtStalled => "Luồng thời gian thực (RT) không phản hồi.".to_string(),
-        OutputError::DecodeError(m) => format!("Lỗi giải mã tệp âm thanh: {m}"),
-        OutputError::DecodePanic(m) => format!("Bộ giải mã gặp lỗi nghiêm trọng: {m}"),
-        OutputError::IoError(m) => format!("Lỗi đọc/ghi tệp âm thanh: {m}"),
-        OutputError::InvalidState(m) => format!("Trạng thái không hợp lệ: {m}"),
-        OutputError::Unsupported => "Định dạng hoặc thao tác không được hỗ trợ.".to_string(),
-        OutputError::BackendError(m) => format!("Lỗi backend âm thanh: {m}"),
     }
 }

@@ -10,7 +10,6 @@ export interface AppSettings {
   dop_enabled_devices: string[]
   dop_disabled_devices?: string[]
 }
-
 export interface PlaybackTick {
   position_ms: number
   duration_ms: number
@@ -18,12 +17,10 @@ export interface PlaybackTick {
   underruns_track: number
   bit_perfect_ok: boolean
 }
-
 export interface ScanProgressPayload {
   processed: number
   total: number
 }
-
 export interface ScanReportDto {
   total_files_seen: number
   tags_read_count: number
@@ -32,7 +29,6 @@ export interface ScanReportDto {
   missing_marked_count: number
   relinked_playlist_items: number
 }
-
 export interface BitPerfectDto {
   ok: boolean
   badge_label: string
@@ -41,7 +37,6 @@ export interface BitPerfectDto {
   software_volume_untouched: boolean
   dsp_bypassed: boolean
 }
-
 export interface VolumeCapsDto {
   locked: boolean
   reason_code: string | null
@@ -50,7 +45,6 @@ export interface VolumeCapsDto {
   max_db: number | null
   step_db: number | null
 }
-
 export interface TrackDto {
   id: number
   folder_id: number | null
@@ -73,53 +67,49 @@ export interface TrackDto {
   lossless: boolean
   missing: boolean
   format_label: string
+  cover_id?: string | null
+  dominant_color?: string | null
 }
-
 export interface TrackFilterDto {
   album_artist?: string | null
   album?: string | null
   artist?: string | null
 }
-
 export interface TracksPageDto {
   total: number
   offset: number
   limit: number
   items: TrackDto[]
 }
-
 export interface FolderDto {
   id: number
   display_path: string
 }
-
 export interface QuarantinedTrackDto {
   id: number
   file_name: string
   folder_id: number | null
   size: number
 }
-
 export interface AlbumDto {
   album_artist: string
   album: string
   year: number | null
   track_count: number
+  cover_id?: string | null
+  dominant_color?: string | null
 }
-
 export interface ArtistDto {
   artist: string
   album_count: number
   track_count: number
 }
-
 export interface PlaylistDto {
   id: number
   name: string
   created_at: number
   updated_at: number
 }
-
 export interface PlaylistItemDto {
   item_id: number
   playlist_id: number
@@ -131,7 +121,6 @@ export interface PlaylistItemDto {
   duration_ms: number
   missing: boolean
 }
-
 export interface OutputDeviceDto {
   id: string
   name: string
@@ -141,7 +130,6 @@ export interface OutputDeviceDto {
   dop_enabled: boolean
   is_known_dop: boolean
 }
-
 export interface PlayerSnapshotDto {
   state: PlayerTransportState
   track_id: number | null
@@ -165,35 +153,21 @@ export interface PlayerSnapshotDto {
 export function formatDurationMs(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '00:00'
   const totalSec = Math.floor(ms / 1000)
-  const mins = Math.floor(totalSec / 60)
-  const secs = totalSec % 60
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`
 }
 
 export function formatRateKhz(rateHz: number): string {
   if (!Number.isFinite(rateHz) || rateHz <= 0) return '0'
   if (rateHz % 1000 === 0) return String(rateHz / 1000)
-  if (rateHz % 100 === 0) return (rateHz / 1000).toFixed(1)
-  return (rateHz / 1000).toFixed(2)
+  return (rateHz / 1000).toFixed(rateHz % 100 === 0 ? 1 : 2)
 }
 
 export function formatDsdTier(dsdRateHz: number): string {
-  switch (dsdRateHz) {
-    case 2_822_400:
-    case 3_072_000:
-      return 'DSD64'
-    case 5_644_800:
-    case 6_144_000:
-      return 'DSD128'
-    case 11_289_600:
-    case 12_288_000:
-      return 'DSD256'
-    case 22_579_200:
-    case 24_576_000:
-      return 'DSD512'
-    default:
-      return `DSD (${dsdRateHz} Hz)`
-  }
+  if (dsdRateHz === 2_822_400 || dsdRateHz === 3_072_000) return 'DSD64'
+  if (dsdRateHz === 5_644_800 || dsdRateHz === 6_144_000) return 'DSD128'
+  if (dsdRateHz === 11_289_600 || dsdRateHz === 12_288_000) return 'DSD256'
+  if (dsdRateHz === 22_579_200 || dsdRateHz === 24_576_000) return 'DSD512'
+  return `DSD (${dsdRateHz} Hz)`
 }
 
 export function formatMeasuredTrackSpec(
@@ -203,9 +177,7 @@ export function formatMeasuredTrackSpec(
   >,
 ): string {
   const codec = track.codec.trim() || 'PCM'
-  if (track.dsd_rate !== null && track.dsd_rate > 0) {
-    return `${codec} ${formatDsdTier(track.dsd_rate)}`
-  }
+  if (track.dsd_rate !== null && track.dsd_rate > 0) return `${codec} ${formatDsdTier(track.dsd_rate)}`
   const rateStr = formatRateKhz(track.sample_rate)
   if (track.bit_depth !== null) {
     if (track.effective_bits !== null && track.effective_bits < track.bit_depth) {
@@ -216,10 +188,7 @@ export function formatMeasuredTrackSpec(
   return `${codec} ${rateStr} kHz (Lossy)`
 }
 
-export function formatSignalChain(
-  sourceLabel: string | null,
-  deviceLabel: string | null,
-): string {
+export function formatSignalChain(sourceLabel: string | null, deviceLabel: string | null): string {
   if (!sourceLabel && !deviceLabel) return 'Chưa có tín hiệu phát'
   if (sourceLabel && deviceLabel) return `${sourceLabel} → ${deviceLabel}`
   return sourceLabel ?? deviceLabel ?? 'Chưa có tín hiệu phát'

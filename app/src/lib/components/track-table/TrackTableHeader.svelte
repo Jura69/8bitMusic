@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { libraryStore } from '../../stores/library.svelte'
+
+  interface Props {
+    isSearchMode: boolean
+    itemCount: number
+  }
+
+  let { isSearchMode, itemCount }: Props = $props()
+</script>
+
+<div class="table-toolbar">
+  <div class="toolbar-left">
+    {#if isSearchMode}
+      <span class="toolbar-title">
+        Kết quả tìm kiếm cho "{libraryStore.searchQuery}" ({itemCount} bài)
+      </span>
+    {:else if libraryStore.filter}
+      <span class="toolbar-title">
+        Đang lọc: {libraryStore.filter.album ?? libraryStore.filter.artist} ({itemCount} bài)
+      </span>
+      <button
+        type="button"
+        class="btn-clear-filter"
+        onclick={() => void libraryStore.setFilter(null)}
+      >
+        Bỏ lọc ✕
+      </button>
+    {:else}
+      <span class="toolbar-title">Toàn bộ bài hát ({itemCount} bài)</span>
+    {/if}
+  </div>
+</div>
+
+<div class="table-header" role="row">
+  <span class="col-no">#</span>
+  <span class="col-title">TIÊU ĐỀ</span>
+  <span class="col-artist">NGHỆ SĨ</span>
+  <span class="col-album">ALBUM</span>
+  <span class="col-spec">ĐỊNH DẠNG (MEASURED)</span>
+  <span class="col-dur">THỜI GIAN</span>
+  <span class="col-act">THAO TÁC</span>
+</div>
+
+<style>
+  .table-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border-hairline);
+    background: var(--bg-panel);
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .toolbar-title {
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--text-primary);
+    letter-spacing: 0.04em;
+  }
+
+  .btn-clear-filter {
+    background: var(--bg-elevated);
+    color: var(--accent-gold);
+    border: 1px solid var(--border-hairline);
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .table-header {
+    display: grid;
+    grid-template-columns: 48px 1.6fr 1.1fr 1.1fr 195px 76px 86px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    height: 32px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-hairline);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    letter-spacing: 0.05em;
+  }
+</style>

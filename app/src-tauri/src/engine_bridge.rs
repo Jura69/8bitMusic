@@ -9,7 +9,8 @@ use crate::dto::{
 };
 use crate::dynamic_output::{AppAudioOutput, OutputTargetConfig};
 use crate::library_handle::{LibraryHandle, inspect_track_spec_warnings, resolve_source_label};
-use crate::spec_formatting::{format_device_label, translate_output_error};
+use crate::output_error_translation::translate_output_error;
+use crate::spec_formatting::format_device_label;
 use bitmusic_engine_core::{OutputError, Player, PlayerCommand, PlayerEvent, PlayerOptions};
 use bitmusic_output_wasapi::ensure_mta;
 use std::path::PathBuf;

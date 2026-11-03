@@ -52,10 +52,29 @@ pub struct LibraryHandle {
     conn: Arc<Mutex<Connection>>,
 }
 
+#[must_use]
+pub fn format_library_open_error(err: &LibraryError) -> String {
+    match err {
+        LibraryError::DatabaseFromNewerVersion {
+            db_version,
+            supported_version,
+        } => format!(
+            "Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục (phiên bản DB: {db_version}, phiên bản hỗ trợ: {supported_version})."
+        ),
+        LibraryError::Sqlite(msg) => {
+            format!("Không thể mở hoặc nâng cấp cơ sở dữ liệu thư viện (SQLite: {msg}).")
+        }
+        LibraryError::Io(msg) => {
+            format!("Lỗi đọc/ghi tệp cơ sở dữ liệu thư viện ({msg}).")
+        }
+        other => format!("Không thể khởi tạo thư viện nhạc: {other}"),
+    }
+}
+
 impl LibraryHandle {
     pub fn open(db_path: impl Into<PathBuf>) -> Result<Self, String> {
         let db_path = db_path.into();
-        let conn = open_and_migrate(&db_path).map_err(|e| e.to_string())?;
+        let conn = open_and_migrate(&db_path).map_err(|e| format_library_open_error(&e))?;
         Ok(Self {
             db_path,
             conn: Arc::new(Mutex::new(conn)),
@@ -110,7 +129,7 @@ impl LibraryHandle {
                 (flt.album_artist.as_deref(), flt.album.as_deref())
             {
                 let cnt: i64 = c.query_row(
-                    "SELECT COUNT(*) FROM tracks WHERE quarantined = 0 AND album_artist = ?1 AND album = ?2;",
+                    "SELECT COUNT(*) FROM tracks WHERE quarantined = 0 AND external = 0 AND album_artist = ?1 AND album = ?2;",
                     params![aa, al],
                     |r| r.get(0),
                 )?;
@@ -118,7 +137,7 @@ impl LibraryHandle {
                 (cnt.max(0) as usize, r)
             } else if let Some(ar) = flt.artist.as_deref() {
                 let cnt: i64 = c.query_row(
-                    "SELECT COUNT(*) FROM tracks WHERE quarantined = 0 AND (artist = ?1 OR album_artist = ?1);",
+                    "SELECT COUNT(*) FROM tracks WHERE quarantined = 0 AND external = 0 AND (artist = ?1 OR album_artist = ?1);",
                     params![ar],
                     |r| r.get(0),
                 )?;

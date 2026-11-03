@@ -341,7 +341,12 @@ Kết quả đo thực tế ở chế độ `--release` (`cargo test -p bitmusic
 
 - **Allowlist Command Tường minh (`app/src-tauri/build.rs`):** Toàn bộ 33 command được khai báo tường minh qua `tauri_build::AppManifest::new().commands(ALLOWED_COMMANDS)`. `capabilities/default.json` chỉ giữ quyền tối thiểu `"core:default"`.
 - **Không nhận đường dẫn tùy ý từ JS:** `library_add_folder` và `playlist_export_m3u8` mở hộp thoại hệ điều hành trực tiếp từ phía Rust (`tauri-plugin-dialog`), tự động ép đuôi `.m3u8`. `output_select` đối chiếu `device_id` với danh sách `enumerated_devices` vừa liệt kê của `backend` trước khi cho phép mở thiết bị.
-- **Chống XSS & CSP chặt:** `tauri.conf.json` áp dụng CSP `"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"`, tắt `withGlobalTauri`. Frontend Svelte 5 được kiểm tra bởi ESLint với quy tắc `'svelte/no-at-html-tags': 'error'` cấm tuyệt đối `{@html}`.
+- **Chống XSS & CSP chặt:** `tauri.conf.json` áp dụng CSP `"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://cover.localhost"`, tắt `withGlobalTauri`. Frontend Svelte 5 được kiểm tra bởi ESLint với quy tắc `'svelte/no-at-html-tags': 'error'` cấm tuyệt đối `{@html}`.
+- **Giao thức Custom URI Scheme `"cover"` (`cover_protocol.rs`, v0.2 Phase 2):**
+  - Đăng ký qua `Builder::register_asynchronous_uri_scheme_protocol("cover", handle_cover_uri_scheme)` (trên Windows/WebView2 ánh xạ tới `http://cover.localhost/<32-hex>/<xs|s|l>`). Không bật `protocol-asset` và không thêm capability.
+  - Chỉ chấp nhận phương thức `GET`, không có query string, kiểm tra chặt đường dẫn `/<32 hex thường>/<xs|s|l>` rồi tra cứu qua `bitmusic_library::cover_file_path` với `covers_dir` lấy từ `CoverContext` state (được resolve duy nhất một lần ở `main.rs`).
+  - Việc đọc tệp ảnh JPEG được thực thi trên `tauri::async_runtime::spawn_blocking`; phản hồi `200 OK` gắn `Content-Type: image/jpeg`, `Cache-Control: public, max-age=31536000, immutable` và `X-Content-Type-Options: nosniff`. Mọi yêu cầu sai phương thức/đường dẫn/id/size hoặc thiếu tệp trên đĩa đều trả về `404 Not Found` với thân rỗng (không lộ đường dẫn hệ thống tệp).
+- **Xử lý Lỗi Khởi động / Migration DB (`main.rs`, `library_handle.rs`):** Nếu `LibraryHandle::open` thất bại (ví dụ gặp DB có `PRAGMA user_version` cao hơn phiên bản hỗ trợ `DatabaseFromNewerVersion`), ứng dụng ẩn cửa sổ chính, hiển thị hộp thoại lỗi native tiếng Việt qua `tauri-plugin-dialog` (*"Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục..."*) rồi thoát sạch với mã thoát `1` thay vì panic im lặng dưới `windows_subsystem = "windows"`.
 
 ### 10.3. Hiệu năng Giao diện & Ngân sách CPU trên SHANLING ONIX Alpha XI1
 
