@@ -1,6 +1,11 @@
 [graph]
 targets = ["x86_64-pc-windows-msvc"]
 
+[advisories]
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste 1.0.15 is a transitive build/macro dependency of lofty 0.25.5 (unmaintained notice, not a vulnerability)" },
+]
+
 [licenses]
 confidence-threshold = 0.9
 allow = [
