@@ -8,7 +8,10 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+id3.workspace = true
+lofty.workspace = true
 md-5.workspace = true
 
 [lints]
 workspace = true
+
