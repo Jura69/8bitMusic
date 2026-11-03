@@ -3,9 +3,10 @@
 
   interface Props {
     status: BitPerfectDto
+    placement?: 'up' | 'down'
   }
 
-  let { status }: Props = $props()
+  let { status, placement = 'up' }: Props = $props()
   let open = $state(false)
 
   function togglePopover(): void {
@@ -38,6 +39,8 @@
   {#if open}
     <div
       class="bp-popover"
+      class:bp-popover-up={placement === 'up'}
+      class:bp-popover-down={placement === 'down'}
       role="dialog"
       aria-label="Chi tiết trạng thái Bit-perfect"
       tabindex="-1"
@@ -118,7 +121,6 @@
 
   .bp-popover {
     position: absolute;
-    bottom: calc(100% + 10px);
     right: 0;
     width: 310px;
     background: var(--bg-surface);
@@ -131,6 +133,8 @@
     font-size: 12.5px;
     color: var(--text-primary);
   }
+  .bp-popover-up { bottom: calc(100% + 10px); }
+  .bp-popover-down { top: calc(100% + 10px); }
 
   .bp-popover-header {
     display: flex;

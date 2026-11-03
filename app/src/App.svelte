@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { ActiveView } from './lib/api/types'
+  import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
   import DeviceSettings from './lib/components/DeviceSettings.svelte'
   import NowPlayingBar from './lib/components/NowPlayingBar.svelte'
+  import NowPlayingView from './lib/components/NowPlayingView.svelte'
   import PlaylistEditor from './lib/components/PlaylistEditor.svelte'
   import SearchBox from './lib/components/SearchBox.svelte'
   import VirtualTrackTable from './lib/components/VirtualTrackTable.svelte'
@@ -18,6 +20,7 @@
     { id: 'albums', label: 'Album', badge: () => libraryStore.albums.length },
     { id: 'artists', label: 'Nghệ sĩ', badge: () => libraryStore.artists.length },
     { id: 'playlists', label: 'Playlist', badge: () => playlistsStore.playlists.length },
+    { id: 'now_playing', label: 'Đang phát' },
     { id: 'settings', label: 'Cài đặt & DAC' },
   ]
 
@@ -31,13 +34,17 @@
     playlistsStore.errorBanner = null
   }
 
-  function isEditableElement(target: EventTarget | null): boolean {
+  function isInteractiveTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false
     const tag = target.tagName
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+      return true
+    }
+    return tag === 'BUTTON' || target.getAttribute('role') === 'button'
   }
 
   function handleGlobalKeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       libraryStore.activeView = 'tracks'
@@ -45,7 +52,19 @@
       searchInputEl?.select()
       return
     }
-    if (isEditableElement(e.target)) return
+    if (e.key === 'Escape') {
+      if (libraryStore.activeView === 'album_detail') {
+        e.preventDefault()
+        libraryStore.closeAlbumDetail()
+        return
+      }
+      if (libraryStore.activeView === 'now_playing') {
+        e.preventDefault()
+        libraryStore.closeNowPlaying()
+        return
+      }
+    }
+    if (isInteractiveTarget(e.target)) return
 
     if (e.code === 'Space') {
       e.preventDefault()
@@ -61,6 +80,11 @@
 
   function handleVisibilityChange(): void {
     playerStore.isHidden = document.hidden
+  }
+
+  function isNavActive(id: ActiveView): boolean {
+    if (id === 'albums' && libraryStore.activeView === 'album_detail') return true
+    return libraryStore.activeView === id
   }
 
   onMount(() => {
@@ -102,7 +126,7 @@
         <button
           type="button"
           class="nav-btn"
-          class:nav-active={libraryStore.activeView === item.id}
+          class:nav-active={isNavActive(item.id)}
           onclick={() => (libraryStore.activeView = item.id)}
         >
           <span>{item.label}</span>
@@ -118,10 +142,14 @@
         <VirtualTrackTable />
       {:else if libraryStore.activeView === 'albums'}
         <AlbumGrid mode="albums" />
+      {:else if libraryStore.activeView === 'album_detail'}
+        <AlbumDetailView />
       {:else if libraryStore.activeView === 'artists'}
         <AlbumGrid mode="artists" />
       {:else if libraryStore.activeView === 'playlists'}
         <PlaylistEditor />
+      {:else if libraryStore.activeView === 'now_playing'}
+        <NowPlayingView />
       {:else if libraryStore.activeView === 'settings'}
         <DeviceSettings />
       {/if}
@@ -132,130 +160,37 @@
 </div>
 
 <style>
-  .studio-shell {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 100vh;
-    background: var(--bg-chassis);
-    color: var(--text-primary);
-  }
-
+  .studio-shell { display: flex; flex-direction: column; width: 100%; height: 100vh; background: var(--bg-chassis); color: var(--text-primary); }
   .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 18px;
-    background: var(--bg-panel);
-    border-bottom: 1px solid var(--border-hairline);
-    height: 50px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 8px 18px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hairline); height: 50px;
   }
-
-  .brand {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .brand-mark {
-    font-family: var(--font-display);
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--text-primary);
-    letter-spacing: 0.03em;
-  }
-
-  .brand-sub {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    color: var(--accent-gold);
-    letter-spacing: 0.08em;
-  }
-
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand-mark { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text-primary); letter-spacing: 0.03em; }
+  .brand-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent-gold); letter-spacing: 0.08em; }
   .backend-pill {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-secondary);
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    padding: 3px 9px;
-    border-radius: 3px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary);
+    background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 3px 9px; border-radius: 3px;
   }
-
   .error-banner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 18px;
-    background: var(--badge-err-bg);
-    color: var(--badge-err-fg);
-    border-bottom: 1px solid rgba(248, 113, 113, 0.45);
-    font-size: 12.5px;
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 18px;
+    background: var(--badge-err-bg); color: var(--badge-err-fg);
+    border-bottom: 1px solid rgba(248, 113, 113, 0.45); font-size: 12.5px;
   }
-
   .error-close {
-    background: transparent;
-    color: var(--badge-err-fg);
-    border: 1px solid rgba(248, 113, 113, 0.5);
-    border-radius: 3px;
-    padding: 2px 8px;
-    cursor: pointer;
-    font-size: 11.5px;
+    background: transparent; color: var(--badge-err-fg); border: 1px solid rgba(248, 113, 113, 0.5);
+    border-radius: 3px; padding: 2px 8px; cursor: pointer; font-size: 11.5px;
   }
-
-  .workspace-body {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 200px 1fr;
-    min-height: 0;
-  }
-
-  .sidebar {
-    background: var(--bg-panel);
-    border-right: 1px solid var(--border-hairline);
-    padding: 12px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
+  .workspace-body { flex: 1; display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+  .sidebar { background: var(--bg-panel); border-right: 1px solid var(--border-hairline); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
   .nav-btn {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    border-radius: 4px;
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: 13px;
-    text-align: left;
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+    border-radius: 4px; background: transparent; border: 1px solid transparent;
+    color: var(--text-secondary); cursor: pointer; font-size: 13px; text-align: left;
   }
-
-  .nav-btn:hover {
-    background: var(--bg-surface);
-    color: var(--text-primary);
-  }
-
-  .nav-active {
-    background: var(--bg-surface);
-    color: var(--accent-gold);
-    border-color: rgba(224, 159, 90, 0.4);
-    font-weight: 600;
-  }
-
-  .nav-count {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .main-stage {
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-  }
+  .nav-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+  .nav-btn:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+  .nav-active { background: var(--bg-surface); color: var(--accent-gold); border-color: rgba(224, 159, 90, 0.4); font-weight: 600; }
+  .nav-count { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .main-stage { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
 </style>

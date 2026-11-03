@@ -1,35 +1,49 @@
 import {
-  apiLibraryAddFolder,
-  apiLibraryAlbums,
-  apiLibraryArtists,
-  apiLibraryFolders,
-  apiLibraryQuarantinedTracks,
-  apiLibraryRemoveFolder,
-  apiLibraryRescan,
-  apiLibrarySearch,
-  apiLibraryTracks,
+  apiLibraryAddFolder, apiLibraryAlbums, apiLibraryArtists, apiLibraryFolders,
+  apiLibraryQuarantinedTracks, apiLibraryRemoveFolder, apiLibraryRescan,
+  apiLibrarySearch, apiLibraryTracks,
 } from '../api/commands'
 import type {
-  ActiveView,
-  AlbumDto,
-  ArtistDto,
-  FolderDto,
-  QuarantinedTrackDto,
-  ScanProgressPayload,
-  ScanReportDto,
-  TrackDto,
-  TrackFilterDto,
+  ActiveView, AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto,
+  ScanProgressPayload, ScanReportDto, TrackDto, TrackFilterDto,
 } from '../api/types'
 
 export const TRACK_PAGE_SIZE = 200
+export const CATALOG_PAGE_SIZE = 500
 export const SEARCH_DEBOUNCE_MS = 150
+
+export async function fetchAllCatalogPages<T>(
+  fetchPage: (offset: number, limit: number) => Promise<T[]>,
+  pageSize = CATALOG_PAGE_SIZE,
+): Promise<T[]> {
+  const all: T[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchPage(offset, pageSize)
+    all.push(...page)
+    if (page.length < pageSize) return all
+  }
+}
+
+export async function fetchAllAlbumTracks(
+  album: Pick<AlbumDto, 'album_artist' | 'album'>,
+  pageSize = CATALOG_PAGE_SIZE,
+): Promise<TrackDto[]> {
+  const filter: TrackFilterDto = { album_artist: album.album_artist, album: album.album }
+  return fetchAllCatalogPages(async (offset, limit) => {
+    const page = await apiLibraryTracks(filter, offset, limit)
+    return page.items
+  }, pageSize)
+}
 
 export class LibraryStore {
   activeView = $state<ActiveView>('tracks')
+  previousView = $state<ActiveView>('tracks')
   folders = $state<FolderDto[]>([])
   albums = $state<AlbumDto[]>([])
   artists = $state<ArtistDto[]>([])
   quarantined = $state<QuarantinedTrackDto[]>([])
+  selectedAlbum = $state<AlbumDto | null>(null)
+  albumDetailTracks = $state<TrackDto[]>([])
   totalTracks = $state<number>(0)
   loadedTracks = $state<Record<number, TrackDto>>({})
   filter = $state<TrackFilterDto | null>(null)
@@ -48,8 +62,8 @@ export class LibraryStore {
     try {
       const [folders, albums, artists, quarantined] = await Promise.all([
         apiLibraryFolders(),
-        apiLibraryAlbums(0, 1000),
-        apiLibraryArtists(0, 1000),
+        fetchAllCatalogPages(apiLibraryAlbums, CATALOG_PAGE_SIZE),
+        fetchAllCatalogPages(apiLibraryArtists, CATALOG_PAGE_SIZE),
         apiLibraryQuarantinedTracks(),
       ])
       this.folders = folders
@@ -62,6 +76,26 @@ export class LibraryStore {
     }
   }
 
+  async openAlbumDetail(album: AlbumDto): Promise<void> {
+    this.previousView = 'albums'
+    this.selectedAlbum = album
+    this.albumDetailTracks = []
+    this.activeView = 'album_detail'
+    try {
+      this.albumDetailTracks = await fetchAllAlbumTracks(album, CATALOG_PAGE_SIZE)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  closeAlbumDetail(): void { this.activeView = 'albums' }
+  openNowPlaying(): void {
+    if (this.activeView !== 'now_playing') this.previousView = this.activeView
+    this.activeView = 'now_playing'
+  }
+  closeNowPlaying(): void {
+    this.activeView = this.previousView === 'now_playing' ? 'tracks' : this.previousView
+  }
   async resetAndLoadFirstPage(): Promise<void> {
     this.loadingPages = {}
     this.loadedTracks = {}
@@ -76,9 +110,7 @@ export class LibraryStore {
       const page = await apiLibraryTracks(this.filter, offset, TRACK_PAGE_SIZE)
       this.totalTracks = page.total
       const nextMap: Record<number, TrackDto> = { ...this.loadedTracks }
-      page.items.forEach((item, idx) => {
-        nextMap[offset + idx] = item
-      })
+      page.items.forEach((item, idx) => (nextMap[offset + idx] = item))
       this.loadedTracks = nextMap
     } catch (err) {
       this.errorBanner = String(err)
@@ -92,36 +124,25 @@ export class LibraryStore {
     const firstPage = Math.max(0, Math.floor(startIndex / TRACK_PAGE_SIZE))
     const lastPage = Math.max(0, Math.floor(endIndex / TRACK_PAGE_SIZE))
     for (let p = firstPage; p <= lastPage; p++) {
-      const firstRowOfPage = p * TRACK_PAGE_SIZE
-      if (firstRowOfPage < this.totalTracks && !this.loadedTracks[firstRowOfPage]) {
-        void this.loadPage(p)
-      }
+      const firstRow = p * TRACK_PAGE_SIZE
+      if (firstRow < this.totalTracks && !this.loadedTracks[firstRow]) void this.loadPage(p)
     }
   }
 
-  getTrackAt(index: number): TrackDto | undefined {
-    return this.loadedTracks[index]
-  }
-
+  getTrackAt(index: number): TrackDto | undefined { return this.loadedTracks[index] }
   loadedTrackIds(): number[] {
-    return Object.keys(this.loadedTracks)
-      .map(Number)
-      .sort((a, b) => a - b)
-      .map((k) => this.loadedTracks[k].id)
+    return Object.keys(this.loadedTracks).map(Number).sort((a, b) => a - b).map((k) => this.loadedTracks[k].id)
   }
-
   async setFilter(nextFilter: TrackFilterDto | null): Promise<void> {
     this.filter = nextFilter
     this.activeView = 'tracks'
     await this.resetAndLoadFirstPage()
   }
+  handleScanProgress(payload: ScanProgressPayload): void { this.scanProgress = payload }
 
   setSearchQuery(q: string): void {
     this.searchQuery = q
-    if (this.searchTimer !== null) {
-      clearTimeout(this.searchTimer)
-      this.searchTimer = null
-    }
+    if (this.searchTimer !== null) clearTimeout(this.searchTimer)
     const trimmed = q.trim()
     if (!trimmed) {
       this.searchResults = []
@@ -129,63 +150,42 @@ export class LibraryStore {
       return
     }
     this.isSearching = true
-    this.searchTimer = setTimeout(() => {
-      void this.runSearchNow(trimmed)
-    }, SEARCH_DEBOUNCE_MS)
+    this.searchTimer = setTimeout(() => void this.runSearchNow(trimmed), SEARCH_DEBOUNCE_MS)
   }
 
   async runSearchNow(trimmed: string): Promise<void> {
-    try {
-      this.searchResults = await apiLibrarySearch(trimmed, 0, 200)
-    } catch (err) {
-      this.errorBanner = String(err)
-    } finally {
-      this.isSearching = false
-    }
-  }
-
-  handleScanProgress(payload: ScanProgressPayload): void {
-    this.scanProgress = payload
+    try { this.searchResults = await apiLibrarySearch(trimmed, 0, 200) }
+    catch (err) { this.errorBanner = String(err) }
+    finally { this.isSearching = false }
   }
 
   async addFolder(): Promise<void> {
-    try {
-      this.isScanning = true
-      this.scanProgress = null
+    await this.runScanTask(async () => {
       const rep = await apiLibraryAddFolder()
-      if (rep) {
-        this.lastScanReport = rep
-        await this.refreshCatalog()
-      }
-    } catch (err) {
-      this.errorBanner = String(err)
-    } finally {
-      this.isScanning = false
-      this.scanProgress = null
-    }
+      if (rep) { this.lastScanReport = rep; await this.refreshCatalog() }
+    })
   }
 
   async removeFolder(folderId: number): Promise<void> {
-    try {
-      await apiLibraryRemoveFolder(folderId)
-      await this.refreshCatalog()
-    } catch (err) {
-      this.errorBanner = String(err)
-    }
+    try { await apiLibraryRemoveFolder(folderId); await this.refreshCatalog() }
+    catch (err) { this.errorBanner = String(err) }
   }
 
   async rescan(): Promise<void> {
-    try {
-      this.isScanning = true
-      this.scanProgress = null
+    await this.runScanTask(async () => {
       this.lastScanReport = await apiLibraryRescan()
-      // Only refresh list once scan finishes so virtual table does not jump mid-scan
       await this.refreshCatalog()
+    })
+  }
+
+  private async runScanTask(task: () => Promise<void>): Promise<void> {
+    try {
+      this.isScanning = true; this.scanProgress = null
+      await task()
     } catch (err) {
       this.errorBanner = String(err)
     } finally {
-      this.isScanning = false
-      this.scanProgress = null
+      this.isScanning = false; this.scanProgress = null
     }
   }
 }

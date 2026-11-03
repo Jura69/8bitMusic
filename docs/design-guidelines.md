@@ -59,30 +59,68 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 - **Trạng thái Vàng (`ok == false`):** Nhãn `"▲ Không bit-perfect"`, nền `--badge-warn-bg`, chữ `--badge-warn-fg`.
 - **Tương tác bàn phím & Popover:** Huy hiệu là một `<button>` chuẩn (`tabindex="0"`, `aria-expanded`, đóng bằng `Escape`). Khi mở popover, hiển thị danh sách lý do bằng tiếng Việt rõ ràng (`"Nguồn lossy"`, `"Nguồn PCM số thực (float)"`, `"Xảy ra hụt bộ đệm (underrun)"`, `"Chưa có phiên phát đang hoạt động"`, v.v.) và trạng thái bất biến cấu trúc (`Volume phần mềm: nguyên vẹn 100%`, `DSP/Resampler: đã bỏ qua`).
 
-## 5. Sơ đồ bố cục tổng thể (Application Wireframe)
+### 4.3. Sơ đồ Đường truyền Tín hiệu (`SignalPathDiagram`)
+- Hiển thị trực quan 5 mắt xích tuần tự trên màn **Đang phát (`NowPlayingView`)**:
+  1. **Nguồn (`source`):** Thông số luồng đo thực tế (`MeasuredSpec` từ `source_label`, kèm cảnh báo lệch header nếu có).
+  2. **Decoder (`decoder`):** Bộ giải mã (`codec`, bảo toàn mẫu nguyên bản hoặc lượng tử hóa sang số nguyên với nguồn float/lossy).
+  3. **Engine (`engine`):** Bất biến đường truyền (`Không DSP • Volume 100%`, theo dõi bộ đệm RT).
+  4. **Backend (`backend`):** Chế độ giao tiếp âm thanh (`WASAPI Exclusive`, `ASIO`, hoặc `Shared`).
+  5. **Thiết bị (`device`):** Định dạng phần cứng đã thương lượng với DAC (`device_label`).
+- **Quy tắc ánh xạ trạng thái Xanh / Vàng từ `BitPerfectDto.reason_codes`:**
+  - Khi `ok == true` (không có mã lỗi): cả 5 nút đều ở trạng thái **Xanh** (`--badge-bp-bg` / `--badge-bp-fg`).
+  - Khi có mã lý do trong `BitPerfectDto.reason_codes`, hàm thuần ánh xạ đúng nút gây mất bit-perfect sang trạng thái **Vàng** (`--badge-warn-bg` / `--badge-warn-fg`), gắn nhãn đánh dấu `▲` và hiển thị tooltip/chú thích lý do tiếng Việt từ `BitPerfectDto.reasons_vi`:
+    - `LOSSY_SOURCE`, `FLOAT_SOURCE` → nút **Nguồn (`source`)**.
+    - `PADDING_VIOLATION`, `DOP_MARKER_VIOLATION` → nút **Decoder (`decoder`)**.
+    - `UNDERRUN`, `SILENCE_INSIDE_DATA` (hoặc vi phạm `software_volume_untouched` / `dsp_bypassed`) → nút **Engine (`engine`)**.
+    - `NON_EXCLUSIVE_BACKEND`, `UNVERIFIED_ASIO_WRAPPER` → nút **Backend (`backend`)**.
+    - `FORMAT_MISMATCH`, `WRITE_FAILURES`, `LOSSY_TRANSPORT` → nút **Thiết bị (`device`)**.
+    - `NO_ACTIVE_SESSION` → toàn chuỗi ở trạng thái chờ/cảnh báo vàng kèm lý do `"Chưa có phiên phát đang hoạt động"`.
+
+## 5. Hệ thống Cover Art, Gradient Màu Chủ Đạo & Ngân sách Motion
+
+### 5.1. Quy chuẩn Cover Art (`CoverImage`)
+- **Tỉ lệ & Chống nhảy bố cục (Zero CLS):** Mọi khung ảnh bìa bắt buộc có tỉ lệ vuông `1:1` (`object-fit: cover`) với `width` và `height` cố định theo pixel, `loading="lazy"`, `decoding="async"`, và `alt` tiếng Việt mô tả rõ đối tượng (`"Ảnh bìa album <tên>"`).
+- **Ba cấp kích thước (`http://cover.localhost/<32-hex>/<xs|s|l>`, JPEG q85):**
+  - **`xs` (cache 96×96 px):** Dùng cho cột thumbnail trong bảng bài hát (`28×28 px`, bo góc `3px` bên trong hàng cao `36px`) và thanh điều khiển dưới đáy `NowPlayingBar` (`48×48 px`, bo góc `4px`).
+  - **`s` (cache 320×320 px):** Dùng cho thẻ album trong lưới `AlbumGrid` / `AlbumCard` (khung vuông cố định `164×164 px` bên trong thẻ lưới, bo góc `4px`). **Tuyệt đối không** nạp ảnh cỡ `l` trong lưới album.
+  - **`l` (cache 800×800 px):** Dùng cho header trang chi tiết `AlbumDetailView` (`176×176 px`, bo góc `6px`) và màn toàn khung `NowPlayingView` (`236×236 px`, bo góc `8px`).
+- **Placeholder:** Khi bài/album không có ảnh (`cover_id = null`) hoặc ảnh lỗi (`onerror`), hiển thị khung vuông cùng kích thước với nền `dominant_color` (nếu hợp lệ `#RRGGBB`) hoặc `--bg-surface` (`#181D27`), viền `1px solid var(--border-hairline)` và ký hiệu `♪` màu `--text-muted`.
+
+### 5.2. Gradient tĩnh từ Màu Chủ Đạo (`dominant_color`)
+- Giá trị `dominant_color` đã được tầng Rust chuẩn hóa độ tối để bảo đảm độ tương phản **≥ 4.5:1 (WCAG AA)** với `--text-primary` (`#EEF1F6`) và `--text-secondary` (`#9CA8BC`).
+- Header của `AlbumDetailView` và nền `NowPlayingView` dùng `linear-gradient` CSS tĩnh pha từ `dominant_color` sang `--bg-panel` (`#12161E`) / `--bg-chassis` (`#0B0D11`).
+- **Nghiêm cấm** sử dụng `backdrop-filter` hoặc `filter: blur()` trên ảnh bìa lớn để tránh tiêu tốn GPU/CPU của WebView2.
+
+### 5.3. Ngân sách Chuyển động & Hiệu năng (Motion & CPU Budget < 2%)
+- **Không animation vô hạn khi đang phát:** Không dùng `@keyframes` quay đĩa, sóng nhạc, hay hiệu ứng nhấp nháy liên tục trong lúc phát nhạc.
+- **Transition ngắn khi tương tác:** Chỉ dùng CSS transition ngắn (`120ms–150ms ease`) cho trạng thái hover/focus của nút phát phủ trên `AlbumCard`, nút điều khiển và viền tiêu điểm.
+- **Tối ưu khi cửa sổ ẩn (`playerStore.isHidden`):** Khi cửa sổ thu nhỏ hoặc bị che khuất (`document.hidden`), giao diện ngừng cập nhật DOM thanh tiến độ seek và thời gian phát để giữ mức sử dụng CPU toàn ứng dụng `≤ 0,65%` khi thu nhỏ và `< 2%` khi mở màn `NowPlayingView`.
+
+## 6. Sơ đồ bố cục tổng thể (Application Wireframe)
 
 ```
 +--------------------------------------------------------------------------------------------------+
 | 8bitMusic [STUDIO REFERENCE]         [ Tìm kiếm bài hát, album, nghệ sĩ... (Ctrl+F) ]  [Banner] |
 +--------------------+-----------------------------------------------------------------------------+
-| ĐIỀU HƯỚNG         | KHU VỰC NỘI DUNG CHÍNH (CHUYỂN ĐỔI THEO VIEW)                               |
+| ĐIỀU HƯỚNG         | KHU VỰC NỘI DUNG CHÍNH (TRACKS / ALBUM GRID / ALBUM DETAIL / NOW PLAYING)   |
 |                    |                                                                             |
-| [•] Bài hát (Tracks)|  #   TIÊU ĐỀ              NGHỆ SĨ          ALBUM       ĐỊNH DẠNG    THỜI G.|
+| [•] Bài hát (Tracks)|  #   BÌA  TIÊU ĐỀ            NGHỆ SĨ          ALBUM       ĐỊNH DẠNG   T.G  |
 | [ ] Album (Grid)   | --------------------------------------------------------------------------- |
-| [ ] Nghệ sĩ        |  01  Một Cõi Đi Về        Trịnh Công Sơn   Giao Thời   FLAC 24/96    04:12 |
-| [ ] Playlist       |  02  Hạ Trắng [⚠]         Trịnh Công Sơn   Giao Thời   FLAC 20/96*   05:03 |
-| [ ] Cài đặt & DAC  |  03  Nocturne Op.9 No.2   Chopin           DSD Direct  DSF DSD128    04:31 |
-|                    |  ... (Bảng ảo hóa @tanstack/virtual-core chiều cao cố định 36px/hàng) ...   |
+| [ ] Nghệ sĩ        |  01  [▪]  Một Cõi Đi Về      Trịnh Công Sơn   Giao Thời   FLAC 24/96  04:12 |
+| [ ] Playlist       |  02  [▪]  Hạ Trắng [⚠]       Trịnh Công Sơn   Giao Thời   FLAC 20/96* 05:03 |
+| [ ] Đang phát      |  03  [▪]  Nocturne Op.9 No.2 Chopin           DSD Direct  DSF DSD128  04:31 |
+| [ ] Cài đặt & DAC  |  ... (Bảng ảo hóa @tanstack/virtual-core chiều cao cố định 36px/hàng) ...   |
 +--------------------+-----------------------------------------------------------------------------+
-| [Đang phát: Hạ Trắng — Trịnh Công Sơn]     [FLAC 20/96 (thực tế 16-bit) ⚠ → 24-bit 96 kHz WASAPI]|
-| [|<<] [ > / || ] [>>|] [■]   01:24 [==========●-------------------] 05:03   [● Bit-perfect]      |
+| [▪] [Đang phát: Hạ Trắng — Trịnh Công Sơn]  [FLAC 20/96 (thực tế 16-bit) ⚠ → 24-bit 96k WASAPI] |
+|     [|<<] [ > / || ] [>>|] [■]   01:24 [==========●-------------------] 05:03   [● Bit-perfect]  |
 |                                            [Volume: khóa 100% — chỉnh trên DAC/amp]              |
 +--------------------------------------------------------------------------------------------------+
 ```
 
-## 6. Phím tắt Toàn cục & Trợ năng
+## 7. Phím tắt Toàn cục & Trợ năng
 
-- `Space`: Phát / Tạm dừng (`Play` / `Pause` / `Resume`) khi tiêu điểm không nằm trong ô nhập liệu.
+- `Space`: Phát / Tạm dừng (`Play` / `Pause` / `Resume`) khi tiêu điểm không nằm trong ô nhập liệu; khi tiêu điểm đang ở thẻ `AlbumCard`, nhấn `Space` sẽ phát ngay album đó.
+- `Enter`: Khi tiêu điểm đang ở thẻ `AlbumCard`, nhấn `Enter` mở trang chi tiết album (`AlbumDetailView`).
 - `ArrowLeft` / `ArrowRight`: Tua lùi / tua tới `5 giây` (`±5000 ms`).
 - `Ctrl+F`: Đưa tiêu điểm vào ô tìm kiếm toàn cục (`SearchBox`, debounce `150 ms`).
-- `Escape`: Đóng popover huy hiệu Bit-Perfect hoặc hộp thoại xác nhận DoP.
+- `Escape`: Đóng popover huy hiệu Bit-Perfect, hộp thoại xác nhận DoP, hoặc quay lại từ trang `AlbumDetailView` / `NowPlayingView`.

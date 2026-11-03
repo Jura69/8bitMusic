@@ -2,6 +2,7 @@
   import { formatDurationMs, type TrackDto } from '../../api/types'
   import { playerStore } from '../../stores/player.svelte'
   import { playlistsStore } from '../../stores/playlists.svelte'
+  import CoverImage from '../CoverImage.svelte'
 
   interface Props {
     track: TrackDto | undefined
@@ -24,6 +25,16 @@
 >
   {#if track}
     <span class="col-no">{track.track_no ?? rowIndex + 1}</span>
+    <span class="col-cover">
+      <CoverImage
+        coverId={track.cover_id}
+        dominantColor={track.dominant_color}
+        size="xs"
+        px={28}
+        rounded={3}
+        alt={`Ảnh bìa ${track.album || track.title}`}
+      />
+    </span>
     <span class="col-title" title={track.title}>
       {track.title}
       {#if track.spec_mismatch}
@@ -62,6 +73,7 @@
     </span>
   {:else}
     <span class="col-no">{rowIndex + 1}</span>
+    <span class="col-cover"></span>
     <span class="col-title loading-cell">Đang tải trang dữ liệu...</span>
   {/if}
 </div>
@@ -69,7 +81,7 @@
 <style>
   .virtual-row {
     display: grid;
-    grid-template-columns: 48px 1.6fr 1.1fr 1.1fr 195px 76px 86px;
+    grid-template-columns: 44px 36px 1.6fr 1.1fr 1.1fr 195px 76px 86px;
     align-items: center;
     gap: 10px;
     padding: 0 16px;
@@ -98,6 +110,11 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-secondary);
+  }
+
+  .col-cover {
+    display: inline-flex;
+    align-items: center;
   }
 
   .col-title,

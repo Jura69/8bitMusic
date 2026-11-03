@@ -1,7 +1,7 @@
 export type BackendChoice = 'wasapi_exclusive' | 'asio' | 'null'
 export type DsdModeChoice = 'dop' | 'native'
 export type PlayerTransportState = 'stopped' | 'playing' | 'paused' | 'error'
-export type ActiveView = 'tracks' | 'albums' | 'artists' | 'playlists' | 'settings'
+export type ActiveView = 'tracks' | 'albums' | 'album_detail' | 'artists' | 'playlists' | 'now_playing' | 'settings'
 
 export interface AppSettings {
   backend: BackendChoice
@@ -193,3 +193,4 @@ export function formatSignalChain(sourceLabel: string | null, deviceLabel: strin
   if (sourceLabel && deviceLabel) return `${sourceLabel} → ${deviceLabel}`
   return sourceLabel ?? deviceLabel ?? 'Chưa có tín hiệu phát'
 }
+export { buildSignalPathNodes, reasonCodeToNodeId, type SignalNodeId, type SignalNodeStatus, type SignalPathInput, type SignalPathNode } from '../components/signal-path/signal-path-model'

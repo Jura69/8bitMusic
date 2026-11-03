@@ -34,6 +34,7 @@
 
 <div class="table-header" role="row">
   <span class="col-no">#</span>
+  <span class="col-cover" aria-label="Ảnh bìa">BÌA</span>
   <span class="col-title">TIÊU ĐỀ</span>
   <span class="col-artist">NGHỆ SĨ</span>
   <span class="col-album">ALBUM</span>
@@ -77,7 +78,7 @@
 
   .table-header {
     display: grid;
-    grid-template-columns: 48px 1.6fr 1.1fr 1.1fr 195px 76px 86px;
+    grid-template-columns: 44px 36px 1.6fr 1.1fr 1.1fr 195px 76px 86px;
     align-items: center;
     gap: 10px;
     padding: 0 16px;
