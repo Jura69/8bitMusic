@@ -2,11 +2,11 @@
 
 use crate::decoder_prefetch::DecoderPrefetch;
 use crate::format::DeviceFormat;
-use crate::output::{AudioOutput, OutputError};
+use crate::output::{AudioOutput, OutputError, VolumeCaps};
 use crate::output_shared::{OutputErrorFlags, OutputShared};
 use crate::play_queue::PlayQueue;
 use crate::player::PlayerOptions;
-use crate::player_snapshot::{PlayerEvent, PlayerSharedState, PlayerState};
+use crate::player_snapshot::{BitPerfectStatus, PlayerSharedState, PlayerState};
 use crate::player_worker::{CtrlMsg, SessionDecodeWorker};
 use crate::track_boundaries::TrackBoundaries;
 use std::sync::Arc;
@@ -33,6 +33,8 @@ pub(crate) struct PlayerCore<O: AudioOutput> {
     pub session_frames_queued: u64,
     pub draining_eof: bool,
     pub consecutive_rt_stalls: u32,
+    pub last_volume_caps: Option<VolumeCaps>,
+    pub last_bit_perfect: Option<BitPerfectStatus>,
 }
 
 impl<O: AudioOutput> PlayerCore<O> {
@@ -155,20 +157,10 @@ impl<O: AudioOutput> PlayerCore<O> {
     }
 
     pub fn poll_underruns(&mut self) {
-        if let Some((tid, status)) = self.boundaries.poll_underruns(&self.shared) {
+        if self.boundaries.poll_underruns(&self.shared).is_some() {
             self.sync_shared_boundaries();
-            let is_active = self
-                .shared_state
-                .snapshot
-                .lock()
-                .is_ok_and(|s| s.track_id == Some(tid));
-            if is_active {
-                if let Ok(mut s) = self.shared_state.snapshot.lock() {
-                    s.bit_perfect = status;
-                }
-                self.emit_event(PlayerEvent::BitPerfectChanged(status));
-            }
         }
+        self.refresh_bit_perfect_status();
     }
 
     pub fn sync_progress_and_eof(&mut self) {

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use bitmusic_engine_core::{DeviceFormat, OutputError, VolumeCaps, VolumeLockReason};
+pub use crate::endpoint_hardware_volume::{
+    EndpointVolumeInfo, query_endpoint_volume, query_endpoint_volume_caps,
+    set_endpoint_hardware_volume,
+};
+pub use bitmusic_engine_core::MIN_HARDWARE_VOLUME_SPAN_DB;
+use bitmusic_engine_core::{DeviceFormat, OutputError};
 use wasapi::{Device, DeviceEnumerator, Direction, WasapiError};
 use windows::Win32::Foundation::{E_INVALIDARG, RPC_E_CHANGED_MODE, S_FALSE, S_OK};
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
-    AUDCLNT_E_UNSUPPORTED_FORMAT, ENDPOINT_HARDWARE_SUPPORT_VOLUME,
+    AUDCLNT_E_UNSUPPORTED_FORMAT,
 };
-use windows::Win32::System::Com::CLSCTX_ALL;
 
 pub const WRONG_COM_APARTMENT: &str = "WrongComApartment";
 pub const EXCLUSIVE_MODE_NOT_ALLOWED: &str = "ExclusiveModeNotAllowed";
-pub const MIN_HARDWARE_VOLUME_SPAN_DB: f32 = 20.0;
 
 /// Metadata for an active Windows WASAPI render endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,16 +22,6 @@ pub struct WasapiDeviceInfo {
     pub id: String,
     pub friendly_name: String,
     pub is_default: bool,
-}
-
-/// Hardware volume telemetry queried from `IAudioEndpointVolume`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EndpointVolumeInfo {
-    pub support_mask: u32,
-    pub min_db: f32,
-    pub max_db: f32,
-    pub step_db: f32,
-    pub caps: VolumeCaps,
 }
 
 /// Verifies that the calling thread is in the COM Multi-Threaded Apartment (MTA),
@@ -115,46 +107,6 @@ pub fn open_render_device(
             is_default,
         },
     ))
-}
-
-/// Queries `IAudioEndpointVolume` hardware support and dB range on `device`.
-pub fn query_endpoint_volume(device: &Device) -> Result<EndpointVolumeInfo, OutputError> {
-    let imm = device.as_immdevice();
-    // SAFETY: `imm` is an active `IMMDevice` on the current MTA thread; `Activate` returns a valid COM pointer.
-    let ep_vol: IAudioEndpointVolume = unsafe { imm.Activate(CLSCTX_ALL, None) }
-        .map_err(|e| OutputError::BackendError(format!("Activate IAudioEndpointVolume: {e}")))?;
-    // SAFETY: `ep_vol` is a valid `IAudioEndpointVolume` pointer on the current MTA thread.
-    let support_mask = unsafe { ep_vol.QueryHardwareSupport() }
-        .map_err(|e| OutputError::BackendError(format!("QueryHardwareSupport: {e}")))?;
-    let (mut min_db, mut max_db, mut step_db) = (0.0f32, 0.0f32, 0.0f32);
-    // SAFETY: All three out-pointers are valid mutable `f32` references.
-    unsafe { ep_vol.GetVolumeRange(&mut min_db, &mut max_db, &mut step_db) }
-        .map_err(|e| OutputError::BackendError(format!("GetVolumeRange: {e}")))?;
-
-    let has_hw_vol = (support_mask & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0;
-    let span_db = max_db - min_db;
-    let caps = if !has_hw_vol {
-        VolumeCaps::Locked {
-            reason: VolumeLockReason::BackendNoHardwareVolume,
-        }
-    } else if span_db < MIN_HARDWARE_VOLUME_SPAN_DB {
-        VolumeCaps::Locked {
-            reason: VolumeLockReason::RangeTooNarrow { span_db },
-        }
-    } else {
-        VolumeCaps::HardwareAvailable {
-            min_db,
-            max_db,
-            step_db,
-        }
-    };
-    Ok(EndpointVolumeInfo {
-        support_mask,
-        min_db,
-        max_db,
-        step_db,
-        caps,
-    })
 }
 
 /// Maps a `WasapiError` into a typed `OutputError`.

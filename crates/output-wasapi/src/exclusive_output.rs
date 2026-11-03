@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::device_enumeration::{ensure_mta, map_wasapi_error, query_endpoint_volume};
+use crate::device_enumeration::{ensure_mta, map_wasapi_error};
+use crate::endpoint_hardware_volume::{
+    query_endpoint_volume, query_endpoint_volume_caps, set_endpoint_hardware_volume,
+};
 use crate::exclusive_format::{device_format_to_wave_format, open_client, probe_exclusive_format};
 use crate::render_thread::{RtOpenRequest, spawn_wasapi_rt_thread};
 use bitmusic_engine_core::{
     AudioOutput, BackendKind, DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputError,
-    OutputShared, SessionReport, VolumeCaps, is_known_dop_device,
+    OutputShared, SessionReport, VolumeCaps, VolumeLockReason, is_known_dop_device,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,9 +35,9 @@ pub(crate) fn init_exclusive_session(
     wf: &WaveFormat,
 ) -> Result<RtSession, OutputError> {
     let (_device, mut client) = open_client(id, Some(fmt))?;
-    let vol_caps = query_endpoint_volume(&_device)
-        .map(|v| v.caps)
-        .unwrap_or_default();
+    let reason = VolumeLockReason::NoHardwareVolume;
+    let vol_caps =
+        query_endpoint_volume(&_device).map_or(VolumeCaps::Locked { reason }, |v| v.caps);
     let map_e = |e| map_wasapi_error(e, Some(fmt));
     let wf = client
         .is_supported_exclusive_with_quirks(wf)
@@ -48,9 +51,8 @@ pub(crate) fn init_exclusive_session(
             let ahns = calculate_period_100ns(i64::from(af), i64::from(fmt.rate));
             client = _device.get_iaudioclient().map_err(map_e)?;
             let amode = StreamMode::EventsExclusive { period_hns: ahns };
-            client
-                .initialize_client(&wf, &Direction::Render, &amode)
-                .map_err(map_e)?;
+            let dir = &Direction::Render;
+            client.initialize_client(&wf, dir, &amode).map_err(map_e)?;
         } else {
             return Err(map_e(e));
         }
@@ -67,7 +69,6 @@ pub(crate) fn init_exclusive_session(
         vol_caps,
     })
 }
-
 /// Windows WASAPI Exclusive event-driven `AudioOutput` backend.
 #[derive(Default)]
 pub struct WasapiExclusiveOutput {
@@ -78,17 +79,24 @@ pub struct WasapiExclusiveOutput {
     worker: Option<JoinHandle<Option<HashTap>>>,
     volume_caps: VolumeCaps,
 }
-
 impl WasapiExclusiveOutput {
     #[must_use]
     pub fn new(device_id: Option<String>) -> Self {
-        let mut out = Self::default();
-        out.device_id = device_id;
-        out
+        let reason = VolumeLockReason::NoHardwareVolume;
+        let def_caps = VolumeCaps::Locked { reason };
+        let volume_caps = query_endpoint_volume_caps(device_id.as_deref()).unwrap_or(def_caps);
+        Self {
+            device_id,
+            desired_period_hns: None,
+            running: Arc::new(AtomicBool::new(false)),
+            shutdown: Arc::new(AtomicBool::new(false)),
+            worker: None,
+            volume_caps,
+        }
     }
     #[must_use]
     pub fn default_device() -> Self {
-        Self::default()
+        Self::new(None)
     }
     #[must_use]
     pub fn for_device(device_id: impl Into<String>) -> Self {
@@ -107,9 +115,8 @@ impl WasapiExclusiveOutput {
         probe_exclusive_format(self.device_id.as_deref(), None, wf, false)
     }
     fn set_running(&self, val: bool) -> Result<(), OutputError> {
-        self.worker
-            .is_some()
-            .then(|| self.running.store(val, Ordering::Release))
+        let ok = self.worker.is_some();
+        ok.then(|| self.running.store(val, Ordering::Release))
             .ok_or(OutputError::InvalidState("not open"))
     }
 }
@@ -124,7 +131,6 @@ impl AudioOutput for WasapiExclusiveOutput {
         };
         probe_exclusive_format(self.device_id.as_deref(), Some(f), &wf, true)
     }
-
     fn open(
         &mut self,
         f: &DeviceFormat,
@@ -133,10 +139,9 @@ impl AudioOutput for WasapiExclusiveOutput {
         opts: OpenOptions,
     ) -> Result<(), OpenFailure> {
         let chk = ensure_mta().and_then(|()| {
-            self.worker
-                .is_none()
-                .then_some(())
-                .ok_or(OutputError::InvalidState("already open"))?;
+            if self.worker.is_some() {
+                return Err(OutputError::InvalidState("already open"));
+            }
             device_format_to_wave_format(f)
         });
         let wave_fmt = match chk {
@@ -160,29 +165,28 @@ impl AudioOutput for WasapiExclusiveOutput {
         (self.volume_caps, self.worker) = (vol_caps, Some(handle));
         Ok(())
     }
-
     fn start(&mut self) -> Result<(), OutputError> {
         self.set_running(true)
     }
-
     fn stop(&mut self) -> Result<(), OutputError> {
         self.set_running(false)
     }
-
     fn close(&mut self) -> Result<SessionReport, OutputError> {
         self.running.store(false, Ordering::Release);
         self.shutdown.store(true, Ordering::Release);
         let Some(h) = self.worker.take() else {
             return Err(OutputError::InvalidState("not open"));
         };
-        let err = |_| OutputError::BackendError("WASAPI RT panic".into());
-        Ok(SessionReport {
-            tap: h.join().map_err(err)?.map(|t| t.report()),
-        })
+        let panic_e = |_| OutputError::BackendError("WASAPI RT panic".into());
+        let tap = h.join().map_err(panic_e)?.map(|t| t.report());
+        Ok(SessionReport { tap })
     }
-
     fn volume_caps(&self) -> VolumeCaps {
         self.volume_caps
+    }
+    fn set_hardware_volume(&mut self, db: f32) -> Result<(), OutputError> {
+        let id = self.device_id.as_deref();
+        set_endpoint_hardware_volume(id, &mut self.volume_caps, db).map(|_| ())
     }
 }
 

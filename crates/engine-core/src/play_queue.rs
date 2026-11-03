@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 /// Unique identifier for a track in `PlayQueue` and `TrackBoundaries`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct TrackId(pub u64);
-
 impl From<u64> for TrackId {
     fn from(value: u64) -> Self {
         Self(value)
@@ -24,7 +23,6 @@ pub struct TrackRef {
     pub id: TrackId,
     pub path: PathBuf,
 }
-
 impl TrackRef {
     #[must_use]
     pub fn new(id: impl Into<TrackId>, path: impl Into<PathBuf>) -> Self {
@@ -33,7 +31,6 @@ impl TrackRef {
             path: path.into(),
         }
     }
-
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
@@ -55,82 +52,60 @@ impl PlayQueue {
             current_index: None,
         }
     }
-
-    /// Replaces the queue and selects `start_index` (clamped if non-empty).
     pub fn load(&mut self, queue: Vec<TrackRef>, start_index: usize) -> Option<(usize, &TrackRef)> {
         if queue.is_empty() {
-            self.tracks.clear();
-            self.current_index = None;
+            self.clear();
             return None;
         }
         let idx = start_index.min(queue.len() - 1);
-        self.tracks = queue;
-        self.current_index = Some(idx);
+        (self.tracks, self.current_index) = (queue, Some(idx));
         Some((idx, &self.tracks[idx]))
     }
-
     pub fn clear(&mut self) {
         self.tracks.clear();
         self.current_index = None;
     }
-
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.tracks.is_empty()
     }
-
     #[must_use]
     pub fn len(&self) -> usize {
         self.tracks.len()
     }
-
     #[must_use]
     pub const fn current_index(&self) -> Option<usize> {
         self.current_index
     }
-
     pub fn set_current_index(&mut self, idx: usize) {
         if idx < self.tracks.len() {
             self.current_index = Some(idx);
         }
     }
-
     #[must_use]
     pub fn current(&self) -> Option<(usize, &TrackRef)> {
         let idx = self.current_index?;
         self.tracks.get(idx).map(|t| (idx, t))
     }
-
-    /// Returns the next track in the queue without advancing `current_index`.
     #[must_use]
     pub fn peek_next(&self) -> Option<(usize, &TrackRef)> {
         let next_idx = self.current_index?.checked_add(1)?;
         self.tracks.get(next_idx).map(|t| (next_idx, t))
     }
-
-    /// Advances to the next track if one exists. At the end of the queue, returns `None` without panicking.
     pub fn advance_next(&mut self) -> Option<(usize, &TrackRef)> {
         let next_idx = self.current_index?.checked_add(1)?;
-        if next_idx < self.tracks.len() {
+        (next_idx < self.tracks.len()).then(|| {
             self.current_index = Some(next_idx);
-            Some((next_idx, &self.tracks[next_idx]))
-        } else {
-            None
-        }
+            (next_idx, &self.tracks[next_idx])
+        })
     }
-
-    /// Moves to the previous track. If already at index `0`, stays at `0` without panicking.
     pub fn retreat_previous(&mut self) -> Option<(usize, &TrackRef)> {
-        let idx = self.current_index?;
-        if self.tracks.is_empty() {
-            self.current_index = None;
-            return None;
-        }
-        let prev_idx = idx.saturating_sub(1);
-        self.current_index = Some(prev_idx);
-        Some((prev_idx, &self.tracks[prev_idx]))
+        let prev = self.current_index?.saturating_sub(1);
+        (!self.tracks.is_empty()).then(|| {
+            self.current_index = Some(prev);
+            (prev, &self.tracks[prev])
+        })
     }
-
     #[must_use]
     pub fn tracks(&self) -> &[TrackRef] {
         &self.tracks
@@ -138,19 +113,59 @@ impl PlayQueue {
 }
 
 impl<O: AudioOutput> PlayerCore<O> {
+    pub fn handle_skip(&mut self, forward: bool) -> Result<(), OutputError> {
+        self.prefetch.cancel();
+        let next = if forward {
+            self.queue.advance_next()
+        } else {
+            self.queue.retreat_previous()
+        };
+        let Some((idx, track_ref)) = next else {
+            return Ok(());
+        };
+        let track = track_ref.clone();
+        let snap = &self.shared_state.snapshot;
+        if snap.lock().is_ok_and(|s| s.state != PlayerState::Stopped) {
+            self.shutdown_and_close();
+            self.start_track_in_new_session(idx, track, None, 0, None)
+        } else {
+            if let Ok(mut s) = snap.lock() {
+                (s.track_id, s.position_ms) = (Some(track.id), 0);
+            }
+            let ev = PlayerEvent::TrackChanged {
+                track_id: track.id,
+                index: idx,
+            };
+            self.emit_event(ev);
+            Ok(())
+        }
+    }
     pub fn shutdown_and_close(&mut self) {
         if let Some(w) = self.worker.take() {
             w.shutdown();
         }
         self.shared.dsd_pause_silence.store(false, Release);
         if self.output_open {
+            let _ = self.boundaries.poll_underruns(&self.shared);
+            let wf = self.shared.write_failures.load(Acquire);
+            let mut pv = self.shared.padding_violations.load(Acquire);
+            let mut mv = self.shared.marker_violations.load(Acquire);
+            let mut sid = 0u64;
             let _ = self.output.stop();
-            if let Ok(rep) = self.output.close()
-                && let Ok(mut reps) = self.shared_state.reports.lock()
-            {
-                reps.push(rep);
+            if let Ok(rep) = self.output.close() {
+                if let Some(tap) = rep.tap {
+                    sid = tap.silence_inside_data;
+                    pv = pv.max(tap.padding_violations);
+                    mv = mv.max(tap.marker_violations);
+                }
+                if let Ok(mut reps) = self.shared_state.reports.lock() {
+                    reps.push(rep);
+                }
             }
             self.output_open = false;
+            self.boundaries.record_session_telemetry(sid, wf, pv, mv);
+            self.sync_shared_boundaries();
+            self.refresh_bit_perfect_status();
         }
     }
 
@@ -159,29 +174,27 @@ impl<O: AudioOutput> PlayerCore<O> {
             w.shutdown();
         }
         self.shared.eos.store(true, Release);
-        let deadline = Instant::now() + (self.opts.ring_duration * 2).max(Duration::from_secs(2));
+        let wait = (self.opts.ring_duration * 2).max(Duration::from_secs(2));
+        let deadline = Instant::now() + wait;
         while !self.shared.drained.load(Acquire) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(1));
         }
         let reopen_t0 = Instant::now();
-        self.poll_underruns();
         self.shutdown_and_close();
         reopen_t0
     }
-
-    pub fn enter_error_state(&mut self, err: OutputError) {
-        self.draining_eof = false;
-        self.set_state(PlayerState::Error);
-        self.emit_event(PlayerEvent::OutputError { kind: err });
-    }
-
-    pub fn set_state(&self, st: PlayerState) {
-        self.shared_state.set_state(st);
-    }
-    pub fn emit_event(&self, ev: PlayerEvent) {
-        self.shared_state.emit_event(ev);
-    }
-    pub fn sync_shared_boundaries(&self) {
-        self.shared_state.sync_boundaries(&self.boundaries);
+    pub fn refresh_bit_perfect_status(&mut self) {
+        let ab = self.boundaries.active_boundary(&self.shared);
+        let tid = ab
+            .map(|b| b.track_id)
+            .or_else(|| self.shared_state.snapshot.lock().ok()?.track_id);
+        let Some(tid) = tid else { return };
+        let Some(bp) = self.boundaries.track_bit_perfect(tid, &self.shared) else {
+            return;
+        };
+        if let Ok(mut s) = self.shared_state.snapshot.lock() {
+            s.bit_perfect = bp.clone();
+        }
+        self.emit_bit_perfect_if_changed(bp);
     }
 }

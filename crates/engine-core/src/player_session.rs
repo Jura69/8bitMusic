@@ -83,6 +83,7 @@ impl<O: AudioOutput> PlayerCore<O> {
         let seek_sf = if is_dop { seek_frame / 2 } else { seek_frame };
         let dfb = self.shared.data_frames.load(Acquire);
         let u = self.shared.underruns.load(Acquire);
+        self.boundaries.set_backend(self.opts.backend);
         self.boundaries.reset_for_session(dfb, u);
         self.boundaries.record_boundary(TrackBoundary {
             track_id: track.id,
@@ -106,15 +107,15 @@ impl<O: AudioOutput> PlayerCore<O> {
             (s.state, s.track_id) = (PlayerState::Playing, Some(track.id));
             (s.position_ms, s.duration_ms) = (pos_ms, dur_ms);
             (s.source_format, s.device_format) = (Some(src_fmt), Some(cand.format));
-            (s.backend, s.bit_perfect, s.volume_caps) = (self.opts.backend, bp, caps);
+            (s.backend, s.bit_perfect, s.volume_caps) = (self.opts.backend, bp.clone(), caps);
         }
-        self.emit_event(PlayerEvent::VolumeCapsChanged(caps));
+        self.emit_volume_caps_if_changed(caps);
         let ev = PlayerEvent::TrackChanged {
             track_id: track.id,
             index: q_idx,
         };
         self.emit_event(ev);
-        self.emit_event(PlayerEvent::BitPerfectChanged(bp));
+        self.emit_bit_perfect_if_changed(bp);
         self.emit_event(PlayerEvent::StateChanged(PlayerState::Playing));
         let (tx, sh) = (self.ctrl_tx.clone(), Arc::clone(&self.shared));
         self.worker = Some(SessionDecodeWorker::spawn(
@@ -180,7 +181,7 @@ impl<O: AudioOutput> PlayerCore<O> {
                 index: next_idx,
             };
             self.emit_event(ev);
-            self.emit_event(PlayerEvent::BitPerfectChanged(bp));
+            self.emit_bit_perfect_if_changed(bp);
             return Ok(());
         }
         let reopen_t0 = self.drain_and_close_for_reopen();

@@ -2,6 +2,7 @@
 
 use crate::format::{BackendKind, DeviceFormat};
 use crate::output_shared::OutputShared;
+pub use crate::volume_caps_rules::{VolumeCaps, VolumeControlInfo, VolumeLockReason};
 use std::fmt;
 use std::sync::Arc;
 
@@ -44,39 +45,11 @@ pub struct SessionReport {
     pub tap: Option<TapReport>,
 }
 
-/// Reason why hardware volume is locked at 100% (0 dB).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum VolumeLockReason {
-    BackendNoHardwareVolume,
-    RangeTooNarrow { span_db: f32 },
-    UnsupportedFormat,
-}
-
-/// Hardware volume capabilities of an output backend.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum VolumeCaps {
-    Locked {
-        reason: VolumeLockReason,
-    },
-    HardwareAvailable {
-        min_db: f32,
-        max_db: f32,
-        step_db: f32,
-    },
-}
-
-impl Default for VolumeCaps {
-    fn default() -> Self {
-        Self::Locked {
-            reason: VolumeLockReason::BackendNoHardwareVolume,
-        }
-    }
-}
-
 /// Typed error for audio output backends and decode pipeline operations.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OutputError {
     Unsupported,
+    VolumeLocked,
     FormatNotSupported(DeviceFormat),
     InvalidState(&'static str),
     DeviceInUse,
@@ -94,6 +67,7 @@ impl fmt::Display for OutputError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported => write!(f, "operation is not supported by this backend"),
+            Self::VolumeLocked => write!(f, "hardware volume is locked at 100% (0 dB)"),
             Self::FormatNotSupported(fmt) => write!(f, "device format not supported: {fmt:?}"),
             Self::InvalidState(msg) => write!(f, "invalid output state: {msg}"),
             Self::DeviceInUse => write!(f, "audio device is already in exclusive use"),
@@ -130,6 +104,6 @@ pub trait AudioOutput: Send {
         VolumeCaps::default()
     }
     fn set_hardware_volume(&mut self, _db: f32) -> Result<(), OutputError> {
-        Err(OutputError::Unsupported)
+        Err(OutputError::VolumeLocked)
     }
 }

@@ -7,7 +7,7 @@ use bitmusic_engine_core::{
 };
 use bitmusic_output_wasapi::{
     WasapiExclusiveOutput, build_probe_wave_format, ensure_mta, list_render_devices,
-    open_render_device, query_endpoint_volume,
+    open_render_device, query_endpoint_volume, query_endpoint_volume_caps,
 };
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -29,9 +29,12 @@ pub fn cmd_list() -> Result<(), String> {
     println!("Active WASAPI Render Endpoints ({}):", devices.len());
     for d in &devices {
         let default_tag = if d.is_default { " [DEFAULT]" } else { "" };
+        let caps_str = query_endpoint_volume_caps(Some(&d.id))
+            .map(|c| format!(" volume_caps={c:?}"))
+            .unwrap_or_default();
         println!(
-            "  - id={} name=\"{}\"{}",
-            d.id, d.friendly_name, default_tag
+            "  - id={} name=\"{}\"{}{}",
+            d.id, d.friendly_name, default_tag, caps_str
         );
     }
     Ok(())
@@ -53,14 +56,10 @@ pub fn cmd_wasapi_formats(device_id: Option<&str>) -> Result<(), String> {
     );
 
     if let Ok(v) = query_endpoint_volume(&dev) {
+        let span = v.max_db - v.min_db;
         println!(
-            "EndpointVolume: mask=0x{:08x} min={:.2}dB max={:.2}dB step={:.2}dB span={:.2}dB caps={:?}",
-            v.support_mask,
-            v.min_db,
-            v.max_db,
-            v.step_db,
-            v.max_db - v.min_db,
-            v.caps
+            "EndpointVolume: support_flags=0x{:08x} min={:.4}dB max={:.4}dB step={:.5}dB span={:.4}dB caps={:?}",
+            v.support_mask, v.min_db, v.max_db, v.step_db, span, v.caps
         );
     }
 

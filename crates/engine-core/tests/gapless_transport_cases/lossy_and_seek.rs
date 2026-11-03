@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use bitmusic_engine_core::{
-    BitPerfectStatus, FileOutput, ItunSmpb, NonBitPerfectReason, PacedOutput, Player, TrackId,
-    TrackRef, inject_itunsmpb_into_m4a, parse_itunsmpb_hex, probe_m4a_itunsmpb,
-    run_file_to_completion,
+    FileOutput, ItunSmpb, NotBitPerfectReason, PacedOutput, Player, TrackId, TrackRef,
+    inject_itunsmpb_into_m4a, parse_itunsmpb_hex, probe_m4a_itunsmpb, run_file_to_completion,
 };
 use bitmusic_test_fixtures::{
     COMMITTED_AAC_44100_FRAMES, COMMITTED_MP3_44100_FRAMES, committed_fixtures_dir,
@@ -34,12 +33,9 @@ fn scenario_7_two_consecutive_mp3_lame_tracks_trim_delay_and_padding() {
 
     let reps = player.session_reports();
     assert_eq!(reps[0].tap.as_ref().unwrap().data_frames, single_frames * 2);
-    assert_eq!(
-        player.track_bit_perfect(TrackId(71)),
-        Some(BitPerfectStatus::not_bit_perfect(
-            NonBitPerfectReason::LossyOrFloatSource
-        ))
-    );
+    let bp71 = player.track_bit_perfect(TrackId(71)).expect("bp71");
+    assert!(!bp71.ok);
+    assert!(bp71.reasons.contains(&NotBitPerfectReason::LossySource));
 }
 
 #[test]

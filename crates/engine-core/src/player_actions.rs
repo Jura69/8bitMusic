@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::dop_packing::is_known_dop_device;
-use crate::format::{Encoding, SourceKind};
-use crate::output::{AudioOutput, OutputError};
+use crate::format::{BackendKind, Encoding, SourceKind};
+use crate::output::{AudioOutput, OutputError, VolumeCaps, VolumeLockReason};
 use crate::output_shared::OutputErrorFlags;
 use crate::pipeline_session::FLUSH_ACK_TIMEOUT;
 use crate::player_control::PlayerCore;
-use crate::player_snapshot::{PlayerCommand, PlayerEvent, PlayerState};
+use crate::player_snapshot::{BitPerfectStatus, PlayerCommand, PlayerEvent, PlayerState};
 use crate::player_worker::WorkerCmd;
 use crate::track_boundaries::{TrackBoundary, stream_frames_per_sec};
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Release};
@@ -19,10 +19,12 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.handle_stop()?;
                 self.boundaries.clear_all();
                 self.sync_shared_boundaries();
+                self.last_bit_perfect = None;
                 if let Some((idx, t)) = self.queue.load(queue, start_index) {
                     let tid = t.id;
                     if let Ok(mut s) = self.shared_state.snapshot.lock() {
                         (s.track_id, s.position_ms, s.duration_ms) = (Some(tid), 0, 0);
+                        s.bit_perfect = BitPerfectStatus::default();
                     }
                     let ev = PlayerEvent::TrackChanged {
                         track_id: tid,
@@ -60,9 +62,22 @@ impl<O: AudioOutput> PlayerCore<O> {
                     device_id.as_deref().is_some_and(is_known_dop_device);
                 (self.opts.backend, self.opts.device_id, self.opts.dsd_mode) =
                     (backend, device_id, dsd_mode);
+                self.boundaries.set_backend(backend);
+                self.sync_shared_boundaries();
+                let caps = match backend {
+                    BackendKind::Asio => VolumeCaps::Locked {
+                        reason: VolumeLockReason::AsioNoVolume,
+                    },
+                    BackendKind::File | BackendKind::Null => VolumeCaps::Locked {
+                        reason: VolumeLockReason::NonHardwareBackend,
+                    },
+                    BackendKind::WasapiExclusive => self.output.volume_caps(),
+                };
                 if let Ok(mut s) = self.shared_state.snapshot.lock() {
-                    s.backend = backend;
+                    (s.backend, s.volume_caps) = (backend, caps);
                 }
+                self.emit_volume_caps_if_changed(caps);
+                self.refresh_bit_perfect_status();
                 Ok(())
             }
             PlayerCommand::SetDopEnabled { device_id, enabled } => {
@@ -72,11 +87,17 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.opts.dop_enabled_for_device = enabled;
                 Ok(())
             }
-            PlayerCommand::SetHardwareVolume(db) => {
+            PlayerCommand::SetHardwareVolume { db } => {
                 self.output.set_hardware_volume(db)?;
+                let caps = self.output.volume_caps();
+                let clamped = match caps {
+                    VolumeCaps::Hardware { min_db, max_db, .. } => db.clamp(min_db, max_db),
+                    VolumeCaps::Locked { .. } => 0.0,
+                };
                 if let Ok(mut s) = self.shared_state.snapshot.lock() {
-                    s.volume_db = db;
+                    (s.volume_db, s.volume_caps) = (clamped, caps);
                 }
+                self.emit_volume_caps_if_changed(caps);
                 Ok(())
             }
         }
@@ -167,33 +188,5 @@ impl<O: AudioOutput> PlayerCore<O> {
         self.sync_shared_boundaries();
         self.sync_progress_and_eof();
         Ok(())
-    }
-    pub fn handle_skip(&mut self, forward: bool) -> Result<(), OutputError> {
-        self.prefetch.cancel();
-        let next = if forward {
-            self.queue.advance_next()
-        } else {
-            self.queue.retreat_previous()
-        };
-        let Some((idx, track_ref)) = next else {
-            return Ok(());
-        };
-        let track = track_ref.clone();
-        let snap = &self.shared_state.snapshot;
-        let active = snap.lock().is_ok_and(|s| s.state != PlayerState::Stopped);
-        if active {
-            self.shutdown_and_close();
-            self.start_track_in_new_session(idx, track, None, 0, None)
-        } else {
-            if let Ok(mut s) = snap.lock() {
-                (s.track_id, s.position_ms) = (Some(track.id), 0);
-            }
-            let ev = PlayerEvent::TrackChanged {
-                track_id: track.id,
-                index: idx,
-            };
-            self.emit_event(ev);
-            Ok(())
-        }
     }
 }

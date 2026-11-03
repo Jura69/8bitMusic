@@ -236,8 +236,78 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ---
 
-## 8. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
+## 8. Điều khiển Volume Phần cứng và Huy hiệu `BitPerfectStatus` Trung thực (Phase 7)
 
-- `bitmusic-engine-core` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
+### 8.1. Quy tắc `VolumeCaps` và `IAudioEndpointVolume` (`volume_caps_rules.rs`, `endpoint_hardware_volume.rs`)
+
+- **Không có volume phần mềm:** `8bitMusic` tuyệt đối không nhân mẫu với hệ số khuếch đại hay dither trong không gian phần mềm (`software_volume_untouched == true`, `dsp_bypassed == true` theo bất biến kiến trúc).
+- **Hàm thuần `decide_volume_caps(support_flags, min_db, max_db, step_db) -> VolumeCaps`:**
+  - Chỉ mở khóa thanh trượt `VolumeCaps::Hardware { min_db, max_db, step_db }` khi `(support_flags & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0` (`0x1`), các giá trị dB hữu hạn, `step_db > 0.0`, và **dải điều chỉnh `(max_db - min_db) >= 20.0` dB** (`MIN_HARDWARE_VOLUME_SPAN_DB`).
+  - Nếu thiếu cờ phần cứng hoặc bước nhảy không hợp lệ → `VolumeCaps::Locked { reason: VolumeLockReason::NoHardwareVolume }`.
+  - Nếu có cờ phần cứng nhưng `max_db - min_db < 20.0` dB (như **SHANLING ONIX Alpha XI1**: `support_flags = 0x3`, `min_db = -0.248`, `max_db = 0.0`, `span_db = 0.248 dB`) → `VolumeCaps::Locked { reason: VolumeLockReason::RangeTooSmall { min_db, max_db, span_db } }`.
+  - Với backend ASIO (`AsioOutput`) → luôn trả `VolumeCaps::Locked { reason: VolumeLockReason::AsioNoVolume }`.
+- **Thực thi trên WASAPI Exclusive (`endpoint_hardware_volume.rs`):**
+  - Đọc `IAudioEndpointVolume::QueryHardwareSupport` và `GetVolumeRange` từ `IMMDevice::Activate`.
+  - Khi `VolumeCaps::Locked`: **tuyệt đối không gọi `SetMasterVolumeLevel`** (không tự ý ghi đè mức volume phần cứng đang đặt trên DAC), và `set_hardware_volume` trả `Err(OutputError::VolumeLocked)`.
+  - Khi `VolumeCaps::Hardware`: kẹp (`clamp_hardware_volume`) giá trị dB trong `[min_db, max_db]` và gọi `IAudioEndpointVolume::SetMasterVolumeLevel(clamped_db, std::ptr::null())`.
+
+### 8.2. Đánh giá `BitPerfectStatus` và `NotBitPerfectReason` (`bit_perfect_status.rs`, `track_boundaries.rs`)
+
+- **Cấu trúc `BitPerfectStatus { ok: bool, reasons: Vec<NotBitPerfectReason>, software_volume_untouched: bool, dsp_bypassed: bool }`:**
+  - Được tính toán hoàn toàn trên luồng điều khiển non-RT (`evaluate_bit_perfect_status`) từ dữ liệu thật của phiên phát (`BackendKind`, `SourceFormat`, `DeviceFormat`, `track_underruns` quy kết theo `TrackBoundaries`, và các bộ đếm nguyên tử từ `OutputShared` / `TapReport`).
+  - Danh sách mã lý do ổn định (`NotBitPerfectReason` / `.code()`):
+    - `NoActiveSession` (`"NO_ACTIVE_SESSION"`): chưa mở phiên phát.
+    - `NonExclusiveBackend` (`"NON_EXCLUSIVE_BACKEND"`): đang chạy trên `BackendKind::File` hoặc `BackendKind::Null`.
+    - `LossySource` (`"LOSSY_SOURCE"`): nguồn nén suy hao (MP3/AAC).
+    - `FloatSource` (`"FLOAT_SOURCE"`): nguồn PCM số thực (`f32`/`f64`).
+    - `FormatMismatch` (`"FORMAT_MISMATCH"`): `DeviceFormat` không bảo toàn bit của `SourceFormat`.
+    - `Underrun { count }` (`"UNDERRUN"`): số lần hụt bộ đệm của track hiện tại `> 0` (`priming_frames` ở trạng thái `Priming` không bao giờ tính là underrun).
+    - `SilenceInsideData { frames }` (`"SILENCE_INSIDE_DATA"`): chèn im lặng giữa chừng vùng dữ liệu (`> 0`).
+    - `WriteFailures { count }` (`"WRITE_FAILURES"`): lỗi ghi xuống bộ đệm driver (`> 0`).
+    - `PaddingViolation { count }` (`"PADDING_VIOLATION"`): các bit đệm thấp trong container mở rộng khác `0` (`> 0`).
+    - `DopMarkerViolation { count }` (`"DOP_MARKER_VIOLATION"`): byte marker DoP khác `0x05`/`0xFA` hoặc không luân phiên (`> 0`).
+  - Chỉ khi `reasons.is_empty()` thì `ok == true`. Sự kiện `PlayerEvent::BitPerfectChanged` và `PlayerEvent::VolumeCapsChanged` được khử trùng lặp trên `PlayerCore`, chỉ phát khi giá trị thực sự thay đổi.
+
+---
+
+## 9. Thư viện Nhạc, Tìm kiếm FTS5 và Playlist (`bitmusic-library`, Phase 8)
+
+### 9.1. SQLite WAL, Migration có Sao lưu Tự động và Chống Hạ cấp (`schema_migrations.rs`)
+
+- **Kết nối và Pragmas:** Trước khi bật `PRAGMA journal_mode = WAL`, `open_and_migrate` đọc `PRAGMA user_version` ở chế độ chỉ đọc để nếu tệp DB được tạo bởi phiên bản ứng dụng mới hơn (`db_version > LATEST_VERSION`), hàm trả về `Err(LibraryError::DatabaseFromNewerVersion { db_version, supported_version })` ngay lập tức mà **không sửa đổi bất kỳ byte nào** trên đĩa. Khi phiên bản hợp lệ, kết nối bật `journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`, `foreign_keys = ON`.
+- **Sao lưu trước khi nâng cấp Schema:** Khi `0 < user_version < target_version` và tệp DB đã có bảng người dùng, `migrate_with_list` thực thi `VACUUM INTO '<db_path>.bak-v{old_version}'` trước khi mở transaction chạy tuần tự các bước trong `MIGRATIONS` và cập nhật `PRAGMA user_version`.
+- **Schema v1:** Gồm `library_folders`, `tracks` (lưu cả `bit_depth`, `effective_bits`, `spec_mismatch`, `dsd_rate`, `lossless`, `missing`, `quarantined`), bảng ảo `tracks_fts` (`fts5` external-content đồng bộ tự động qua 3 trigger `AFTER INSERT/DELETE/UPDATE`), `playlists`, `playlist_items` (`track_id REFERENCES tracks(id) ON DELETE SET NULL` kèm cột `path` lưu bản sao đường dẫn và index `(playlist_id, position)` không đặt `UNIQUE` để tái sắp xếp không bao giờ đụng độ), và `scan_journal(path PRIMARY KEY, started_at)`.
+
+### 9.2. Đọc Tag, Đo Thông số Luồng Thật và Cơ chế Cách ly File Độc (`tag_reader.rs`, `folder_scanner.rs`)
+
+- **Tách biệt Tag văn bản và Thông số kỹ thuật:** Mọi thông số kỹ thuật của luồng âm thanh (`sample_rate`, `bit_depth`, `effective_bits`, `spec_mismatch`, `channels`, `duration_ms`, `dsd_rate`, `lossless`) **bắt buộc** lấy từ `bitmusic_engine_core::analyze_source(path)`. `lofty` (gọi với `ParseOptions::new().read_properties(false)`) chỉ đọc tag văn bản của FLAC/ALAC/WAV/AIFF/MP3/AAC; với DSF/DFF, `tag_reader` dùng `parse_dsf_header` / `parse_dff_header` của `engine-core` kết hợp crate `id3` (`Tag::read_from2`) và fallback sang chunk `DIIN` (`DITI`/`DIAR`).
+- **Quét song song, Cache `(mtime, size)` và `scan_journal`:**
+  - `folder_scanner` đối chiếu `(mtime, size)` với các dòng `missing = 0 AND quarantined = 0` để bỏ qua hoàn toàn các tệp không thay đổi (`tags_read_count == 0` khi quét lại).
+  - Trước khi phân tích tệp mới/thay đổi, nếu `path` đã tồn tại trong `scan_journal` (tức lần quét trước tiến trình bị sập ngay tại tệp này), tệp được đánh dấu `quarantined = 1` và loại khỏi kết quả duyệt/tìm kiếm. Lời gọi `read_track_metadata` chạy song song qua `std::thread::scope` (`min(4, available_parallelism)`) và được bọc trong `std::panic::catch_unwind`; dữ liệu được ghi vào SQLite trên kết nối WAL riêng theo lô tối đa `500` dòng mỗi transaction để không chặn các kết nối đọc của UI.
+  - Các tệp biến mất trên đĩa được đánh dấu `missing = 1` (không xóa dòng). Khi xóa rồi thêm lại thư mục, scanner tự động nối lại `playlist_items.track_id` từ cột `playlist_items.path`.
+
+### 9.3. Khử độc Truy vấn FTS5, Playlist và Xuất M3U8 (`fts_search.rs`, `playlists.rs`, `m3u8_export.rs`)
+
+- **FTS5 Sanitizer (`sanitize_fts5_query`):** Tách từ theo khoảng trắng, lọc bỏ ký tự điều khiển, nhân đôi mọi dấu ngoặc kép `"` bên trong từ (`"` → `""`), và bọc mỗi token thành `"..."*` nối bằng khoảng trắng (AND ngầm định), biến mọi toán tử đặc biệt của FTS5 (`" * - NEAR( OR AND NOT ^ :`) thành chuỗi tìm kiếm tiền tố an toàn.
+- **Xuất M3U8 (`export_playlist_m3u8`):** Chỉ chấp nhận đuôi `.m3u8`, ghi UTF-8 **không BOM** mở đầu bằng `#EXTM3U\n`, lọc bỏ ký tự điều khiển và `\r`/`\n` khỏi siêu dữ liệu `#EXTINF` để chống chèn dòng giả mạo, chuẩn hóa dấu phân cách đường dẫn sang `\`, dùng đường dẫn tương đối khi cùng ổ đĩa (hoặc cùng gốc) và đường dẫn tuyệt đối khi khác ổ đĩa Windows.
+
+### 9.4. Kết quả Benchmark 10.000 Track (`tests/scan_10k_benchmark.rs`)
+
+Kết quả đo thực tế trên 10.000 tệp WAV/DSF có gắn thẻ (`cargo test -p bitmusic-library --test scan_10k_benchmark -- --ignored --nocapture`):
+
+| Phép đo | Kết quả thực tế | Ngưỡng mục tiêu |
+|---|---:|---:|
+| Quét lần đầu 10.000 track (`initial_scan_ms`) | `2.304–2.925 ms` (~3.400–4.340 track/giây) | `< 120.000 ms` |
+| Quét lại 10.000 track không đổi (`rescan_unchanged_ms`, `tags_read_count = 0`) | `68–87 ms` | `< 2.000 ms` |
+| Truy vấn phân trang 200 dòng tại `offset = 5000` (`page_200_offset_5000_us`) | `16,42–21,88 ms` | `< 50 ms` |
+| Truy vấn danh sách Album (`albums_query_us`) | `8,30–11,07 ms` | `< 50 ms` |
+| Truy vấn danh sách Artist (`artists_query_us`) | `1,91–2,41 ms` | `< 50 ms` |
+| Tìm kiếm FTS5 trả 200 kết quả (`fts_200_us`) | `15,94–19,60 ms` | `< 50 ms` |
+
+---
+
+## 10. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core` và `bitmusic-library`
+
+- `bitmusic-engine-core` và `bitmusic-library` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.
-- Job CI `core-portability` biên dịch và chạy toàn bộ bài kiểm thử của `bitmusic-engine-core` và `bitmusic-test-fixtures` trên `ubuntu-latest` ở mỗi lần đẩy mã để ngăn chặn rò rỉ kiểu Windows vào lõi engine.
+- Job CI `core-portability` biên dịch và chạy toàn bộ bài kiểm thử của `bitmusic-engine-core`, `bitmusic-library` và `bitmusic-test-fixtures` trên `ubuntu-latest` ở mỗi lần đẩy mã để ngăn chặn rò rỉ kiểu Windows vào lõi engine.

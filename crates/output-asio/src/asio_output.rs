@@ -176,8 +176,12 @@ impl AudioOutput for AsioOutput {
 
     fn volume_caps(&self) -> VolumeCaps {
         VolumeCaps::Locked {
-            reason: VolumeLockReason::BackendNoHardwareVolume,
+            reason: VolumeLockReason::AsioNoVolume,
         }
+    }
+
+    fn set_hardware_volume(&mut self, _db: f32) -> Result<(), OutputError> {
+        Err(OutputError::VolumeLocked)
     }
 }
 

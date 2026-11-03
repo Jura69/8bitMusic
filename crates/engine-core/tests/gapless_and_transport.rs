@@ -3,8 +3,8 @@
 mod gapless_transport_cases;
 
 use bitmusic_engine_core::{
-    BackendKind, BitPerfectStatus, FileOutput, NonBitPerfectReason, PacedOutput, Player,
-    PlayerEvent, PlayerOptions, TrackId, TrackRef,
+    BackendKind, BitPerfectStatus, FileOutput, PacedOutput, Player, PlayerEvent, PlayerOptions,
+    TrackId, TrackRef,
 };
 use bitmusic_test_fixtures::{
     committed_fixtures_dir,
@@ -36,7 +36,11 @@ fn scenario_1_gapless_split_flac_unaligned_matches_whole_prng_md5() {
     encode_wav_to_flac(&w2, &f2).expect("f2");
     encode_wav_to_flac(&w3, &f3).expect("f3");
 
-    let player = Player::new(PacedOutput::new(256)).expect("player");
+    let opts = PlayerOptions {
+        backend: BackendKind::WasapiExclusive,
+        ..PlayerOptions::default()
+    };
+    let player = Player::with_options(PacedOutput::new(256), opts).expect("player");
     let q = vec![
         TrackRef::new(1u64, &f1),
         TrackRef::new(2u64, &f2),
@@ -90,7 +94,7 @@ fn scenario_2_prefetch_hides_300ms_decoder_open_delay_with_1s_ring() {
         }
     });
     let opts = PlayerOptions {
-        backend: BackendKind::File,
+        backend: BackendKind::WasapiExclusive,
         ring_duration: Duration::from_secs(1),
         decoder_open_hook: Some(hook),
         ..PlayerOptions::default()
@@ -134,18 +138,14 @@ fn scenario_3_slow_decoder_exceeding_ring_attributes_underrun_to_track_2() {
         }
     });
     let opts = PlayerOptions {
-        backend: BackendKind::File,
+        backend: BackendKind::WasapiExclusive,
         ring_duration: Duration::from_millis(60),
         decoder_open_hook: Some(hook),
         ..PlayerOptions::default()
     };
     let player = Player::with_options(PacedOutput::new(256), opts).expect("player");
-    player
-        .load(
-            vec![TrackRef::new(101u64, &w1), TrackRef::new(102u64, &w2)],
-            0,
-        )
-        .expect("load");
+    let q = vec![TrackRef::new(101u64, &w1), TrackRef::new(102u64, &w2)];
+    player.load(q, 0).expect("load");
     player.play().expect("play");
     assert!(player.wait_until_stopped(Duration::from_secs(10)));
 
@@ -156,13 +156,9 @@ fn scenario_3_slow_decoder_exceeding_ring_attributes_underrun_to_track_2() {
         Some(BitPerfectStatus::bit_perfect())
     );
     assert!(player.track_underruns(TrackId(102)) >= 1);
-    assert!(matches!(
-        player.track_bit_perfect(TrackId(102)),
-        Some(BitPerfectStatus {
-            bit_perfect: false,
-            reason: Some(NonBitPerfectReason::UnderrunOccurred { .. }),
-        })
-    ));
+    let bp2 = player.track_bit_perfect(TrackId(102)).expect("bp2");
+    assert!(!bp2.ok);
+    assert!(bp2.reasons.iter().any(|r| r.code() == "UNDERRUN"));
 }
 
 #[test]

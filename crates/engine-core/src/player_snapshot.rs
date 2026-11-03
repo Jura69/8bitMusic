@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub use crate::bit_perfect_status::{BitPerfectStatus, NonBitPerfectReason, NotBitPerfectReason};
 use crate::decoder_prefetch::DecoderOpenHook;
 use crate::format::{BackendKind, DeviceFormat, DsdMode, SourceFormat};
+use crate::output::AudioOutput;
 use crate::output::{OutputError, SessionReport, VolumeCaps};
 use crate::play_queue::{TrackId, TrackRef};
+use crate::player_control::PlayerCore;
 use crate::track_boundaries::TrackBoundaries;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
@@ -19,48 +22,7 @@ pub enum PlayerState {
     Error,
 }
 
-/// Specific reason why the active track or session cannot claim bit-perfect status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NonBitPerfectReason {
-    NoActiveTrack,
-    LossyOrFloatSource,
-    UnderrunOccurred { count: u64 },
-    PaddingOrMarkerViolation,
-    NegotiatedNonBitPerfect,
-}
-
-/// Truthful bit-perfect status badge calculated from source format, negotiation, and RT telemetry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BitPerfectStatus {
-    pub bit_perfect: bool,
-    pub reason: Option<NonBitPerfectReason>,
-}
-
-impl BitPerfectStatus {
-    #[must_use]
-    pub const fn bit_perfect() -> Self {
-        Self {
-            bit_perfect: true,
-            reason: None,
-        }
-    }
-
-    #[must_use]
-    pub const fn not_bit_perfect(reason: NonBitPerfectReason) -> Self {
-        Self {
-            bit_perfect: false,
-            reason: Some(reason),
-        }
-    }
-}
-
-impl Default for BitPerfectStatus {
-    fn default() -> Self {
-        Self::not_bit_perfect(NonBitPerfectReason::NoActiveTrack)
-    }
-}
-
-/// Commands accepted by the `Player` control loop (used by Phase 4 tests and Phase 9 Tauri IPC).
+/// Commands accepted by the `Player` control loop (used by Phase 4/7 tests and Phase 9 Tauri IPC).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerCommand {
     Load {
@@ -83,7 +45,9 @@ pub enum PlayerCommand {
         device_id: Option<String>,
         enabled: bool,
     },
-    SetHardwareVolume(f32),
+    SetHardwareVolume {
+        db: f32,
+    },
 }
 
 /// Events emitted by `Player` on transport transitions, format reopens, and backend errors.
@@ -191,5 +155,34 @@ impl PlayerSharedState {
         if let Ok(mut guard) = self.boundaries.lock() {
             *guard = b.clone();
         }
+    }
+}
+
+impl<O: AudioOutput> PlayerCore<O> {
+    pub fn emit_bit_perfect_if_changed(&mut self, bp: BitPerfectStatus) {
+        if self.last_bit_perfect.as_ref() != Some(&bp) {
+            self.last_bit_perfect = Some(bp.clone());
+            self.emit_event(PlayerEvent::BitPerfectChanged(bp));
+        }
+    }
+    pub fn emit_volume_caps_if_changed(&mut self, caps: VolumeCaps) {
+        if self.last_volume_caps != Some(caps) {
+            self.last_volume_caps = Some(caps);
+            self.emit_event(PlayerEvent::VolumeCapsChanged(caps));
+        }
+    }
+    pub fn enter_error_state(&mut self, err: OutputError) {
+        self.draining_eof = false;
+        self.set_state(PlayerState::Error);
+        self.emit_event(PlayerEvent::OutputError { kind: err });
+    }
+    pub fn set_state(&self, st: PlayerState) {
+        self.shared_state.set_state(st);
+    }
+    pub fn emit_event(&self, ev: PlayerEvent) {
+        self.shared_state.emit_event(ev);
+    }
+    pub fn sync_shared_boundaries(&self) {
+        self.shared_state.sync_boundaries(&self.boundaries);
     }
 }

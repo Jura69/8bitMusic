@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod aac_gapless_trim;
+pub mod bit_perfect_status;
 pub mod decoder_prefetch;
 pub mod dff_parser;
 pub mod dop_packing;
@@ -31,49 +32,31 @@ pub mod rt_silence;
 pub mod sample_packing;
 pub mod source_spec;
 pub mod track_boundaries;
+pub mod volume_caps_rules;
 
-pub use aac_gapless_trim::{
-    ItunSmpb, inject_itunsmpb_into_m4a, parse_itunsmpb_hex, parse_mp4_itunsmpb, probe_m4a_itunsmpb,
-};
-pub use decoder_prefetch::{
-    DecoderOpenHook, DecoderPrefetch, PREFETCH_THRESHOLD, PacedOutput, open_decoder_with_hook,
-};
+pub use aac_gapless_trim::*;
+pub use bit_perfect_status::*;
+pub use decoder_prefetch::*;
 pub use dff_parser::{parse_dff_bytes, parse_dff_header};
-pub use dop_packing::{
-    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, is_known_dop_device, next_dop_marker,
-    pack_dop_ring_slices, pack_dop_sample, pack_dop_silence_frames, unpack_dop_sample,
-};
-pub use dsd_decoder::{
-    DSF_BLOCK_SIZE, DsdDataLayout, DsdDecoder, DsdError, DsdSourceInfo, VALID_DSD_RATES,
-    is_valid_dsd_rate,
-};
+pub use dop_packing::*;
+pub use dsd_decoder::*;
 pub use dsf_parser::{decode_dsf_block_range, parse_dsf_bytes, parse_dsf_header};
 pub use file_output::{DEFAULT_FILE_PERIOD_FRAMES, FileOutput, FileOutputMode};
-pub use format::{
-    BackendKind, DeviceFormat, DsdMode, Encoding, SourceFormat, SourceKind, device_frame_bytes,
-    ring_capacity_one_second, ring_frame_bytes,
-};
+pub use format::*;
 pub use hash_tap::HashTap;
 pub use negotiate::{Candidate, MAX_DOP_PCM_RATE_HZ, NegotiateCtx, NegotiateError, negotiate};
 pub use null_output::NullOutput;
-pub use output::{
-    AudioOutput, OpenFailure, OpenOptions, OutputError, SessionReport, TapReport, VolumeCaps,
-    VolumeLockReason,
-};
+pub use output::*;
 pub use output_shared::{OutputErrorFlags, OutputShared};
 pub use pcm_decoder::{DecodeOutcome, PcmDecoder};
-pub use pipeline::{
-    PipelineRunReport, PipelineSession, create_session_ring, run_file_to_completion,
-    run_file_with_candidate,
-};
+pub use pipeline::*;
 pub use play_queue::{PlayQueue, TrackId, TrackRef};
 pub use player::{Player, PlayerOptions};
-pub use player_snapshot::{
-    BitPerfectStatus, NonBitPerfectReason, PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState,
-};
+pub use player_snapshot::{PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState};
 pub use rt_ring_reader::{PeriodSummary, RtRingReader, RtState};
 pub use source_spec::{MeasuredSpec, SpecField, SpecMismatch, analyze_source};
 pub use track_boundaries::{TrackBoundaries, TrackBoundary, stream_frames_per_sec};
+pub use volume_caps_rules::*;
 
 pub const ENGINE_CORE_CRATE: &str = "bitmusic-engine-core";
 
@@ -107,8 +90,7 @@ mod tests {
         prod.push_entire_slice(&[0xAAu8; 16]).expect("push 4 dop");
         let s2 = reader.pull_period(&mut cons, &shared, Some(&mut tap), &mut dst, false);
         reader.commit_period(&dst, s2, &shared, Some(&mut tap));
-        assert_eq!(reader.state(), RtState::Streaming);
-        assert_eq!(s2.data_frames, 4);
+        assert_eq!((reader.state(), s2.data_frames), (RtState::Streaming, 4));
 
         shared.eos.store(true, Ordering::Release);
         for _ in 0..3 {
@@ -118,10 +100,8 @@ mod tests {
         assert!(shared.drained.load(Ordering::Acquire));
         let rep = tap.report();
         assert_eq!(rep.data_frames, 4);
-        assert_eq!(
-            rep.padding_violations + rep.marker_violations + rep.silence_inside_data,
-            0
-        );
+        assert_eq!(rep.padding_violations + rep.marker_violations, 0);
+        assert_eq!(rep.silence_inside_data, 0);
     }
 
     #[test]
@@ -135,8 +115,7 @@ mod tests {
         };
         let mut tap = HashTap::with_native_bits(fmt, 24);
         let (pad_v, _) = tap.record_data_frames(&[0x01u8, 0x56, 0x34, 0x12], 1);
-        assert_eq!(pad_v, 1);
-        assert_eq!(tap.report().padding_violations, 1);
+        assert_eq!((pad_v, tap.report().padding_violations), (1, 1));
     }
 
     struct FailingSecondWrite(usize);
@@ -168,10 +147,8 @@ mod tests {
         let mut out_bad =
             FileOutput::lockstep().with_dump_path("non_existent_987/sub/d.raw".into());
         let sh1 = std::sync::Arc::clone(&shared);
-        let err = out_bad
-            .open(&fmt, cons1, sh1, OpenOptions::default())
-            .expect_err("open must fail");
-        assert!(matches!(err.error, OutputError::IoError(_)));
+        let err = out_bad.open(&fmt, cons1, sh1, OpenOptions::default());
+        assert!(matches!(err.unwrap_err().error, OutputError::IoError(_)));
 
         let (mut prod2, cons2) = rtrb::RingBuffer::<u8>::new(64);
         prod2.push_entire_slice(&[0x11u8; 32]).expect("push");
@@ -182,9 +159,8 @@ mod tests {
             hash_tap: true,
             native_bits: Some(16),
         };
-        out_fail
-            .open(&fmt, cons2, std::sync::Arc::clone(&shared), opts)
-            .expect("open");
+        let sh2 = std::sync::Arc::clone(&shared);
+        out_fail.open(&fmt, cons2, sh2, opts).expect("open");
         shared.eos.store(true, Ordering::Release);
         out_fail.start().expect("start");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

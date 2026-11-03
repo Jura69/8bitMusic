@@ -41,8 +41,11 @@ impl Player {
     ) -> Result<Self, OutputError> {
         let shared = Arc::new(OutputShared::new());
         let init_snap = PlayerSnapshot::idle(opts.backend, output.volume_caps());
+        let mut boundaries = TrackBoundaries::default();
+        boundaries.set_backend(opts.backend);
         let state = Arc::new(PlayerSharedState {
             snapshot: Mutex::new(init_snap),
+            boundaries: Mutex::new(boundaries.clone()),
             ..PlayerSharedState::default()
         });
         let (ctrl_tx, ctrl_rx) = mpsc::channel();
@@ -52,7 +55,7 @@ impl Player {
             opts,
             queue: PlayQueue::new(),
             prefetch: DecoderPrefetch::new(),
-            boundaries: TrackBoundaries::default(),
+            boundaries,
             shared: Arc::clone(&shared),
             shared_state: Arc::clone(&state),
             ctrl_tx: ctrl_tx.clone(),
@@ -62,6 +65,8 @@ impl Player {
             session_frames_queued: 0,
             draining_eof: false,
             consecutive_rt_stalls: 0,
+            last_volume_caps: None,
+            last_bit_perfect: None,
         };
         let handle = thread::Builder::new()
             .name("bitmusic-player-ctrl".into())
@@ -109,18 +114,19 @@ impl Player {
         self.send(PlayerCommand::Previous)
     }
     pub fn set_dop_enabled(&self, dev: Option<String>, en: bool) -> Result<(), OutputError> {
-        self.send(PlayerCommand::SetDopEnabled {
+        let cmd = PlayerCommand::SetDopEnabled {
             device_id: dev,
             enabled: en,
-        })
+        };
+        self.send(cmd)
+    }
+    pub fn set_hardware_volume(&self, db: f32) -> Result<(), OutputError> {
+        self.send(PlayerCommand::SetHardwareVolume { db })
     }
     #[must_use]
     pub fn snapshot(&self) -> PlayerSnapshot {
-        let mut snap = self
-            .state
-            .snapshot
-            .lock()
-            .map_or_else(|_| PlayerSnapshot::default(), |s| s.clone());
+        let g = self.state.snapshot.lock();
+        let mut snap = g.map_or_else(|_| PlayerSnapshot::default(), |s| s.clone());
         if matches!(snap.state, PlayerState::Playing | PlayerState::Paused)
             && let Ok(b) = self.state.boundaries.lock()
         {
