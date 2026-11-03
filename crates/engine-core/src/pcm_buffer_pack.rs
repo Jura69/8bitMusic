@@ -150,18 +150,16 @@ pub fn accumulate_pcm_or_mask(
     })
 }
 
-/// Packs decoded frames `[frame_offset .. frame_offset + frames]` into `dst`.
+/// Packs decoded frames `[off .. off + frames]` into `dst`.
 pub fn pack_symphonia_buffer(
     buf: &GenericAudioBufferRef<'_>,
-    is_lossless: bool,
-    ch: usize,
+    sfmt: SourceFormat,
     cb: u8,
-    off: usize,
-    frames: usize,
+    (off, frames): (usize, usize),
     dst: &mut Vec<u8>,
 ) -> Result<usize, OutputError> {
     use GenericAudioBufferRef::*;
-    let cbu = cb as usize;
+    let (is_lossless, ch, cbu) = (sfmt.lossless(), sfmt.channels as usize, cb as usize);
     dst.clear();
     dst.resize(frames * ch * cbu, 0u8);
     match buf {

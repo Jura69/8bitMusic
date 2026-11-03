@@ -102,6 +102,8 @@ pub struct OpenedTrack {
     pub total_frames: Option<u64>,
     pub source_format: SourceFormat,
     pub streaminfo_md5: Option<[u8; 16]>,
+    pub initial_skip_frames: usize,
+    pub max_output_frames: Option<u64>,
 }
 
 /// Probes `path` and constructs the Symphonia `FormatReader` and `AudioDecoder`.
@@ -126,7 +128,7 @@ pub fn open_symphonia_track(path: &Path, verify: bool) -> Result<OpenedTrack, Ou
     let track = reader
         .default_track(TrackType::Audio)
         .ok_or_else(|| OutputError::DecodeError("no audio track".into()))?;
-    let (track_id, start_ts, total_frames) = (track.id, track.start_ts, track.num_frames);
+    let (track_id, start_ts, mut total_frames) = (track.id, track.start_ts, track.num_frames);
     let params = match track.codec_params {
         Some(CodecParameters::Audio(ref p)) => p.clone(),
         _ => {
@@ -139,6 +141,20 @@ pub fn open_symphonia_track(path: &Path, verify: bool) -> Result<OpenedTrack, Ou
     if let Some(real_rate) = override_rate {
         source_format.rate = real_rate;
     }
+    let aac_id = symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
+    let (initial_skip_frames, max_output_frames) = if params.codec == aac_id {
+        if let Some(smpb) = crate::aac_gapless_trim::probe_m4a_itunsmpb(path) {
+            total_frames = Some(smpb.original_sample_count);
+            (
+                smpb.encoder_delay as usize,
+                Some(smpb.original_sample_count),
+            )
+        } else {
+            (0, None)
+        }
+    } else {
+        (0, None)
+    };
     let streaminfo_md5 = match params.verification_check {
         Some(VerificationCheck::Md5(md5)) if md5 != [0u8; 16] => Some(md5),
         _ => None,
@@ -156,5 +172,7 @@ pub fn open_symphonia_track(path: &Path, verify: bool) -> Result<OpenedTrack, Ou
         total_frames,
         source_format,
         streaminfo_md5,
+        initial_skip_frames,
+        max_output_frames,
     })
 }

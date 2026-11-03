@@ -1,6 +1,6 @@
 # Kiến trúc Hệ thống (System Architecture)
 
-Tài liệu này mô tả cấu trúc Cargo workspace, đồ thị phụ thuộc giữa các crate, luồng dữ liệu âm thanh từ tệp nguồn tới bộ đệm phần cứng, hợp đồng `bitmusic-engine-core` đã chốt ở Phase 2, mô hình COM/luồng RT của `bitmusic-output-wasapi` (Phase 3), và các ranh giới bất biến của **8bitMusic**.
+Tài liệu này mô tả cấu trúc Cargo workspace, đồ thị phụ thuộc giữa các crate, luồng dữ liệu âm thanh từ tệp nguồn tới bộ đệm phần cứng, hợp đồng `bitmusic-engine-core` đã chốt ở Phase 2, mô hình COM/luồng RT của `bitmusic-output-wasapi` (Phase 3), kiến trúc điều khiển vận chuyển và phát nối liền không khe hở (`Player` & Gapless, Phase 4), và các ranh giới bất biến của **8bitMusic**.
 
 ---
 
@@ -149,7 +149,40 @@ Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClien
 
 ---
 
-## 5. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
+## 5. Điều khiển Vận chuyển (Transport), Prefetch và Phát Nối liền (Gapless — Phase 4)
+
+### 5.1. Kiến trúc `Player` (`player.rs`, `player_control.rs`, `player_session.rs`, `player_actions.rs`, `player_worker.rs`)
+
+- **Vòng lặp điều khiển (`bitmusic-player-ctrl`):** Chạy độc lập với luồng RT và luồng decode (`bitmusic-player-decode`), chờ thông điệp qua `recv_timeout(20 ms)` để vừa phản hồi tức thì các lệnh `PlayerCommand` (`Load`, `Play`, `Pause`, `Resume`, `Stop`, `Seek`, `Next`, `Previous`, `SetOutput`, `SetHardwareVolume`) vừa thăm dò (poll) trạng thái `OutputShared`:
+  - `DeviceInvalidated`: đóng phiên hiện tại, giữ nguyên `PlayQueue`, chuyển sang `PlayerState::Error` và phát `PlayerEvent::OutputError { kind: OutputError::DeviceInvalidated }`.
+  - `DriverResetRequest`: tự động đóng phiên cũ, mở lại phiên mới ở cùng định dạng, seek chính xác tới vị trí frame đang phát (`boundaries.current_track_frame(&shared)`) và tiếp tục phát.
+  - `RtStalled`: đóng và mở lại như `DriverResetRequest`; nếu xảy ra **3 lần liên tiếp** thì dừng hẳn và phát `PlayerEvent::OutputError { kind: OutputError::RtStalled }`.
+- **Pause / Resume theo mã hóa:**
+  - `Encoding::Pcm`: gọi `output.stop()` / `output.start()`, bảo toàn dữ liệu đang nằm trong ring.
+  - `Encoding::Dop` / `Encoding::NativeDsd`: **không** gọi `output.stop()` để tránh tiếng nổ "pop" khi DAC rớt khóa DSD; đặt `OutputShared::dsd_pause_silence = true` khi Pause (luồng RT phát im lặng DSD `0x69` / DoP `0x69` kèm marker luân phiên và không rút ring) và `false` khi Resume.
+
+### 5.2. Hàng đợi, Mở trước Decoder và Ranh giới Track (`play_queue.rs`, `decoder_prefetch.rs`, `track_boundaries.rs`)
+
+- **`PlayQueue`:** Quản lý danh sách `TrackRef { id: TrackId, path: PathBuf }`; các thao tác `Next` / `Previous` ở đầu/cuối hàng đợi hoặc hàng đợi rỗng luôn an toàn, không bao giờ panic.
+- **`DecoderPrefetch`:** Khi luồng decode báo thời lượng còn lại của track đang phát `<= 5 giây` (`PREFETCH_THRESHOLD`), `DecoderPrefetch` mở trước `PcmDecoder` của track kế tiếp trên luồng nền `bitmusic-prefetch` (hỗ trợ `DecoderOpenHook` để kiểm thử độ trễ mở file).
+- **`TrackBoundaries` và Quy kết Underrun:**
+  - Ghi mốc `TrackBoundary { track_id, queue_index, stream_frame_start, track_frame_offset, duration_frames, source_format, device_format, bit_perfect_possible, underruns }` trên luồng điều khiển (non-RT).
+  - Tính `position_ms` và `duration_ms` từ `OutputShared::data_frames` quy chiếu về `stream_frame_start` của từng track.
+  - Khi `OutputShared::underruns` tăng, đối chiếu `OutputShared::underrun_last_stream_frame` với danh sách `stream_frame_start` để quy kết chính xác lỗi underrun cho đúng track chứa frame đó và hạ trạng thái `BitPerfectStatus` của riêng track đó xuống `NotBitPerfect(NonBitPerfectReason::UnderrunOccurred { count })` (các track trước đó không bị ảnh hưởng).
+
+### 5.3. Gapless cùng định dạng vs Đổi định dạng giữa 2 Track
+
+- **Cùng `DeviceFormat` và cùng `native_bits` (Gapless thật):** Khi luồng decode chạm EOF của track hiện tại, `Player` lấy `PcmDecoder` đã prefetch của track kế tiếp, ghi mốc `stream_frame_start` nối tiếp vào `TrackBoundaries`, phát `TrackChanged` + `BitPerfectChanged`, và gửi `WorkerCmd::ContinueGapless` để luồng decode ghi nối trực tiếp vào **cùng ring buffer** đang mở. **Tuyệt đối không đặt `OutputShared::eos`** ở ranh giới gapless (`reopen_count == 0`, `silence_inside_data == 0`).
+- **Khác `DeviceFormat` (Format Reopen):** Khi track kế tiếp thương lượng ra `DeviceFormat` khác, `Player` đặt `eos = true`, chờ `drained == true` (timeout `max(2 * ring_duration, 2s)` để không cắt đuôi track trước), đóng phiên cũ (thu `SessionReport`), tăng `reopen_count`, tạo ring mới, mở và khởi động phiên mới, đo thời gian đóng–mở thực tế và phát `PlayerEvent::FormatReopened { gap_ms, format }`.
+
+### 5.4. Cắt mẫu Gapless cho MP3 LAME và AAC M4A (`aac_gapless_trim.rs`, `flac_stream_source.rs`, `pcm_decoder.rs`)
+
+- **MP3 LAME:** Symphonia (`MpaReader` + `MpaDecoder` với `AudioDecoderOptions::gapless = true`) tự động đọc `enc_delay` và `enc_padding` từ header Xing/LAME và cắt chính xác mẫu đầu/cuối.
+- **AAC trong MP4/M4A (`iTunSMPB`):** Symphonia `IsoMp4Reader` không tự cắt priming/padding từ atom `iTunSMPB`. Module `aac_gapless_trim.rs` tự duyệt cây atom MP4 (`moov -> udta -> meta -> ilst -> ----` có `mean = "com.apple.iTunes"` và `name = "iTunSMPB"`) một cách phòng thủ (kiểm tra biên từng box, bỏ qua tuple 32-bit đầu, đọc hex `encoder_delay`, `padding_frames`, `original_sample_count`). `PcmDecoder` bỏ qua đúng `encoder_delay` frame đầu (và cộng bù khi `seek_to_frame`) và dừng xuất đúng tại `original_sample_count` frame. Nếu tệp không có `iTunSMPB` hoặc chuỗi hex hỏng, bộ đọc trả `None` an toàn mà không cắt và không panic.
+
+---
+
+## 6. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
 
 - `bitmusic-engine-core` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.

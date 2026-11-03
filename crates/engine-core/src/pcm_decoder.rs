@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::flac_stream_source::OpenedTrack;
 use crate::format::{DeviceFormat, SourceFormat, ring_frame_bytes};
 use crate::output::OutputError;
 use crate::output_shared::OutputShared;
@@ -10,9 +11,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration as StdDuration;
-use symphonia::core::codecs::audio::AudioDecoder;
-use symphonia::core::formats::{FormatReader, SeekMode, SeekTo};
-use symphonia::core::units::{Duration as SymDuration, Timestamp};
+use symphonia::core::formats::{SeekMode, SeekTo};
+use symphonia::core::units::Duration as SymDuration;
 
 /// Outcome of a single packet or stream decode call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,13 +24,7 @@ pub enum DecodeOutcome {
 
 /// Symphonia-based PCM/Lossless/Lossy decoder with sample-accurate seeking and panic containment.
 pub struct PcmDecoder {
-    reader: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
-    track_id: u32,
-    start_ts: Timestamp,
-    total_frames: Option<u64>,
-    source_format: SourceFormat,
-    streaminfo_md5: Option<[u8; 16]>,
+    t: OpenedTrack,
     verify_enabled: bool,
     frames_to_skip: usize,
     decoded_frames: u64,
@@ -42,19 +36,14 @@ pub struct PcmDecoder {
 impl PcmDecoder {
     /// Opens an audio file, probes container/codec parameters, and initializes the decoder.
     pub fn open(path: &Path, verify: bool) -> Result<Self, OutputError> {
-        let opened = open_symphonia_track(path, verify)?;
-        let spec = SpecAccumulator::open_and_probe(path, &opened)?;
-        let source_format = spec.format;
+        let mut t = open_symphonia_track(path, verify)?;
+        let spec = SpecAccumulator::open_and_probe(path, &t)?;
+        t.source_format = spec.format;
+        let frames_to_skip = t.initial_skip_frames;
         Ok(Self {
-            reader: opened.reader,
-            decoder: opened.decoder,
-            track_id: opened.track_id,
-            start_ts: opened.start_ts,
-            total_frames: opened.total_frames,
-            source_format,
-            streaminfo_md5: opened.streaminfo_md5,
+            t,
             verify_enabled: verify,
-            frames_to_skip: 0,
+            frames_to_skip,
             decoded_frames: 0,
             has_seeked: false,
             scratch: Vec::with_capacity(64 * 1024),
@@ -64,43 +53,41 @@ impl PcmDecoder {
 
     #[must_use]
     pub const fn source_format(&self) -> SourceFormat {
-        self.source_format
+        self.t.source_format
     }
-
     #[must_use]
     pub const fn streaminfo_md5(&self) -> Option<[u8; 16]> {
-        self.streaminfo_md5
+        self.t.streaminfo_md5
     }
-
     #[must_use]
     pub const fn total_frames(&self) -> Option<u64> {
-        self.total_frames
+        self.t.total_frames
     }
-
-    /// Returns the incrementally measured specification of the decoded stream.
+    #[must_use]
+    pub const fn decoded_frames(&self) -> u64 {
+        self.decoded_frames
+    }
     #[must_use]
     pub fn measured(&self) -> MeasuredSpec {
         self.spec.snapshot()
     }
 
-    /// Seeks to the exact sample frame `target_frame` (0-based from track start).
     pub fn seek_to_frame(&mut self, target_frame: u64) -> Result<(), OutputError> {
-        let ts = self.start_ts.saturating_add(SymDuration::new(target_frame));
+        let d = SymDuration::new(target_frame.saturating_add(self.t.initial_skip_frames as u64));
         let target = SeekTo::Timestamp {
-            ts,
-            track_id: self.track_id,
+            ts: self.t.start_ts.saturating_add(d),
+            track_id: self.t.track_id,
         };
-        let seeked = catch_unwind(AssertUnwindSafe(|| {
-            self.reader.seek(SeekMode::Accurate, target)
-        }))
-        .map_err(|_| OutputError::DecodePanic("panic during seek".into()))?
-        .map_err(|e| OutputError::DecodeError(e.to_string()))?;
-        self.decoder.reset();
+        let r = &mut self.t.reader;
+        let seeked = catch_unwind(AssertUnwindSafe(|| r.seek(SeekMode::Accurate, target)))
+            .map_err(|_| OutputError::DecodePanic("panic during seek".into()))?
+            .map_err(|e| OutputError::DecodeError(e.to_string()))?;
+        self.t.decoder.reset();
         let skip = seeked
             .required_ts
             .duration_from(seeked.actual_ts)
             .map_or(0, |d| d.get() as usize);
-        (self.frames_to_skip, self.has_seeked) = (skip, true);
+        (self.frames_to_skip, self.decoded_frames, self.has_seeked) = (skip, target_frame, true);
         Ok(())
     }
 
@@ -119,18 +106,25 @@ impl PcmDecoder {
             if is_stopped() {
                 return Ok(DecodeOutcome::Stopped);
             }
-            let next_res = catch_unwind(AssertUnwindSafe(|| self.reader.next_packet()));
-            let packet = match next_res {
+            if self
+                .t
+                .max_output_frames
+                .is_some_and(|m| self.decoded_frames >= m)
+            {
+                self.spec.eof_reached = true;
+                return Ok(DecodeOutcome::Eof);
+            }
+            let packet = match catch_unwind(AssertUnwindSafe(|| self.t.reader.next_packet())) {
                 Err(_) => {
                     shared.eos.store(true, Ordering::Release);
                     return Err(OutputError::DecodePanic("panic in next_packet".into()));
                 }
                 Ok(Ok(Some(pkt))) if !pkt.data.is_empty() => pkt,
                 Ok(Ok(_)) => {
-                    let bad_md5 = self.verify_enabled
+                    if self.verify_enabled
                         && !self.has_seeked
-                        && self.decoder.finalize().verify_ok == Some(false);
-                    if bad_md5 {
+                        && self.t.decoder.finalize().verify_ok == Some(false)
+                    {
                         return Err(OutputError::DecodeError("MD5 verify failed".into()));
                     }
                     self.spec.eof_reached = true;
@@ -138,7 +132,7 @@ impl PcmDecoder {
                 }
                 Ok(Err(e)) => return Err(OutputError::DecodeError(e.to_string())),
             };
-            if packet.track_id != self.track_id {
+            if packet.track_id != self.t.track_id {
                 continue;
             }
             if self
@@ -151,24 +145,27 @@ impl PcmDecoder {
             let cb = dev_fmt.container_bytes;
             let pkt_res = catch_unwind(AssertUnwindSafe(|| -> Result<usize, OutputError> {
                 let buf = self
+                    .t
                     .decoder
                     .decode(&packet)
                     .map_err(|e| OutputError::DecodeError(e.to_string()))?;
                 self.spec.observe_buffer(&buf)?;
-                self.source_format = self.spec.format;
+                self.t.source_format = self.spec.format;
                 let n = buf.frames();
                 if self.frames_to_skip >= n {
                     self.frames_to_skip -= n;
                     return Ok(0);
                 }
-                let (off, keep) = (self.frames_to_skip, n - self.frames_to_skip);
+                let (off, mut keep) = (self.frames_to_skip, n - self.frames_to_skip);
                 self.frames_to_skip = 0;
-                let (ll, ch) = (
-                    self.source_format.lossless(),
-                    self.source_format.channels as usize,
-                );
-                pack_symphonia_buffer(&buf, ll, ch, cb, off, keep, &mut self.scratch)?;
-                self.decoded_frames = self.decoded_frames.saturating_add(keep as u64);
+                if let Some(m) = self.t.max_output_frames {
+                    keep = keep.min(m.saturating_sub(self.decoded_frames) as usize);
+                }
+                if keep > 0 {
+                    let sfmt = self.t.source_format;
+                    pack_symphonia_buffer(&buf, sfmt, cb, (off, keep), &mut self.scratch)?;
+                    self.decoded_frames = self.decoded_frames.saturating_add(keep as u64);
+                }
                 Ok(keep)
             }));
             let total = match pkt_res {

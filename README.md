@@ -16,6 +16,7 @@ Trình phát nhạc mã nguồn mở (**GPL-3.0-or-later**) chứng minh đượ
 - **Phase 1 (Workspace, toolchain và CI):** Khởi tạo Cargo workspace, khung Tauri 2 + Svelte 5, kiểm tra giấy phép (`cargo-deny`) và CI đa nền tảng.
 - **Phase 2 & 2b (Decode pipeline, bit-depth lẻ & `MeasuredSpec`):** Hoàn thiện `bitmusic-engine-core` và `bitmusic-test-fixtures` với giải mã PCM lossless không qua float (8/12/16/20/24/32-bit, WAV/AIFF/FLAC/ALAC tới 768 kHz), `analyze_source` đo thông số thật của luồng, máy trạng thái RT (`Priming → Streaming → Draining`) không cấp phát bộ nhớ, và kiểm chứng 2 oracle MD5 độc lập.
 - **Phase 3 (Backend WASAPI Exclusive & `hw-probe`):** Hoàn thiện `bitmusic-output-wasapi` và CLI `bitmusic-hw-probe` (`list`, `wasapi-formats`, `play`), vượt qua ma trận kiểm thử phần cứng bit-perfect 11 tổ hợp (gồm 16/44.1–32/768 kHz, दोनों container `3B/24` & `4B/32`, và bit-depth lẻ `20/96`, `8/44.1`) trên DAC mục tiêu **SHANLING ONIX Alpha XI1**.
+- **Phase 4 (Transport & Gapless):** Hoàn thiện bộ điều khiển `Player` (`PlayQueue`, `TrackBoundaries`, `DecoderPrefetch`, `PlayerSnapshot`), xử lý lỗi/khôi phục RT (`DeviceInvalidated`, `DriverResetRequest`, `RtStalled`), phát gapless không đặt `eos` giữa các bài cùng định dạng (khớp MD5 toàn chuỗi trên cả `FileOutput` và WASAPI Exclusive 24/96 trên XI1 với `silence_inside_data = 0`), mở lại thiết bị sạch khi đổi định dạng (`FormatReopened`), và cắt mẫu gapless cho MP3 LAME + AAC M4A (`iTunSMPB`).
 
 ## Yêu cầu môi trường build
 
