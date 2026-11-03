@@ -166,3 +166,26 @@ fn full_library_playlist_m3u8_and_engine_bridge_lifecycle() {
     assert!(engine.player().wait_until_stopped(Duration::from_secs(5)));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn capabilities_default_json_grants_all_allowlisted_commands_without_dialog_plugin() {
+    let cap_raw = include_str!("../capabilities/default.json");
+    let cap_json: serde_json::Value = serde_json::from_str(cap_raw).expect("parse default.json");
+    let perms: Vec<&str> = cap_json["permissions"]
+        .as_array()
+        .expect("permissions array")
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert!(perms.contains(&"core:default"));
+    let has_forbidden = perms
+        .iter()
+        .any(|p| p.starts_with("dialog:") || p.starts_with("fs:"));
+    assert!(!has_forbidden);
+    for line in include_str!("../build.rs").lines().map(str::trim) {
+        if let Some(cmd) = line.strip_prefix('"').and_then(|s| s.strip_suffix("\",")) {
+            let expected = format!("allow-{}", cmd.replace('_', "-"));
+            assert!(perms.contains(&expected.as_str()), "missing {expected}");
+        }
+    }
+}

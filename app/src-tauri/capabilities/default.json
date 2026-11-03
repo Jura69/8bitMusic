@@ -1,11 +1,44 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for the main window",
+  "description": "Default capability for the main window (core:default + allowlisted app commands; no dialog/fs plugin permissions granted to webview)",
   "windows": [
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "allow-library-folders",
+    "allow-library-add-folder",
+    "allow-library-remove-folder",
+    "allow-library-rescan",
+    "allow-library-albums",
+    "allow-library-artists",
+    "allow-library-tracks",
+    "allow-library-search",
+    "allow-library-quarantined-tracks",
+    "allow-playlist-create",
+    "allow-playlist-rename",
+    "allow-playlist-delete",
+    "allow-playlist-add-tracks",
+    "allow-playlist-remove-item",
+    "allow-playlist-move-item",
+    "allow-playlist-list",
+    "allow-playlist-items",
+    "allow-playlist-export-m3u8",
+    "allow-output-devices",
+    "allow-output-select",
+    "allow-output-set-dop-enabled",
+    "allow-output-settings",
+    "allow-player-snapshot",
+    "allow-player-load",
+    "allow-player-play",
+    "allow-player-pause",
+    "allow-player-resume",
+    "allow-player-stop",
+    "allow-player-next",
+    "allow-player-previous",
+    "allow-player-seek",
+    "allow-player-set-volume",
+    "allow-subscribe-playback"
   ]
 }
