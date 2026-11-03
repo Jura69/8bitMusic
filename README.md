@@ -22,6 +22,21 @@ Trình phát nhạc mã nguồn mở (**GPL-3.0-or-later**) chứng minh đượ
 - **Phase 7 (Volume phần cứng & Trạng thái Bit-Perfect trung thực):** Hoàn thiện quy tắc `decide_volume_caps` (chỉ mở thanh trượt phần cứng khi có cờ `ENDPOINT_HARDWARE_SUPPORT_VOLUME` và dải `>= 20 dB`; tự động khóa ở 100% / 0 dB với `RangeTooSmall` trên SHANLING ONIX Alpha XI1 do dải `0,25 dB` và `AsioNoVolume` trên ASIO mà không gọi `SetMasterVolumeLevel`), truy vấn `IAudioEndpointVolume` trong `bitmusic-output-wasapi` & `bitmusic-hw-probe`, và bộ đánh giá `BitPerfectStatus` / `NotBitPerfectReason` trung thực từ dữ liệu định dạng và bộ đếm nguyên tử RT (`OutputShared` + `TapReport`).
 - **Phase 8 (Thư viện nhạc & Playlist — `bitmusic-library`):** Hoàn thiện lưu trữ SQLite WAL kèm migration `PRAGMA user_version` tự sao lưu `VACUUM INTO` trước khi nâng cấp và chặn mở DB đời mới hơn, bộ đọc tag kết hợp thông số kỹ thuật luồng thật từ `analyze_source` với `lofty`/`id3`, trình quét thư mục đa luồng có cache `(mtime, size)` + `scan_journal` / `catch_unwind` cách ly file gây panic (`quarantined = 1`), tìm kiếm FTS5 khử độc cú pháp, quản lý playlist giữ nguyên item khi xóa thư mục và tự nối lại theo `path`, xuất M3U8 UTF-8 không BOM chống chèn dòng CR/LF, và vượt qua benchmark 10.000 track (`~2,3–2,9 giây` quét lần đầu, `~68–87 ms` quét lại).
 - **Phase 9 (Tauri UI — `bitmusic-app`):** Hoàn thiện hệ thống thiết kế Dark Audiophile Studio (`docs/design-guidelines.md`), cầu nối IPC Tauri 2 (`EngineHandle` với `AppAudioOutput` động, `LibraryHandle`, `PlaybackTicker` 10 Hz qua `Channel<PlaybackTick>` + 7 sự kiện rời rạc), allowlist 33 command trong `build.rs` với hộp thoại chọn thư mục/lưu M3U8 mở từ phía Rust (`tauri-plugin-dialog`) và kiểm tra chặt `device_id`, giao diện Svelte 5 Runes + `@tanstack/virtual-core` (10.000+ track ảo hóa, hiển thị `MeasuredSpec` thực tế và cảnh báo lệch header, `BitPerfectBadge` tiếng Việt hỗ trợ bàn phím, `DeviceSettings` hiển thị đường dẫn DLL ASIO + xác nhận DoP), ESLint cấm `{@html}`, và vượt qua kiểm thử phần cứng trên **SHANLING ONIX Alpha XI1** với mức CPU 60s `~0,37–0,45%` (`< 2%`).
+- **Phase 10a (Bộ cài MSI & NSIS, Release Workflow & Tài liệu triển khai):** Hoàn thiện cấu hình đóng gói `tauri.conf.json` (`targets = ["msi", "nsis"]`, `embedBootstrapper`, NSIS `currentUser`, nguồn phiên bản duy nhất từ `[workspace.package] version`), bộ icon Dark Audiophile Studio, script kiểm tra thẻ phát hành `tools/verify-release-tag.ps1`, job `bundle` trên CI và workflow phát hành tự động `.github/workflows/release.yml` (không dùng cache, ghim full commit SHA, `cargo-deny`, sinh `SHA256SUMS.txt`, tạo draft GitHub Release và khung job `sign` cho SignPath Foundation), kèm hướng dẫn triển khai chi tiết trong [`docs/deployment-guide.md`](./docs/deployment-guide.md).
+
+## Cài đặt (Installation)
+
+8bitMusic cung cấp hai định dạng bộ cài đặt cho Windows 10 (1803+) / Windows 11 x64 trong mục **Releases**:
+
+1. **Bộ cài NSIS (`8bitMusic_<version>_x64-setup.exe` — Khuyên dùng cho người dùng cá nhân):**
+   - Cài đặt theo phạm vi tài khoản hiện tại (`installMode = "currentUser"` vào `%LOCALAPPDATA%\Programs\8bitMusic`), **không yêu cầu quyền Administrator**.
+   - Tích hợp sẵn trình nạp WebView2 (`embedBootstrapper`) và trình gỡ cài đặt sạch (`uninstall.exe` hoặc qua *Windows Settings → Apps → Installed apps*).
+2. **Bộ cài MSI (`8bitMusic_<version>_x64_en-US.msi` — Dùng cho quản trị hệ thống / triển khai chuẩn Windows Installer):**
+   - Đóng gói bằng WiX Toolset v3, hỗ trợ cài đặt/gỡ cài đặt chuẩn qua `msiexec` hoặc *Installed apps*.
+   - Định dạng composite hỗ trợ ký số sâu (deep-signing) cả tệp `.msi` lẫn tệp thực thi `bitmusic-app.exe` bên trong.
+
+> **Lưu ý về Windows SmartScreen (Bản phát hành đầu tiên chưa ký số):**
+> Theo điều khoản của SignPath Foundation, dự án mã nguồn mở phải phát hành công khai bản dựng đầu tiên ở định dạng cần ký trước khi nộp hồ sơ xét duyệt chứng chỉ. Do đó, ở bản phát hành đầu tiên chưa ký số (`v0.1.0`), Windows SmartScreen có thể hiển thị cảnh báo *"Windows protected your PC"*. Bạn có thể kiểm tra mã băm SHA-256 của bộ cài đối chiếu với tệp `SHA256SUMS.txt` đính kèm trên trang Release, sau đó chọn **More info → Run anyway** để tiến hành cài đặt. Xem thêm [`docs/deployment-guide.md`](./docs/deployment-guide.md).
 
 ## Yêu cầu môi trường build
 
@@ -90,6 +105,25 @@ npm run tauri dev
 > - Mọi tín hiệu kiểm thử phần cứng đều được sinh qua `hw_safe_signal()` với mức đỉnh ≤ -40 dBFS (có `assert!` ngay lúc sinh).
 > - Lệnh `bitmusic-hw-probe play` giải mã và đo đỉnh mẫu thực tế trên toàn bộ tệp trước khi mở thiết bị, tự động từ chối mọi tệp có đỉnh > -40 dBFS trừ khi truyền cờ `--allow-loud`.
 > - Thiết bị WASAPI Exclusive và ASIO không cho phép mở song song; luôn chạy `hw-tests` tuần tự với `-- --test-threads=1`.
+
+## Chính sách Ký số (Code Signing Policy)
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Vai trò & Phân quyền (Project Roles):**
+  - **Authors:** Các thành viên đóng góp mã nguồn thông qua Pull Request trên repository [`Jura69/8bitMusic`](https://github.com/Jura69/8bitMusic).
+  - **Reviewers:** Bảo trì viên dự án rà soát mã nguồn, kiểm tra kết quả CI (`cargo-deny`, `clippy`, `test`, `bundle`) và tính toàn vẹn chuỗi cung ứng trước khi hợp nhất vào nhánh `main`.
+  - **Approvers:** Chủ sở hữu dự án (`@Jura69`) chịu trách nhiệm phát hành thẻ `v*` được bảo vệ và phê duyệt thủ công từng yêu cầu ký số trên môi trường `release` / SignPath.
+- **Chuỗi cung ứng kiểm chứng được (Verifiable Build Pipeline):**
+  - Mọi bộ cài phát hành đều được biên dịch tự động từ mã nguồn công khai trên GitHub-hosted runner thông qua workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) không sử dụng cache, dùng cờ `--locked`, ghim đầy đủ commit SHA cho toàn bộ GitHub Actions và kiểm tra giấy phép/lỗ hổng qua `cargo-deny`.
+
+## Chính sách Quyền riêng tư (Privacy Statement)
+
+**8bitMusic** hoạt động **100% cục bộ (offline-first)** trên máy tính của người dùng:
+
+- Chương trình **không** thu thập dữ liệu cá nhân, **không** gửi telemetry hay báo cáo lỗi tự động, **không** nhúng mã phân tích (analytics), và **không** thực hiện bất kỳ kết nối mạng nào.
+- Chính sách bảo mật nội dung (`CSP: default-src 'self'`) của giao diện Tauri khóa hoàn toàn việc tải phông chữ, hình ảnh hoặc tập lệnh từ Internet.
+- Mọi dữ liệu thư viện nhạc (cơ sở dữ liệu SQLite cục bộ) và danh sách phát (`.m3u8`) chỉ được lưu trữ trên ổ đĩa của người dùng và hoàn toàn do người dùng kiểm soát.
 
 ## Giấy phép
 

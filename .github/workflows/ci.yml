@@ -63,6 +63,9 @@ jobs:
         working-directory: app
         run: npm run build
 
+      - name: Verify release tag version contract
+        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.1.0"
+
       - name: Check formatting
         run: cargo fmt --all --check
 
@@ -71,6 +74,63 @@ jobs:
 
       - name: Run workspace tests
         run: cargo test --workspace --locked
+
+  bundle:
+    name: Bundle MSI & NSIS Installers (Windows)
+    runs-on: windows-latest
+    needs: [check]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: app/package-lock.json
+
+      - name: Verify release tag version contract
+        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.1.0"
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build MSI and NSIS bundles
+        working-directory: app
+        run: npx tauri build --bundles msi,nsis -- --locked
+
+      - name: Verify binary metadata and bundle outputs
+        shell: pwsh
+        run: |
+          $exe = Get-Item "target/release/bitmusic-app.exe"
+          if ($exe.VersionInfo.ProductName -ne "8bitMusic") {
+            throw "Unexpected ProductName: $($exe.VersionInfo.ProductName)"
+          }
+          if ($exe.VersionInfo.ProductName -match "ASIO") {
+            throw "ProductName must never contain ASIO"
+          }
+          $msi = @(Get-ChildItem "target/release/bundle/msi/*.msi")
+          $nsis = @(Get-ChildItem "target/release/bundle/nsis/*-setup.exe")
+          if ($msi.Count -eq 0 -or $nsis.Count -eq 0) {
+            throw "Expected both MSI and NSIS bundles to be produced"
+          }
+
+      - name: Upload unsigned installer bundles
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: 8bitMusic-windows-x64-unsigned-bundles
+          if-no-files-found: error
+          path: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*-setup.exe
 
   core-portability:
     name: Engine Core Portability (Linux)

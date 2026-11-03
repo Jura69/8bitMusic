@@ -1,0 +1,177 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  deny:
+    name: Cargo Deny (Advisories, Licenses, Bans, Sources)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Run cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check advisories bans licenses sources
+
+  release:
+    name: Build Unsigned MSI & NSIS + Draft Release (Windows)
+    runs-on: windows-latest
+    needs: [deny]
+    permissions:
+      contents: write
+    outputs:
+      msi_artifact_id: ${{ steps.upload-msi.outputs.artifact-id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Verify release tag matches workspace version
+        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "${{ github.ref_name }}"
+
+      - name: Install Rust toolchain (pinned via rust-toolchain.toml, no cache)
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - name: Fetch and verify FLAC 1.5.0 CLI (no cache)
+        run: powershell -ExecutionPolicy Bypass -File tools/fetch-flac.ps1
+
+      - name: Setup Node.js (no cache)
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies (clean, ignore scripts)
+        working-directory: app
+        run: npm ci --ignore-scripts
+
+      - name: Build frontend dist
+        working-directory: app
+        run: npm run build
+
+      - name: Build MSI and NSIS installers (--locked)
+        working-directory: app
+        run: npx tauri build --bundles msi,nsis -- --locked
+
+      - name: Verify PE metadata and generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-Item "target/release/bitmusic-app.exe"
+          $productName = $exe.VersionInfo.ProductName
+          $productVersion = $exe.VersionInfo.ProductVersion
+          Write-Host "PE ProductName: $productName | ProductVersion: $productVersion"
+          if ($productName -ne "8bitMusic") {
+            throw "Expected ProductName '8bitMusic', got '$productName'"
+          }
+          if ($productName -match "ASIO") {
+            throw "ProductName must never contain ASIO"
+          }
+          $expectedVersion = ("${{ github.ref_name }}" -replace '^v', '' -replace '-.*$', '')
+          if (-not $productVersion.StartsWith($expectedVersion)) {
+            throw "Expected ProductVersion starting with '$expectedVersion', got '$productVersion'"
+          }
+
+          $msiFiles = @(Get-ChildItem "target/release/bundle/msi/*.msi")
+          $nsisFiles = @(Get-ChildItem "target/release/bundle/nsis/*-setup.exe")
+          if ($msiFiles.Count -ne 1 -or $nsisFiles.Count -ne 1) {
+            throw "Expected exactly 1 MSI and 1 NSIS installer, found MSI=$($msiFiles.Count), NSIS=$($nsisFiles.Count)"
+          }
+
+          $distDir = New-Item -ItemType Directory -Force -Path "target/release/release-assets"
+          Copy-Item -LiteralPath $msiFiles[0].FullName -Destination $distDir.FullName
+          Copy-Item -LiteralPath $nsisFiles[0].FullName -Destination $distDir.FullName
+
+          $sumLines = @()
+          $sha = [System.Security.Cryptography.SHA256]::Create()
+          try {
+            foreach ($f in Get-ChildItem $distDir.FullName -File) {
+              $stream = [System.IO.File]::OpenRead($f.FullName)
+              try {
+                $hash = ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace("-", "").ToLowerInvariant()
+              } finally {
+                $stream.Dispose()
+              }
+              $sumLines += "$hash  $($f.Name)"
+            }
+          } finally {
+            $sha.Dispose()
+          }
+          $sumPath = Join-Path $distDir.FullName "SHA256SUMS.txt"
+          Set-Content -LiteralPath $sumPath -Value ($sumLines -join "`n") -Encoding UTF8
+          Get-Content -LiteralPath $sumPath
+
+      - name: Upload unsigned MSI artifact (for SignPath deep-signing)
+        id: upload-msi
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: 8bitMusic-${{ github.ref_name }}-msi-unsigned
+          if-no-files-found: error
+          path: target/release/bundle/msi/*.msi
+
+      - name: Upload unsigned NSIS and checksums artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: 8bitMusic-${{ github.ref_name }}-nsis-and-checksums-unsigned
+          if-no-files-found: error
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/release-assets/SHA256SUMS.txt
+
+      - name: Create Draft GitHub Release with unsigned installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $assets = Get-ChildItem "target/release/release-assets/*" | ForEach-Object { $_.FullName }
+          gh release view "$tag" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$tag" $assets --clobber
+          } else {
+            gh release create "$tag" $assets `
+              --draft `
+              --verify-tag `
+              --title "8bitMusic $tag" `
+              --notes "Draft release for 8bitMusic $tag (unsigned installers; see SHA256SUMS.txt and README Code Signing Policy)."
+          }
+
+  # Phase 10b: Activate by removing `if: false` after SignPath Foundation approves the project
+  # and the repository owner configures the `release` GitHub Environment with required reviewers
+  # and secret `SIGNPATH_API_TOKEN` plus variables `SIGNPATH_ORGANIZATION_ID`,
+  # `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_SIGNING_POLICY_SLUG`.
+  sign:
+    name: Sign MSI via SignPath Foundation (Phase 10b)
+    if: false
+    needs: [release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Submit MSI deep-signing request to SignPath
+        id: sign-msi
+        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.release.outputs.msi_artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-msi
+
+      - name: Upload signed MSI to Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.ref_name }}" signed-msi/*.msi --clobber

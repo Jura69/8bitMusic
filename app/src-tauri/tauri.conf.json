@@ -25,12 +25,25 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
+    "publisher": "8bitMusic Contributors",
+    "copyright": "Copyright (C) 2026 8bitMusic Contributors. Licensed under GPL-3.0-or-later.",
+    "category": "Music",
+    "shortDescription": "Bit-perfect WASAPI Exclusive & Native DSD music player",
+    "longDescription": "Bit-perfect desktop music player for Windows supporting WASAPI Exclusive, Native DSD, DoP 1.1, and FTS5 music library.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }
