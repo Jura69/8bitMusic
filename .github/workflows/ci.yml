@@ -47,6 +47,18 @@ jobs:
         working-directory: app
         run: npm ci
 
+      - name: Check frontend types (svelte-check & tsc)
+        working-directory: app
+        run: npm run check
+
+      - name: Lint frontend (ESLint & no-at-html-tags)
+        working-directory: app
+        run: npm run lint
+
+      - name: Run frontend unit tests (Vitest)
+        working-directory: app
+        run: npx vitest run
+
       - name: Build frontend dist
         working-directory: app
         run: npm run build

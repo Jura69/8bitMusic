@@ -1,0 +1,269 @@
+import {
+  apiOutputDevices,
+  apiOutputSelect,
+  apiOutputSetDopEnabled,
+  apiPlayerLoad,
+  apiPlayerNext,
+  apiPlayerPause,
+  apiPlayerPlay,
+  apiPlayerPrevious,
+  apiPlayerResume,
+  apiPlayerSeek,
+  apiPlayerSetVolume,
+  apiPlayerSnapshot,
+  apiPlayerStop,
+  apiSubscribePlayback,
+  subscribeEngineEvents,
+} from '../api/commands'
+import type {
+  BackendChoice,
+  BitPerfectDto,
+  DsdModeChoice,
+  OutputDeviceDto,
+  PlaybackTick,
+  PlayerSnapshotDto,
+  PlayerTransportState,
+  ScanProgressPayload,
+  TrackDto,
+  VolumeCapsDto,
+} from '../api/types'
+
+const DEFAULT_BIT_PERFECT: BitPerfectDto = {
+  ok: false,
+  badge_label: 'Không bit-perfect',
+  reasons_vi: ['Chưa có phiên phát đang hoạt động'],
+  reason_codes: ['NO_ACTIVE_SESSION'],
+  software_volume_untouched: true,
+  dsp_bypassed: true,
+}
+
+const DEFAULT_VOLUME_CAPS: VolumeCapsDto = {
+  locked: true,
+  reason_code: 'NON_HARDWARE_BACKEND',
+  label_vi: 'Volume: khóa 100% — chỉnh trên DAC/amp',
+  min_db: null,
+  max_db: null,
+  step_db: null,
+}
+
+export class PlayerStore {
+  state = $state<PlayerTransportState>('stopped')
+  trackId = $state<number | null>(null)
+  track = $state<TrackDto | null>(null)
+  positionMs = $state<number>(0)
+  durationMs = $state<number>(0)
+  underrunsTrack = $state<number>(0)
+  backend = $state<BackendChoice>('wasapi_exclusive')
+  deviceId = $state<string | null>(null)
+  dsdMode = $state<DsdModeChoice>('dop')
+  dopEnabled = $state<boolean>(false)
+  sourceLabel = $state<string | null>(null)
+  specWarnings = $state<string[]>([])
+  deviceLabel = $state<string | null>(null)
+  bitPerfect = $state<BitPerfectDto>({ ...DEFAULT_BIT_PERFECT })
+  volumeCaps = $state<VolumeCapsDto>({ ...DEFAULT_VOLUME_CAPS })
+  volumeDb = $state<number>(0)
+  errorBanner = $state<string | null>(null)
+  devices = $state<OutputDeviceDto[]>([])
+  isHidden = $state<boolean>(false)
+  private lastHiddenTickAt = 0
+
+  applySnapshot(snap: PlayerSnapshotDto): void {
+    this.state = snap.state
+    this.trackId = snap.track_id
+    this.track = snap.track
+    this.positionMs = snap.position_ms
+    this.durationMs = snap.duration_ms
+    this.underrunsTrack = snap.underruns_track
+    this.backend = snap.backend
+    this.deviceId = snap.device_id
+    this.dsdMode = snap.dsd_mode
+    this.dopEnabled = snap.dop_enabled
+    this.sourceLabel = snap.source_label
+    this.specWarnings = snap.spec_warnings
+    this.deviceLabel = snap.device_label
+    this.bitPerfect = snap.bit_perfect
+    this.volumeCaps = snap.volume_caps
+    this.volumeDb = snap.volume_db
+    if (snap.last_error) {
+      this.errorBanner = snap.last_error
+    }
+  }
+
+  applyTick(tick: PlaybackTick, nowMs = Date.now()): void {
+    if (this.isHidden && tick.state === 'playing' && nowMs - this.lastHiddenTickAt < 250) {
+      return
+    }
+    this.lastHiddenTickAt = nowMs
+    this.positionMs = tick.position_ms
+    if (tick.duration_ms > 0) {
+      this.durationMs = tick.duration_ms
+    }
+    this.state = tick.state
+    this.underrunsTrack = tick.underruns_track
+    if (this.bitPerfect.ok !== tick.bit_perfect_ok) {
+      this.bitPerfect = {
+        ...this.bitPerfect,
+        ok: tick.bit_perfect_ok,
+        badge_label: tick.bit_perfect_ok ? 'Bit-perfect' : 'Không bit-perfect',
+      }
+    }
+  }
+
+  async refreshSnapshot(): Promise<void> {
+    try {
+      const snap = await apiPlayerSnapshot()
+      if (snap) this.applySnapshot(snap)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async init(onScanProgress?: (p: ScanProgressPayload) => void): Promise<void> {
+    await this.refreshSnapshot()
+    await this.loadDevices(this.backend)
+    await apiSubscribePlayback((tick) => this.applyTick(tick))
+    await subscribeEngineEvents({
+      onTrackChanged: () => {
+        void this.refreshSnapshot()
+      },
+      onStateChanged: ({ state }) => {
+        this.state = state
+        void this.refreshSnapshot()
+      },
+      onOutputError: ({ message }) => {
+        this.state = 'error'
+        this.errorBanner = message
+      },
+      onBitPerfectChanged: (bp) => {
+        this.bitPerfect = bp
+      },
+      onVolumeCapsChanged: (caps) => {
+        this.volumeCaps = caps
+      },
+      onFormatReopened: ({ device_label }) => {
+        this.deviceLabel = device_label
+      },
+      onScanProgress,
+    })
+  }
+
+  async loadAndPlay(trackIds: number[], startIndex = 0): Promise<void> {
+    if (trackIds.length === 0) return
+    try {
+      this.errorBanner = null
+      await apiPlayerLoad(trackIds, startIndex)
+      await apiPlayerPlay()
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async togglePlayPause(): Promise<void> {
+    try {
+      this.errorBanner = null
+      if (this.state === 'playing') {
+        await apiPlayerPause()
+      } else if (this.state === 'paused') {
+        await apiPlayerResume()
+      } else {
+        await apiPlayerPlay()
+      }
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async stop(): Promise<void> {
+    try {
+      await apiPlayerStop()
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async next(): Promise<void> {
+    try {
+      await apiPlayerNext()
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async previous(): Promise<void> {
+    try {
+      await apiPlayerPrevious()
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async seek(ms: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(Math.round(ms), this.durationMs || 0))
+    try {
+      this.positionMs = clamped
+      await apiPlayerSeek(clamped)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async seekRelative(deltaMs: number): Promise<void> {
+    await this.seek(this.positionMs + deltaMs)
+  }
+
+  async setVolume(db: number): Promise<void> {
+    try {
+      await apiPlayerSetVolume(db)
+      this.volumeDb = db
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async loadDevices(backend: BackendChoice): Promise<void> {
+    try {
+      this.devices = await apiOutputDevices(backend)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async selectOutput(
+    backend: BackendChoice,
+    deviceId: string | null,
+    dsdMode: DsdModeChoice,
+  ): Promise<void> {
+    try {
+      this.errorBanner = null
+      await this.loadDevices(backend)
+      await apiOutputSelect(backend, deviceId, dsdMode)
+      await this.loadDevices(backend)
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async setDopEnabled(deviceId: string, enabled: boolean): Promise<void> {
+    try {
+      this.errorBanner = null
+      await apiOutputSetDopEnabled(deviceId, enabled)
+      await this.loadDevices(this.backend)
+      await this.refreshSnapshot()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  clearError(): void {
+    this.errorBanner = null
+  }
+}
+
+export const playerStore = new PlayerStore()

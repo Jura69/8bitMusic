@@ -1,0 +1,226 @@
+export type BackendChoice = 'wasapi_exclusive' | 'asio' | 'null'
+export type DsdModeChoice = 'dop' | 'native'
+export type PlayerTransportState = 'stopped' | 'playing' | 'paused' | 'error'
+export type ActiveView = 'tracks' | 'albums' | 'artists' | 'playlists' | 'settings'
+
+export interface AppSettings {
+  backend: BackendChoice
+  device_id: string | null
+  dsd_mode: DsdModeChoice
+  dop_enabled_devices: string[]
+  dop_disabled_devices?: string[]
+}
+
+export interface PlaybackTick {
+  position_ms: number
+  duration_ms: number
+  state: PlayerTransportState
+  underruns_track: number
+  bit_perfect_ok: boolean
+}
+
+export interface ScanProgressPayload {
+  processed: number
+  total: number
+}
+
+export interface ScanReportDto {
+  total_files_seen: number
+  tags_read_count: number
+  skipped_unchanged_count: number
+  quarantined_count: number
+  missing_marked_count: number
+  relinked_playlist_items: number
+}
+
+export interface BitPerfectDto {
+  ok: boolean
+  badge_label: string
+  reasons_vi: string[]
+  reason_codes: string[]
+  software_volume_untouched: boolean
+  dsp_bypassed: boolean
+}
+
+export interface VolumeCapsDto {
+  locked: boolean
+  reason_code: string | null
+  label_vi: string
+  min_db: number | null
+  max_db: number | null
+  step_db: number | null
+}
+
+export interface TrackDto {
+  id: number
+  folder_id: number | null
+  title: string
+  artist: string
+  album: string
+  album_artist: string
+  track_no: number | null
+  disc_no: number | null
+  year: number | null
+  genre: string | null
+  duration_ms: number
+  sample_rate: number
+  bit_depth: number | null
+  effective_bits: number | null
+  spec_mismatch: boolean
+  channels: number
+  codec: string
+  dsd_rate: number | null
+  lossless: boolean
+  missing: boolean
+  format_label: string
+}
+
+export interface TrackFilterDto {
+  album_artist?: string | null
+  album?: string | null
+  artist?: string | null
+}
+
+export interface TracksPageDto {
+  total: number
+  offset: number
+  limit: number
+  items: TrackDto[]
+}
+
+export interface FolderDto {
+  id: number
+  display_path: string
+}
+
+export interface QuarantinedTrackDto {
+  id: number
+  file_name: string
+  folder_id: number | null
+  size: number
+}
+
+export interface AlbumDto {
+  album_artist: string
+  album: string
+  year: number | null
+  track_count: number
+}
+
+export interface ArtistDto {
+  artist: string
+  album_count: number
+  track_count: number
+}
+
+export interface PlaylistDto {
+  id: number
+  name: string
+  created_at: number
+  updated_at: number
+}
+
+export interface PlaylistItemDto {
+  item_id: number
+  playlist_id: number
+  position: number
+  track_id: number | null
+  title: string
+  artist: string
+  album: string
+  duration_ms: number
+  missing: boolean
+}
+
+export interface OutputDeviceDto {
+  id: string
+  name: string
+  backend: BackendChoice
+  is_default: boolean
+  dll_path: string | null
+  dop_enabled: boolean
+  is_known_dop: boolean
+}
+
+export interface PlayerSnapshotDto {
+  state: PlayerTransportState
+  track_id: number | null
+  position_ms: number
+  duration_ms: number
+  underruns_track: number
+  backend: BackendChoice
+  device_id: string | null
+  dsd_mode: DsdModeChoice
+  dop_enabled: boolean
+  track: TrackDto | null
+  source_label: string | null
+  spec_warnings: string[]
+  device_label: string | null
+  bit_perfect: BitPerfectDto
+  volume_caps: VolumeCapsDto
+  volume_db: number
+  last_error: string | null
+}
+
+export function formatDurationMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '00:00'
+  const totalSec = Math.floor(ms / 1000)
+  const mins = Math.floor(totalSec / 60)
+  const secs = totalSec % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+export function formatRateKhz(rateHz: number): string {
+  if (!Number.isFinite(rateHz) || rateHz <= 0) return '0'
+  if (rateHz % 1000 === 0) return String(rateHz / 1000)
+  if (rateHz % 100 === 0) return (rateHz / 1000).toFixed(1)
+  return (rateHz / 1000).toFixed(2)
+}
+
+export function formatDsdTier(dsdRateHz: number): string {
+  switch (dsdRateHz) {
+    case 2_822_400:
+    case 3_072_000:
+      return 'DSD64'
+    case 5_644_800:
+    case 6_144_000:
+      return 'DSD128'
+    case 11_289_600:
+    case 12_288_000:
+      return 'DSD256'
+    case 22_579_200:
+    case 24_576_000:
+      return 'DSD512'
+    default:
+      return `DSD (${dsdRateHz} Hz)`
+  }
+}
+
+export function formatMeasuredTrackSpec(
+  track: Pick<
+    TrackDto,
+    'codec' | 'sample_rate' | 'bit_depth' | 'effective_bits' | 'dsd_rate' | 'lossless'
+  >,
+): string {
+  const codec = track.codec.trim() || 'PCM'
+  if (track.dsd_rate !== null && track.dsd_rate > 0) {
+    return `${codec} ${formatDsdTier(track.dsd_rate)}`
+  }
+  const rateStr = formatRateKhz(track.sample_rate)
+  if (track.bit_depth !== null) {
+    if (track.effective_bits !== null && track.effective_bits < track.bit_depth) {
+      return `${codec} ${track.bit_depth}/${rateStr} (thực tế ${track.effective_bits}-bit)`
+    }
+    return `${codec} ${track.bit_depth}/${rateStr}`
+  }
+  return `${codec} ${rateStr} kHz (Lossy)`
+}
+
+export function formatSignalChain(
+  sourceLabel: string | null,
+  deviceLabel: string | null,
+): string {
+  if (!sourceLabel && !deviceLabel) return 'Chưa có tín hiệu phát'
+  if (sourceLabel && deviceLabel) return `${sourceLabel} → ${deviceLabel}`
+  return sourceLabel ?? deviceLabel ?? 'Chưa có tín hiệu phát'
+}

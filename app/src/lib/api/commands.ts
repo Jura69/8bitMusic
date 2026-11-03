@@ -1,0 +1,285 @@
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import type {
+  AlbumDto,
+  AppSettings,
+  ArtistDto,
+  BackendChoice,
+  BitPerfectDto,
+  DsdModeChoice,
+  FolderDto,
+  OutputDeviceDto,
+  PlaybackTick,
+  PlayerSnapshotDto,
+  PlayerTransportState,
+  PlaylistDto,
+  PlaylistItemDto,
+  QuarantinedTrackDto,
+  ScanProgressPayload,
+  ScanReportDto,
+  TrackDto,
+  TrackFilterDto,
+  TracksPageDto,
+  VolumeCapsDto,
+} from './types'
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export async function apiLibraryFolders(): Promise<FolderDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<FolderDto[]>('library_folders')
+}
+
+export async function apiLibraryAddFolder(): Promise<ScanReportDto | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<ScanReportDto | null>('library_add_folder')
+}
+
+export async function apiLibraryRemoveFolder(folderId: number): Promise<void> {
+  if (!isTauriRuntime()) return
+  return invoke<void>('library_remove_folder', { folderId })
+}
+
+export async function apiLibraryRescan(): Promise<ScanReportDto> {
+  if (!isTauriRuntime()) {
+    return {
+      total_files_seen: 0,
+      tags_read_count: 0,
+      skipped_unchanged_count: 0,
+      quarantined_count: 0,
+      missing_marked_count: 0,
+      relinked_playlist_items: 0,
+    }
+  }
+  return invoke<ScanReportDto>('library_rescan')
+}
+
+export async function apiLibraryAlbums(offset = 0, limit = 500): Promise<AlbumDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<AlbumDto[]>('library_albums', { offset, limit })
+}
+
+export async function apiLibraryArtists(offset = 0, limit = 500): Promise<ArtistDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<ArtistDto[]>('library_artists', { offset, limit })
+}
+
+export async function apiLibraryTracks(
+  filter: TrackFilterDto | null,
+  offset: number,
+  limit: number,
+): Promise<TracksPageDto> {
+  if (!isTauriRuntime()) return { total: 0, offset, limit, items: [] }
+  return invoke<TracksPageDto>('library_tracks', { filter, offset, limit })
+}
+
+export async function apiLibrarySearch(
+  q: string,
+  offset = 0,
+  limit = 200,
+): Promise<TrackDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<TrackDto[]>('library_search', { q, offset, limit })
+}
+
+export async function apiLibraryQuarantinedTracks(): Promise<QuarantinedTrackDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<QuarantinedTrackDto[]>('library_quarantined_tracks')
+}
+
+export async function apiPlaylistCreate(name: string): Promise<number> {
+  return invoke<number>('playlist_create', { name })
+}
+
+export async function apiPlaylistRename(playlistId: number, newName: string): Promise<void> {
+  return invoke<void>('playlist_rename', { playlistId, newName })
+}
+
+export async function apiPlaylistDelete(playlistId: number): Promise<void> {
+  return invoke<void>('playlist_delete', { playlistId })
+}
+
+export async function apiPlaylistAddTracks(
+  playlistId: number,
+  trackIds: number[],
+): Promise<number[]> {
+  return invoke<number[]>('playlist_add_tracks', { playlistId, trackIds })
+}
+
+export async function apiPlaylistRemoveItem(itemId: number): Promise<void> {
+  return invoke<void>('playlist_remove_item', { itemId })
+}
+
+export async function apiPlaylistMoveItem(
+  playlistId: number,
+  itemId: number,
+  newPosition: number,
+): Promise<void> {
+  return invoke<void>('playlist_move_item', { playlistId, itemId, newPosition })
+}
+
+export async function apiPlaylistList(): Promise<PlaylistDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<PlaylistDto[]>('playlist_list')
+}
+
+export async function apiPlaylistItems(playlistId: number): Promise<PlaylistItemDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<PlaylistItemDto[]>('playlist_items', { playlistId })
+}
+
+export async function apiPlaylistExportM3u8(playlistId: number): Promise<string | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<string | null>('playlist_export_m3u8', { playlistId })
+}
+
+export async function apiOutputDevices(backend: BackendChoice): Promise<OutputDeviceDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<OutputDeviceDto[]>('output_devices', { backend })
+}
+
+export async function apiOutputSelect(
+  backend: BackendChoice,
+  deviceId: string | null,
+  dsdMode: DsdModeChoice,
+): Promise<AppSettings> {
+  return invoke<AppSettings>('output_select', { backend, deviceId, dsdMode })
+}
+
+export async function apiOutputSetDopEnabled(
+  deviceId: string,
+  enabled: boolean,
+): Promise<AppSettings> {
+  return invoke<AppSettings>('output_set_dop_enabled', { deviceId, enabled })
+}
+
+export async function apiOutputSettings(): Promise<AppSettings> {
+  if (!isTauriRuntime()) {
+    return {
+      backend: 'wasapi_exclusive',
+      device_id: null,
+      dsd_mode: 'dop',
+      dop_enabled_devices: [],
+    }
+  }
+  return invoke<AppSettings>('output_settings')
+}
+
+export async function apiPlayerSnapshot(): Promise<PlayerSnapshotDto | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<PlayerSnapshotDto>('player_snapshot')
+}
+
+export async function apiPlayerLoad(trackIds: number[], startIndex: number): Promise<void> {
+  return invoke<void>('player_load', { trackIds, startIndex })
+}
+
+export async function apiPlayerPlay(): Promise<void> {
+  return invoke<void>('player_play')
+}
+
+export async function apiPlayerPause(): Promise<void> {
+  return invoke<void>('player_pause')
+}
+
+export async function apiPlayerResume(): Promise<void> {
+  return invoke<void>('player_resume')
+}
+
+export async function apiPlayerStop(): Promise<void> {
+  return invoke<void>('player_stop')
+}
+
+export async function apiPlayerNext(): Promise<void> {
+  return invoke<void>('player_next')
+}
+
+export async function apiPlayerPrevious(): Promise<void> {
+  return invoke<void>('player_previous')
+}
+
+export async function apiPlayerSeek(ms: number): Promise<void> {
+  return invoke<void>('player_seek', { ms })
+}
+
+export async function apiPlayerSetVolume(db: number): Promise<void> {
+  return invoke<void>('player_set_volume', { db })
+}
+
+export async function apiSubscribePlayback(
+  onTick: (tick: PlaybackTick) => void,
+): Promise<void> {
+  if (!isTauriRuntime()) return
+  const channel = new Channel<PlaybackTick>()
+  channel.onmessage = onTick
+  await invoke<void>('subscribe_playback', { channel })
+}
+
+export interface EngineEventCallbacks {
+  onTrackChanged?: (payload: { track_id: number; index: number }) => void
+  onStateChanged?: (payload: { state: PlayerTransportState }) => void
+  onOutputError?: (payload: { message: string }) => void
+  onBitPerfectChanged?: (payload: BitPerfectDto) => void
+  onVolumeCapsChanged?: (payload: VolumeCapsDto) => void
+  onFormatReopened?: (payload: { gap_ms: number; device_label: string }) => void
+  onScanProgress?: (payload: ScanProgressPayload) => void
+}
+
+export async function subscribeEngineEvents(
+  cbs: EngineEventCallbacks,
+): Promise<UnlistenFn[]> {
+  if (!isTauriRuntime()) return []
+  const unlistens: UnlistenFn[] = []
+  if (cbs.onTrackChanged) {
+    unlistens.push(
+      await listen<{ track_id: number; index: number }>('track-changed', (e) =>
+        cbs.onTrackChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onStateChanged) {
+    unlistens.push(
+      await listen<{ state: PlayerTransportState }>('player-state', (e) =>
+        cbs.onStateChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onOutputError) {
+    unlistens.push(
+      await listen<{ message: string }>('output-error', (e) =>
+        cbs.onOutputError?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onBitPerfectChanged) {
+    unlistens.push(
+      await listen<BitPerfectDto>('bitperfect-changed', (e) =>
+        cbs.onBitPerfectChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onVolumeCapsChanged) {
+    unlistens.push(
+      await listen<VolumeCapsDto>('volume-caps-changed', (e) =>
+        cbs.onVolumeCapsChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onFormatReopened) {
+    unlistens.push(
+      await listen<{ gap_ms: number; device_label: string }>('format-reopened', (e) =>
+        cbs.onFormatReopened?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onScanProgress) {
+    unlistens.push(
+      await listen<ScanProgressPayload>('scan-progress', (e) =>
+        cbs.onScanProgress?.(e.payload),
+      ),
+    )
+  }
+  return unlistens
+}

@@ -8,11 +8,27 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
+[features]
+default = []
+hw-tests = []
+
 [build-dependencies]
 tauri-build = { workspace = true }
 
 [dependencies]
+bitmusic-engine-core = { path = "../../crates/engine-core" }
+bitmusic-library = { path = "../../crates/library" }
+bitmusic-output-asio = { path = "../../crates/output-asio" }
+bitmusic-output-wasapi = { path = "../../crates/output-wasapi" }
+rtrb = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 tauri = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
+
+[dev-dependencies]
+bitmusic-test-fixtures = { path = "../../crates/test-fixtures" }
 
 [lints]
 workspace = true

@@ -306,7 +306,28 @@ Kết quả đo thực tế trên 10.000 tệp WAV/DSF có gắn thẻ (`cargo t
 
 ---
 
-## 10. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core` và `bitmusic-library`
+## 10. Giao diện Tauri 2 + Svelte 5 và Cầu nối IPC (`bitmusic-app`, Phase 9)
+
+### 10.1. Kiến trúc Cầu nối `EngineHandle`, `AppAudioOutput` và `PlaybackTicker`
+
+- **`AppAudioOutput` (`dynamic_output.rs`):** Thực thi `AudioOutput` bằng cách ủy quyền động tới `WasapiExclusiveOutput`, `Box<AsioOutput>` hoặc `NullOutput` dựa trên cấu hình `(BackendKind, Option<String>)` được bảo vệ bởi `Arc<Mutex<SelectedDeviceConfig>>`. Nhờ đó, một thực thể `Player` duy nhất (cùng `Arc<OutputShared>` duy nhất) tồn tại xuyên suốt vòng đời ứng dụng mà không tạo ra con trỏ `Arc` cũ khi đổi thiết bị hoặc chuyển giữa WASAPI Exclusive và ASIO. Luồng điều khiển `bitmusic-player-ctrl` khởi tạo COM MTA qua `thread_init_hook = ensure_mta()`.
+- **`PlaybackTicker` (`playback_ticker.rs`):** Chạy trên luồng nền riêng `"bitmusic-ui-ticker"` ở tần số `10 Hz` (`100 ms`), hoàn toàn tách biệt khỏi luồng audio RT. Ở mỗi nhịp, luồng đọc `Player::snapshot()` để đẩy `PlaybackTick` qua `tauri::ipc::Channel<PlaybackTick>` (nếu `send` lỗi do reload webview thì tự động hủy channel cũ và chờ `subscribe_playback` đăng ký lại) đồng thời rút `Player::drain_events()` để phát các sự kiện rời rạc (`track-changed`, `player-state`, `output-error`, `bitperfect-changed`, `volume-caps-changed`, `format-reopened`, cộng `scan-progress` từ trình quét).
+- **`LibraryHandle` (`library_handle.rs`):** Giữ đường dẫn SQLite DB và kết nối đọc phục vụ các truy vấn phân trang/FTS5 bất đồng bộ (`spawn_blocking`), trong khi quá trình quét thư mục mở kết nối ghi WAL độc lập.
+
+### 10.2. Hàng rào Bảo mật Tauri & WebView
+
+- **Allowlist Command Tường minh (`app/src-tauri/build.rs`):** Toàn bộ 33 command được khai báo tường minh qua `tauri_build::AppManifest::new().commands(ALLOWED_COMMANDS)`. `capabilities/default.json` chỉ giữ quyền tối thiểu `"core:default"`.
+- **Không nhận đường dẫn tùy ý từ JS:** `library_add_folder` và `playlist_export_m3u8` mở hộp thoại hệ điều hành trực tiếp từ phía Rust (`tauri-plugin-dialog`), tự động ép đuôi `.m3u8`. `output_select` đối chiếu `device_id` với danh sách `enumerated_devices` vừa liệt kê của `backend` trước khi cho phép mở thiết bị.
+- **Chống XSS & CSP chặt:** `tauri.conf.json` áp dụng CSP `"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"`, tắt `withGlobalTauri`. Frontend Svelte 5 được kiểm tra bởi ESLint với quy tắc `'svelte/no-at-html-tags': 'error'` cấm tuyệt đối `{@html}`.
+
+### 10.3. Hiệu năng Giao diện & Ngân sách CPU trên SHANLING ONIX Alpha XI1
+
+- **Bảng ảo hóa 10.000+ dòng (`VirtualTrackTable.svelte`):** Sử dụng `@tanstack/virtual-core` với chiều cao hàng cố định `36px` (`overscan = 12`) và nạp phân trang `200` dòng/lần từ Rust.
+- **Đo CPU thực tế khi phát nhạc 60 giây trên XI1:** `0,369% – 0,450%` trên 16 luồng logic (ngưỡng mục tiêu `< 2,0%`). Khi cửa sổ ẩn (`visibilitychange`), tần suất cập nhật tiến độ trên UI giảm xuống `4 Hz`.
+
+---
+
+## 11. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core` và `bitmusic-library`
 
 - `bitmusic-engine-core` và `bitmusic-library` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.
