@@ -147,6 +147,7 @@ name = "bitmusic-hw-probe"
 version = "0.1.0"
 dependencies = [
  "bitmusic-engine-core",
+ "bitmusic-output-asio",
  "bitmusic-output-wasapi",
  "bitmusic-test-fixtures",
  "symphonia",
@@ -159,6 +160,12 @@ version = "0.1.0"
 [[package]]
 name = "bitmusic-output-asio"
 version = "0.1.0"
+dependencies = [
+ "bitmusic-engine-core",
+ "bitmusic-test-fixtures",
+ "rtrb",
+ "windows",
+]
 
 [[package]]
 name = "bitmusic-output-wasapi"

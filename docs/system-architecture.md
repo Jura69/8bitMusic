@@ -182,7 +182,36 @@ Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClien
 
 ---
 
-## 6. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
+## 6. Backend ASIO (PCM) & Mô hình Luồng STA + Callback Thời gian thực (`bitmusic-output-asio`, Phase 5)
+
+### 6.1. Kết quả Thực nghiệm Spike (`examples/asio_stream_spike.rs`) trên `ONIX_XI1 ASIO`
+
+Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo run -p bitmusic-output-asio --example asio_stream_spike`) đã chạy trực tiếp trên phần cứng mục tiêu **SHANLING ONIX Alpha XI1** (`ONIX_XI1 ASIO`, CLSID `{76A83A33-C1E5-4105-959F-793B5B5D16D1}`, DLL `c:\windows\system32\ctasio64.dll`, version `2`) và xác nhận:
+
+- **Cửa sổ `sysRef` cho `IASIO::init`:** Cửa sổ ẩn message-only (`CreateWindowExW` với lớp `"STATIC"` và parent `HWND_MESSAGE`) hoạt động ngay từ lần gọi đầu tiên (`IASIO::init` trả `ASIO_TRUE = 1`).
+- **Mô hình luồng Callback vs Luồng STA:** Luồng STA khởi tạo driver (`sta_tid = 25328`) và luồng gọi `bufferSwitch` / `bufferSwitchTimeInfo` (`cb_tid = 26112`) là **hai luồng hệ điều hành hoàn toàn tách biệt** (`same_thread = false`). Driver `ctasio64.dll` tự sinh luồng worker thời gian thực riêng để bắn callback.
+- **Thông số Buffer và Tần suất Callback:** `getBufferSize` báo `min = 96`, `max = 65536`, `preferred = 1024`, `granularity = 16`, kiểu mẫu kênh ra `sampleType = 18` (`ASIOSTInt32LSB`). Ở `48000 Hz` với `preferred = 1024` frame (`21,333 ms`/callback), trong `2,5 giây` phát im lặng nhận được chính xác **117 lần callback** (`2500 / 21,333 = 117,18`).
+
+### 6.2. Chống COM Hijack Per-User (HKCU) và Guard Toàn Tiến trình
+
+- **Liệt kê & Chặn HKCU (`driver_registry.rs`):** Chỉ liệt kê các driver đăng ký hợp lệ tại `HKLM\SOFTWARE\ASIO\<tên>\CLSID` kèm đường dẫn DLL tại `HKLM\SOFTWARE\Classes\CLSID\{clsid}\InprocServer32`. Trước khi gọi `CoCreateInstance` (với `IID == CLSID`), `verify_clsid_not_overridden` kiểm tra sự tồn tại của `HKCU\Software\Classes\CLSID\{clsid}`; nếu khóa HKCU tồn tại thì lập tức từ chối nạp với lỗi có kiểu `AsioSpecificError::DriverRegistrationOverridden`.
+- **Singleton Guard (`ASIO_INSTANCE_BUSY`):** Giao thức ASIO dùng các hàm callback C tĩnh không mang con trỏ ngữ cảnh (`user_data`), nên `AsioInstanceGuard` khóa `ASIO_INSTANCE_BUSY: AtomicBool` cho toàn tiến trình. Mọi nỗ lực mở phiên `AsioOutput` thứ hai khi phiên thứ nhất chưa đóng đều bị từ chối ngay với `AsioSpecificError::AsioBusy` và bảo toàn nguyên vẹn `rtrb::Consumer<u8>` trong `OpenFailure`.
+
+### 6.3. Vòng Bơm Thông điệp STA, Tách/Ghép Kênh và Teardown Chống UAF
+
+- **Luồng STA (`driver_thread.rs`):** Mọi lời gọi điều khiển COM `IASIO` (`init`, `setSampleRate`, `getSampleRate`, `createBuffers`, `start`, `stop`, `disposeBuffers`, `Release`) đều thực thi trên duy nhất một luồng `bitmusic-asio-sta` (`CoInitializeEx(COINIT_APARTMENTTHREADED)`). Luồng này chạy vòng lặp `MsgWaitForMultipleObjects` + `PeekMessageW`/`DispatchMessageW`, thức dậy tức thì khi nhận thông điệp `WM_NULL` hoặc mỗi `10 ms` để xử lý `check_flush_stopped()` trong `≤ 100 ms` ngay cả khi callback đang dừng.
+- **Tách kênh & Kiểm chứng Băm (`sample_type_mapping.rs`, `rt_callbacks.rs`):**
+  - Chỉ chấp nhận `ASIOSTInt16LSB (16)` (`2B/16`), `ASIOSTInt24LSB (17)` (`3B/24`), và `ASIOSTInt32LSB (18)` (`4B/32`). Các kiểu căn phải `ASIOSTInt32LSB16..24 (24..=27)`, Float, MSB bị từ chối với `AsioSpecificError::UnsupportedAsioSampleType(st)`.
+  - Trong `rt_buffer_switch`, sau khi `RtRingReader::pull_period` điền dữ liệu interleaved vào `interleaved_scratch` (cấp phát sẵn lúc `open`), `deinterleave_stereo_to_asio_buffers` tách kênh Left/Right ghi vào `buffers[0][index]` và `buffers[1][index]`. Tiếp theo, `reinterleave_asio_buffers_to_scratch` đọc ngược trực tiếp từ chính 2 con trỏ bộ đệm driver `buffers[0][index]` và `buffers[1][index]` vào `verify_scratch` rồi mới gọi `reader.commit_period` để `HashTap` băm đúng những byte đã nằm trong bộ đệm ASIO của driver.
+- **Rào chắn Teardown Chống Use-After-Free (`reclaim_rt_context`):**
+  1. Gọi `IASIO::stop()` trên luồng STA.
+  2. Hoán đổi nguyên tử `ACTIVE_STATE.swap(null, AcqRel)` và `ACTIVE_SHARED.swap(null, AcqRel)`.
+  3. Chờ `IN_CALLBACK.load(Acquire) == 0` (spin 64 vòng rồi `yield_now` tối đa `1 giây`). Nếu driver treo trong callback quá `1 giây`, cố ý rò `Box<AsioRtContext>` và trả lỗi thay vì giải phóng bộ nhớ đang bị luồng RT truy cập.
+  4. Gọi `IASIO::disposeBuffers()`, thu hồi `TapReport` từ `Box<AsioRtContext>`, gọi `IASIO::Release()` và nhả `ASIO_INSTANCE_BUSY`.
+
+---
+
+## 7. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
 
 - `bitmusic-engine-core` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.

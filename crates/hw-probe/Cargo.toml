@@ -13,6 +13,7 @@ symphonia.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 bitmusic-output-wasapi = { path = "../output-wasapi" }
+bitmusic-output-asio = { path = "../output-asio" }
 
 [dev-dependencies]
 bitmusic-test-fixtures = { path = "../test-fixtures" }

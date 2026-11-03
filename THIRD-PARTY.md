@@ -6,9 +6,9 @@ Dự án **8bitMusic** được phát hành theo giấy phép **GPL-3.0-or-later
 
 ## 1. Giao diện ASIO (Steinberg Media Technologies GmbH)
 
-Crate `bitmusic-output-asio` sử dụng các khai báo hằng số, mã lỗi (`ASE_*`), bộ chọn `ASIOFuture` (`kAsioSetIoFormat`, `kAsioGetIoFormat`, `kAsioCanDoIoFormat`), kiểu mẫu (`ASIOST*`) và bố cục cấu trúc C/COM (`IASIO` vtable, `ASIOBufferInfo`, `ASIOCallbacks`, `ASIOChannelInfo`, `ASIOIoFormat`) tự viết lại bằng ngôn ngữ Rust dựa trên tài liệu đặc tả `common/asio.h` và `common/iasiodrv.h` từ **Steinberg ASIO SDK 2.3.4** (phát hành ngày 2025-10-15 theo mô hình giấy phép kép bao gồm **GNU General Public License Version 3**).
+Crate `bitmusic-output-asio` (`crates/output-asio/src/ffi_iasio_vtable.rs`) sử dụng các khai báo hằng số, mã lỗi (`ASE_*`), bộ chọn `asioMessage` (`kAsioSelectorSupported`, `kAsioEngineVersion`, `kAsioResetRequest`, `kAsioBufferSizeChange`, `kAsioResyncRequest`, `kAsioLatenciesChanged`, `kAsioSupportsTimeInfo`, `kAsioOverload`), bộ chọn `ASIOFuture` (`kAsioSetIoFormat`, `kAsioGetIoFormat`, `kAsioCanDoIoFormat`), kiểu mẫu (`ASIOST*`) và bố cục cấu trúc C/COM 64-bit (`IAsioVtable` 24-slot = 192 byte, `AsioBufferInfo`, `AsioCallbacks`, `AsioChannelInfo`, `AsioTime`, `AsioIoFormat`) tự viết lại bằng ngôn ngữ Rust dựa trên tài liệu đặc tả `common/asio.h` và `common/iasiodrv.h` từ **Steinberg ASIO SDK 2.3.4** (phát hành ngày 2025-10-15 theo mô hình giấy phép kép bao gồm **GNU General Public License Version 3**).
 
-- Kho mã nguồn này không chứa các tệp mã nguồn C/C++ của Steinberg ASIO SDK.
+- Kho mã nguồn này không chứa các tệp mã nguồn C/C++ của Steinberg ASIO SDK và không phụ thuộc vào crate `asio-sys`, trình biên dịch C++ hay LLVM/bindgen khi biên dịch.
 - **Thông báo thương hiệu (Trademark Notice):**
   *ASIO is a trademark and software of Steinberg Media Technologies GmbH.*
   Tên sản phẩm (**8bitMusic**) không chứa thương hiệu "ASIO" theo đúng điều khoản sử dụng thương hiệu của Steinberg.

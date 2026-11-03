@@ -17,6 +17,7 @@ Trình phát nhạc mã nguồn mở (**GPL-3.0-or-later**) chứng minh đượ
 - **Phase 2 & 2b (Decode pipeline, bit-depth lẻ & `MeasuredSpec`):** Hoàn thiện `bitmusic-engine-core` và `bitmusic-test-fixtures` với giải mã PCM lossless không qua float (8/12/16/20/24/32-bit, WAV/AIFF/FLAC/ALAC tới 768 kHz), `analyze_source` đo thông số thật của luồng, máy trạng thái RT (`Priming → Streaming → Draining`) không cấp phát bộ nhớ, và kiểm chứng 2 oracle MD5 độc lập.
 - **Phase 3 (Backend WASAPI Exclusive & `hw-probe`):** Hoàn thiện `bitmusic-output-wasapi` và CLI `bitmusic-hw-probe` (`list`, `wasapi-formats`, `play`), vượt qua ma trận kiểm thử phần cứng bit-perfect 11 tổ hợp (gồm 16/44.1–32/768 kHz, दोनों container `3B/24` & `4B/32`, và bit-depth lẻ `20/96`, `8/44.1`) trên DAC mục tiêu **SHANLING ONIX Alpha XI1**.
 - **Phase 4 (Transport & Gapless):** Hoàn thiện bộ điều khiển `Player` (`PlayQueue`, `TrackBoundaries`, `DecoderPrefetch`, `PlayerSnapshot`), xử lý lỗi/khôi phục RT (`DeviceInvalidated`, `DriverResetRequest`, `RtStalled`), phát gapless không đặt `eos` giữa các bài cùng định dạng (khớp MD5 toàn chuỗi trên cả `FileOutput` và WASAPI Exclusive 24/96 trên XI1 với `silence_inside_data = 0`), mở lại thiết bị sạch khi đổi định dạng (`FormatReopened`), và cắt mẫu gapless cho MP3 LAME + AAC M4A (`iTunSMPB`).
+- **Phase 5 (Backend ASIO — PCM):** Hoàn thiện `bitmusic-output-asio` với FFI vtable COM `IASIO` tự viết (không dùng `asio-sys` hay ASIO SDK), quét registry `HKLM\SOFTWARE\ASIO` kèm lớp chặn COM hijack per-user (`HKCU`), luồng STA riêng có cửa sổ ẩn `HWND_MESSAGE` + vòng bơm `MsgWaitForMultipleObjects`, de-interleave không cấp phát trong callback RT với bộ đếm `IN_CALLBACK` chống UAF khi teardown, lệnh `bitmusic-hw-probe asio-info`, và vượt qua ma trận kiểm thử phần cứng bit-perfect 6 tần số PCM (16/44.1 → 32/768 kHz) cùng gapless 2 bài 24/96 trên driver `"ONIX_XI1 ASIO"`.
 
 ## Yêu cầu môi trường build
 
@@ -46,14 +47,16 @@ cargo test --workspace --locked
 # 3. Kiểm tra giấy phép phụ thuộc
 cargo deny check licenses
 
-# 4. Công cụ dò phần cứng WASAPI Exclusive (bitmusic-hw-probe)
+# 4. Công cụ dò phần cứng WASAPI Exclusive & ASIO (bitmusic-hw-probe)
 cargo run -p bitmusic-hw-probe -- list
 cargo run -p bitmusic-hw-probe -- wasapi-formats --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}"
+cargo run -p bitmusic-hw-probe -- asio-info --driver "ONIX_XI1 ASIO"
 cargo run -p bitmusic-hw-probe -- play --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}" --file <path-to-safe-file.flac> --container 24 --hash
 
-# 5. Chạy kiểm thử phần cứng WASAPI Exclusive (yêu cầu gắn DAC, luôn chạy đơn luồng)
+# 5. Chạy kiểm thử phần cứng WASAPI Exclusive & ASIO (yêu cầu gắn DAC, luôn chạy đơn luồng)
 $env:BITMUSIC_HW_DEVICE='{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}'
 cargo test -p bitmusic-output-wasapi --features hw-tests -- --test-threads=1
+cargo test -p bitmusic-output-asio --features hw-tests -- --test-threads=1
 
 # 6. Chạy ứng dụng ở chế độ phát triển
 cd app

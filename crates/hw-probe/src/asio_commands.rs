@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! CLI commands for inspecting registered ASIO drivers (`list` section and `asio-info`).
+
+use bitmusic_output_asio::{
+    STANDARD_PCM_RATES,
+    ffi_iasio_vtable::{
+        ASIOSTDSDInt8LSB1, ASIOSTDSDInt8MSB1, ASIOSTDSDInt8NER8, ASIOSTFloat32LSB,
+        ASIOSTFloat64LSB, ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, ASIOSTInt32LSB16,
+        ASIOSTInt32LSB18, ASIOSTInt32LSB20, ASIOSTInt32LSB24, AsioSampleType,
+    },
+    list_asio_drivers, query_asio_driver_details, verify_clsid_not_overridden,
+};
+
+#[allow(non_upper_case_globals)]
+#[must_use]
+pub fn format_asio_sample_type(st: AsioSampleType) -> String {
+    let label = match st {
+        ASIOSTInt16LSB => "ASIOSTInt16LSB",
+        ASIOSTInt24LSB => "ASIOSTInt24LSB",
+        ASIOSTInt32LSB => "ASIOSTInt32LSB",
+        ASIOSTFloat32LSB => "ASIOSTFloat32LSB",
+        ASIOSTFloat64LSB => "ASIOSTFloat64LSB",
+        ASIOSTInt32LSB16 => "ASIOSTInt32LSB16",
+        ASIOSTInt32LSB18 => "ASIOSTInt32LSB18",
+        ASIOSTInt32LSB20 => "ASIOSTInt32LSB20",
+        ASIOSTInt32LSB24 => "ASIOSTInt32LSB24",
+        ASIOSTDSDInt8LSB1 => "ASIOSTDSDInt8LSB1",
+        ASIOSTDSDInt8MSB1 => "ASIOSTDSDInt8MSB1",
+        ASIOSTDSDInt8NER8 => "ASIOSTDSDInt8NER8",
+        _ => "UnknownAsioSampleType",
+    };
+    format!("{label} ({st})")
+}
+
+pub fn print_asio_driver_list() {
+    let drivers = list_asio_drivers();
+    println!("Registered ASIO Drivers ({}):", drivers.len());
+    for d in &drivers {
+        let hkcu_status = match verify_clsid_not_overridden(&d.clsid) {
+            Ok(_) => "OK",
+            Err(_) => "BLOCKED(HKCU override)",
+        };
+        println!(
+            "  - name=\"{}\" clsid={} dll=\"{}\" status={}",
+            d.name, d.clsid, d.dll_path, hkcu_status
+        );
+    }
+}
+
+pub fn cmd_asio_info(driver_id: Option<&str>) -> Result<(), String> {
+    let details = query_asio_driver_details(driver_id).map_err(|e| e.to_string())?;
+    println!(
+        "ASIO Driver: name=\"{}\" reported_name=\"{}\" version={}",
+        details.info.name, details.driver_name_reported, details.driver_version
+    );
+    println!("CLSID:       {}", details.info.clsid);
+    println!("InprocDLL:   {}", details.info.dll_path);
+    println!(
+        "Channels:    in={} out={}",
+        details.input_channels, details.output_channels
+    );
+    println!(
+        "BufferSize:  min={} max={} preferred={} granularity={}",
+        details.min_buffer_size,
+        details.max_buffer_size,
+        details.preferred_buffer_size,
+        details.buffer_granularity
+    );
+    println!("CurrentRate: {:.0} Hz", details.current_sample_rate);
+    println!(
+        "OutputCh0:   name=\"{}\" sample_type={}",
+        details.output_channel_0_name,
+        format_asio_sample_type(details.output_sample_type)
+    );
+    println!("{:<12} {:<8}", "PCM Rate(Hz)", "Supported");
+    for rate in STANDARD_PCM_RATES {
+        let ok = details.supported_pcm_rates.contains(&rate);
+        println!("{:<12} {:<8}", rate, if ok { "OK" } else { "NO" });
+    }
+    Ok(())
+}
