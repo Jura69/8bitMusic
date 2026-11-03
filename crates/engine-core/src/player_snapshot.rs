@@ -79,6 +79,10 @@ pub enum PlayerCommand {
         device_id: Option<String>,
         dsd_mode: DsdMode,
     },
+    SetDopEnabled {
+        device_id: Option<String>,
+        enabled: bool,
+    },
     SetHardwareVolume(f32),
 }
 

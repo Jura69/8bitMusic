@@ -108,6 +108,12 @@ impl Player {
     pub fn previous_track(&self) -> Result<(), OutputError> {
         self.send(PlayerCommand::Previous)
     }
+    pub fn set_dop_enabled(&self, dev: Option<String>, en: bool) -> Result<(), OutputError> {
+        self.send(PlayerCommand::SetDopEnabled {
+            device_id: dev,
+            enabled: en,
+        })
+    }
     #[must_use]
     pub fn snapshot(&self) -> PlayerSnapshot {
         let mut snap = self
@@ -144,38 +150,29 @@ impl Player {
     }
     #[must_use]
     pub fn track_bit_perfect(&self, tid: TrackId) -> Option<BitPerfectStatus> {
-        self.state
-            .boundaries
-            .lock()
-            .ok()?
-            .track_bit_perfect(tid, &self.shared)
+        let b = self.state.boundaries.lock().ok()?;
+        b.track_bit_perfect(tid, &self.shared)
     }
     #[must_use]
     pub fn track_underruns(&self, tid: TrackId) -> u64 {
-        self.state
-            .boundaries
-            .lock()
-            .map_or(0, |b| b.track_underruns(tid))
+        let b = self.state.boundaries.lock();
+        b.map_or(0, |b| b.track_underruns(tid))
     }
     #[must_use]
     pub fn track_stream_frame_start(&self, tid: TrackId) -> Option<u64> {
         let b = self.state.boundaries.lock().ok()?;
-        b.boundaries()
-            .iter()
-            .rfind(|x| x.track_id == tid)
-            .map(|x| x.stream_frame_start)
+        let found = b.boundaries().iter().rfind(|x| x.track_id == tid);
+        found.map(|x| x.stream_frame_start)
     }
     #[must_use]
     pub fn shared(&self) -> Arc<OutputShared> {
         Arc::clone(&self.shared)
     }
-
     pub fn override_active_encoding_for_test(&self, enc: Encoding) {
         let (tx, rx) = mpsc::sync_channel(1);
         let _ = self.ctrl_tx.send(CtrlMsg::OverrideEncoding(enc, tx));
         let _ = rx.recv();
     }
-
     pub fn wait_until_stopped(&self, timeout: Duration) -> bool {
         use PlayerState::{Error, Stopped};
         let deadline = Instant::now() + timeout;
@@ -186,7 +183,6 @@ impl Player {
         done()
     }
 }
-
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.ctrl_tx.send(CtrlMsg::Shutdown);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::format::Encoding;
+use crate::dop_packing::is_known_dop_device;
+use crate::format::{Encoding, SourceKind};
 use crate::output::{AudioOutput, OutputError};
 use crate::output_shared::OutputErrorFlags;
 use crate::pipeline_session::FLUSH_ACK_TIMEOUT;
@@ -23,20 +24,17 @@ impl<O: AudioOutput> PlayerCore<O> {
                     if let Ok(mut s) = self.shared_state.snapshot.lock() {
                         (s.track_id, s.position_ms, s.duration_ms) = (Some(tid), 0, 0);
                     }
-                    self.emit_event(PlayerEvent::TrackChanged {
+                    let ev = PlayerEvent::TrackChanged {
                         track_id: tid,
                         index: idx,
-                    });
+                    };
+                    self.emit_event(ev);
                 }
                 Ok(())
             }
             PlayerCommand::Play => {
-                if self
-                    .shared_state
-                    .snapshot
-                    .lock()
-                    .is_ok_and(|s| s.state == PlayerState::Paused)
-                {
+                let snap = &self.shared_state.snapshot;
+                if snap.lock().is_ok_and(|s| s.state == PlayerState::Paused) {
                     return self.set_paused(false);
                 }
                 let Some((idx, track_ref)) = self.queue.current() else {
@@ -58,11 +56,20 @@ impl<O: AudioOutput> PlayerCore<O> {
                 device_id,
                 dsd_mode,
             } => {
+                self.opts.dop_enabled_for_device =
+                    device_id.as_deref().is_some_and(is_known_dop_device);
                 (self.opts.backend, self.opts.device_id, self.opts.dsd_mode) =
                     (backend, device_id, dsd_mode);
                 if let Ok(mut s) = self.shared_state.snapshot.lock() {
                     s.backend = backend;
                 }
+                Ok(())
+            }
+            PlayerCommand::SetDopEnabled { device_id, enabled } => {
+                if device_id.is_some() {
+                    self.opts.device_id = device_id;
+                }
+                self.opts.dop_enabled_for_device = enabled;
                 Ok(())
             }
             PlayerCommand::SetHardwareVolume(db) => {
@@ -74,7 +81,6 @@ impl<O: AudioOutput> PlayerCore<O> {
             }
         }
     }
-
     pub fn set_paused(&mut self, paused: bool) -> Result<(), OutputError> {
         if let Some(fmt) = self.current_device_format {
             match (fmt.encoding, paused) {
@@ -83,14 +89,14 @@ impl<O: AudioOutput> PlayerCore<O> {
                 (_, p) => self.shared.dsd_pause_silence.store(p, Release),
             }
         }
-        self.set_state(if paused {
+        let st = if paused {
             PlayerState::Paused
         } else {
             PlayerState::Playing
-        });
+        };
+        self.set_state(st);
         Ok(())
     }
-
     pub fn handle_stop(&mut self) -> Result<(), OutputError> {
         self.prefetch.cancel();
         self.draining_eof = false;
@@ -101,7 +107,6 @@ impl<O: AudioOutput> PlayerCore<O> {
         self.set_state(PlayerState::Stopped);
         Ok(())
     }
-
     pub fn handle_seek(&mut self, pos: Duration) -> Result<(), OutputError> {
         let Some(b) = self.boundaries.active_boundary(&self.shared).cloned() else {
             return Ok(());
@@ -109,6 +114,13 @@ impl<O: AudioOutput> PlayerCore<O> {
         let fps = stream_frames_per_sec(&b.device_format).max(1);
         let raw_f = ((pos.as_nanos() * u128::from(fps)) / 1_000_000_000) as u64;
         let target_frame = b.duration_frames.map_or(raw_f, |df| raw_f.min(df));
+        let is_dop = b.device_format.encoding == Encoding::Dop;
+        let is_dsd = matches!(b.source_format.kind, SourceKind::Dsd { .. });
+        let dec_frame = if is_dop && is_dsd {
+            target_frame * 2
+        } else {
+            target_frame
+        };
         let Some(w) = &self.worker else { return Ok(()) };
         w.stop_flag.store(true, Release);
         w.cmd_tx
@@ -131,23 +143,20 @@ impl<O: AudioOutput> PlayerCore<O> {
             }
             std::thread::sleep(Duration::from_micros(250));
         }
-
         w.stop_flag.store(false, Release);
+        let seek_cmd = WorkerCmd::SeekAndResume {
+            target_frame: dec_frame,
+            replacement: None,
+        };
         w.cmd_tx
-            .send(WorkerCmd::SeekAndResume {
-                target_frame,
-                replacement: None,
-            })
+            .send(seek_cmd)
             .map_err(|_| OutputError::BackendError("decode exited".into()))?;
         w.ack_rx
             .recv_timeout(Duration::from_secs(5))
             .map_err(|_| OutputError::BackendError("seek ack timeout".into()))??;
-
         self.queue.set_current_index(b.queue_index);
-        let (dfb, u) = (
-            self.shared.data_frames.load(Acquire),
-            self.shared.underruns.load(Acquire),
-        );
+        let dfb = self.shared.data_frames.load(Acquire);
+        let u = self.shared.underruns.load(Acquire);
         self.boundaries.reset_for_session(dfb, u);
         self.boundaries.record_boundary(TrackBoundary {
             stream_frame_start: 0,
@@ -159,7 +168,6 @@ impl<O: AudioOutput> PlayerCore<O> {
         self.sync_progress_and_eof();
         Ok(())
     }
-
     pub fn handle_skip(&mut self, forward: bool) -> Result<(), OutputError> {
         self.prefetch.cancel();
         let next = if forward {
@@ -171,22 +179,20 @@ impl<O: AudioOutput> PlayerCore<O> {
             return Ok(());
         };
         let track = track_ref.clone();
-        if self
-            .shared_state
-            .snapshot
-            .lock()
-            .is_ok_and(|s| matches!(s.state, PlayerState::Playing | PlayerState::Paused))
-        {
+        let snap = &self.shared_state.snapshot;
+        let active = snap.lock().is_ok_and(|s| s.state != PlayerState::Stopped);
+        if active {
             self.shutdown_and_close();
             self.start_track_in_new_session(idx, track, None, 0, None)
         } else {
-            if let Ok(mut s) = self.shared_state.snapshot.lock() {
+            if let Ok(mut s) = snap.lock() {
                 (s.track_id, s.position_ms) = (Some(track.id), 0);
             }
-            self.emit_event(PlayerEvent::TrackChanged {
+            let ev = PlayerEvent::TrackChanged {
                 track_id: track.id,
                 index: idx,
-            });
+            };
+            self.emit_event(ev);
             Ok(())
         }
     }

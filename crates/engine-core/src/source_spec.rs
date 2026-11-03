@@ -39,6 +39,23 @@ const fn mm(field: SpecField, declared: u64, measured: u64) -> SpecMismatch {
     }
 }
 
+/// Returns `true` if `path` has a `.dsf`/`.dff` extension or starts with `'DSD '`/`'FRM8'` magic.
+#[must_use]
+pub fn is_dsd_file(path: &Path) -> bool {
+    let ext_dsd = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("dsf") || e.eq_ignore_ascii_case("dff"));
+    if ext_dsd {
+        return true;
+    }
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut m = [0u8; 4];
+    std::io::Read::read_exact(&mut f, &mut m).is_ok() && matches!(&m, b"DSD " | b"FRM8")
+}
+
 /// True technical specification measured by decoding the audio stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeasuredSpec {
@@ -75,10 +92,8 @@ impl SpecAccumulator {
         if rate_overridden {
             format.rate = opened.source_format.rate;
         }
-        let (d_ch, d_b) = (
-            p.channels.as_ref().map(|c| c.count() as u16),
-            p.bits_per_sample.map(|v| v as u8),
-        );
+        let d_ch = p.channels.as_ref().map(|c| c.count() as u16);
+        let d_b = p.bits_per_sample.map(|v| v as u8);
         let d_spec = (Some(format.rate), d_ch, d_b, codec_word_bits(p.codec));
         Ok(Self {
             format,
@@ -91,11 +106,9 @@ impl SpecAccumulator {
             eof_reached: false,
         })
     }
-
     pub(crate) fn coded_frame_bytes(&self) -> Option<usize> {
         Some((self.d_spec.3? as usize / 8) * (self.format.channels as usize))
     }
-
     pub(crate) fn observe_buffer(
         &mut self,
         buf: &GenericAudioBufferRef<'_>,
@@ -124,7 +137,6 @@ impl SpecAccumulator {
         }
         Ok(())
     }
-
     pub(crate) fn snapshot(&self) -> MeasuredSpec {
         let is_pcm = matches!(self.format.kind, SourceKind::Pcm { .. });
         let effective_bits =
@@ -140,17 +152,26 @@ impl SpecAccumulator {
         {
             mismatches.push(mm(SpecField::TotalFrames, df, self.total_frames));
         }
+        let (format, total_frames) = (self.format, self.total_frames);
         MeasuredSpec {
-            format: self.format,
+            format,
             effective_bits,
-            total_frames: self.total_frames,
+            total_frames,
             mismatches,
         }
     }
 }
-
-/// Decodes the entire audio file at `path` to measure its true stream specification.
 pub fn analyze_source(path: &Path) -> Result<MeasuredSpec, OutputError> {
+    if is_dsd_file(path) {
+        let dec = crate::dsd_decoder::DsdDecoder::open(path)?;
+        let (format, total_frames) = (dec.info().source_format(), dec.info().byte_frames);
+        return Ok(MeasuredSpec {
+            format,
+            effective_bits: None,
+            total_frames,
+            mismatches: Vec::new(),
+        });
+    }
     let mut o = open_symphonia_track(path, true)?;
     let mut acc = SpecAccumulator::open_and_probe(path, &o)?;
     loop {

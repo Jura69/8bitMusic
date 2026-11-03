@@ -211,7 +211,32 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ---
 
-## 7. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
+## 7. Giải mã DSD (DSF/DFF), Đóng gói DoP 1.1 và Native DSD qua ASIO (Phase 6)
+
+### 7.1. Parser Phòng thủ DSF / DFF và Chuẩn hóa MSB-First (`dsf_parser.rs`, `dff_parser.rs`, `dsd_decoder.rs`)
+
+- **DSF (Sony v1.01, `dsf_parser.rs`):** Kiểm tra chặt chẽ kích thước chunk `'DSD '` (`28` byte), `'fmt '` (`52` byte, `format_version == 1`, `format_id == 0`, `block_size_per_channel == 4096`), và `'data'` bằng `checked_add`/`checked_mul` so với độ dài tệp thật. Khi `bits_per_sample == 1` (LSB-first), đảo bit từng byte (`u8::reverse_bits`) về chuẩn nội bộ **MSB-first** (`bits_per_sample == 8` giữ nguyên). Nhóm block `channel_num × 4096` byte được giải đan xen sang DSD byte-frame chuẩn (`1 byte/kênh`, `[L0, R0, L1, R1, ...]`) và cắt chính xác phần đệm ở block cuối theo `sample_count / 8` byte mỗi kênh.
+- **DFF / DSDIFF 1.5 (`dff_parser.rs`):** Duyệt container `'FRM8'` (`'DSD '`), đọc các subchunk trong `'PROP'` (`'SND '`): `'FS  '`, `'CHNL'`, `'CMPR'`. Nếu `'CMPR'` là `'DST '` (Direct Stream Transfer nén), trả lỗi định kiểu rõ ràng `OutputError::UnsupportedDst` thay vì báo lỗi I/O mơ hồ. Ghi nhận vị trí metadata (`'ID3 '`, `'DIIN'`/`'DITI'`/`'DIAR'`) trong `DsdSourceInfo` để phục vụ bộ quét thư viện.
+
+### 7.2. Nguồn Chân lý Duy nhất cho DoP 1.1 (`dop_packing.rs`, `rt_silence.rs`, `hash_tap.rs`)
+
+- **Đối xứng Pack / Unpack (`dop_packing.rs`):**
+  - Mỗi khung DoP ở tần số PCM `dsd_rate_hz / 16` mang 16 bit DSD (2 byte) trên mỗi kênh: byte DSD cũ hơn (`t0 = b_older`) nằm ở bits `15..8` (`mid`), byte DSD mới hơn (`t1 = b_newer`) nằm ở bits `7..0` (`lsb`), và byte cao nhất (`msb`, bits `23..16`) mang marker `0x05` / `0xFA` luân phiên mỗi khung (đồng nhất trên mọi kênh trong cùng một khung). Với container `4B/32`, byte thấp nhất (`bits 7..0` của từ 32-bit LE) luôn bằng `0x00`.
+  - Trong SPSC ring buffer ở chế độ `Encoding::Dop` (`ring_frame_bytes = 2 * channels`), mỗi kênh ghi `[b_older, b_newer]` (stereo: `[L0, L1, R0, R1]`). Khi `HashTap` (`hash_tap.rs`) bóc tách khung DoP (`3B/24` hoặc `4B/32`), `unpack_dop_frame_to_dsd` kiểm tra marker `0x05`/`0xFA` và byte đệm `0x00`, đồng thời khôi phục đúng thứ tự DSD byte-frame interleaved theo thời gian (`[L0, R0, L1, R1]`, tức toàn bộ kênh ở `t0` trước rồi toàn bộ kênh ở `t1` sau). Nhờ đó, `md5_native` thu được qua DoP `3B/24`, DoP `4B/32`, và Native DSD **khớp tuyệt đối cùng một mã MD5** của luồng DSD gốc.
+- **DoP Opt-in theo Thiết bị (`negotiate.rs`, `player_session.rs`):** Engine từ chối phát DoP với `NegotiateError::DopNotEnabledForDevice` trừ khi thiết bị đã bật opt-in (`is_known_dop_device` bật sẵn cho SHANLING ONIX Alpha XI1 trên cả WASAPI Exclusive và ASIO, hoặc bật qua `PlayerCommand::SetDopEnabled`). Với DSD512+ (`dsd_rate_hz / 16 > 768_000`), nếu không có ứng viên ASIO Native DSD thì trả `NegotiateError::DsdRateRequiresNativeAsio`.
+
+### 7.3. Giao thức Native DSD trên `ONIX_XI1 ASIO` và Ranh giới Kiểm chứng
+
+- **Trình tự bắt buộc trên `ONIX_XI1 ASIO` (`driver_thread.rs`, `asio_probe.rs`):**
+  1. Gọi `IASIO::future(kAsioCanDoIoFormat = 0x23112004, &mut ASIOIoFormat { format_type: 1 })` → trả `ASE_SUCCESS (0x3f4847a0)`.
+  2. Gọi `IASIO::future(kAsioSetIoFormat = 0x23111961, &mut ASIOIoFormat { format_type: 1 })` **trước** `createBuffers` → trả `ASE_SUCCESS`.
+  3. Vì `kAsioGetIoFormat (0x23111983)` trên `ONIX_XI1 ASIO` trả `ASE_NotPresent (-1000)`, sau khi gọi `setSampleRate(dsd_rate_hz)` và `createBuffers`, engine **bắt buộc** gọi `getChannelInfo` trên mọi kênh đầu ra và kiểm tra `sample_type == 33` (`ASIOSTDSDInt8MSB1`). Nếu `sample_type != 33`, engine hủy bộ đệm ngay lập tức và trả `AsioSpecificError::DsdModeNotActive` để tuyệt đối không gửi byte DSD vào kênh PCM.
+  4. Ở chế độ Native DSD (`sample_type == 33`), `getBufferSize` của `ONIX_XI1 ASIO` trả kích thước tính bằng **mẫu 1-bit DSD** (`preferred = 32768` bit = `4096` byte mỗi kênh cho mỗi nửa bộ đệm). `sample_type_mapping::asio_buffer_byte_len` quy đổi `preferred / 8` byte và kiểm tra chia hết cho 8.
+- **Ranh giới Kiểm chứng Phần mềm:** `HashTap` đọc ngược từ chính các bộ đệm bộ nhớ đã trao cho driver WASAPI/ASIO sau mỗi chu kỳ thành công, chứng minh tính toàn vẹn bit-perfect (`md5_native`, `md5_device_raw`, `marker_violations == 0`, `padding_violations == 0`) tới sát ranh giới bộ nhớ của driver trong không gian người dùng. Việc xác nhận tín hiệu vật lý sau tầng xử lý nội bộ của driver/firmware USB đòi hỏi thiết bị phân tích giao thức phần cứng bên ngoài (USB/I²S logic analyzer).
+
+---
+
+## 8. Ranh giới Độc lập Nền tảng của `bitmusic-engine-core`
 
 - `bitmusic-engine-core` không phụ thuộc vào `windows`, `wasapi` hay bất kỳ API hệ điều hành đặc thù nào.
 - Mọi khác biệt phần cứng được trừu tượng hóa phía sau trait `AudioOutput` và bộ thương lượng định dạng `negotiate()`.

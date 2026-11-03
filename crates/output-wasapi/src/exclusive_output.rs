@@ -5,7 +5,7 @@ use crate::exclusive_format::{device_format_to_wave_format, open_client, probe_e
 use crate::render_thread::{RtOpenRequest, spawn_wasapi_rt_thread};
 use bitmusic_engine_core::{
     AudioOutput, BackendKind, DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputError,
-    OutputShared, SessionReport, VolumeCaps,
+    OutputShared, SessionReport, VolumeCaps, is_known_dop_device,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -86,41 +86,37 @@ impl WasapiExclusiveOutput {
         out.device_id = device_id;
         out
     }
-
     #[must_use]
     pub fn default_device() -> Self {
         Self::default()
     }
-
     #[must_use]
     pub fn for_device(device_id: impl Into<String>) -> Self {
         Self::new(Some(device_id.into()))
     }
-
     #[must_use]
     pub fn with_period_hns(mut self, period_hns: i64) -> Self {
         self.desired_period_hns = Some(period_hns);
         self
     }
-
+    #[must_use]
+    pub fn is_known_dop_endpoint(&self) -> bool {
+        self.device_id.as_deref().is_some_and(is_known_dop_device)
+    }
     pub fn supports_raw_wave_format(&self, wf: &WaveFormat) -> Result<bool, OutputError> {
         probe_exclusive_format(self.device_id.as_deref(), None, wf, false)
     }
-
     fn set_running(&self, val: bool) -> Result<(), OutputError> {
-        if self.worker.is_none() {
-            return Err(OutputError::InvalidState("not open"));
-        }
-        self.running.store(val, Ordering::Release);
-        Ok(())
+        self.worker
+            .is_some()
+            .then(|| self.running.store(val, Ordering::Release))
+            .ok_or(OutputError::InvalidState("not open"))
     }
 }
-
 impl AudioOutput for WasapiExclusiveOutput {
     fn backend(&self) -> BackendKind {
         BackendKind::WasapiExclusive
     }
-
     fn supports(&mut self, f: &DeviceFormat) -> Result<bool, OutputError> {
         ensure_mta()?;
         let Ok(wf) = device_format_to_wave_format(f) else {
@@ -150,7 +146,7 @@ impl AudioOutput for WasapiExclusiveOutput {
         shared.reset_for_open();
         self.running.store(false, Ordering::Release);
         self.shutdown.store(false, Ordering::Release);
-        let req = RtOpenRequest {
+        let (handle, vol_caps) = spawn_wasapi_rt_thread(RtOpenRequest {
             device_id: self.device_id.clone(),
             desired_period_hns: self.desired_period_hns,
             format: *f,
@@ -160,8 +156,7 @@ impl AudioOutput for WasapiExclusiveOutput {
             opts,
             running: Arc::clone(&self.running),
             shutdown: Arc::clone(&self.shutdown),
-        };
-        let (handle, vol_caps) = spawn_wasapi_rt_thread(req)?;
+        })?;
         (self.volume_caps, self.worker) = (vol_caps, Some(handle));
         Ok(())
     }

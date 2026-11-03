@@ -2,7 +2,8 @@
 
 use crate::loudness_guard::verify_file_loudness;
 use bitmusic_engine_core::{
-    AudioOutput, BackendKind, DsdMode, NegotiateCtx, negotiate, run_file_with_candidate,
+    AudioOutput, BackendKind, DsdMode, NegotiateCtx, is_known_dop_device, negotiate,
+    run_file_with_candidate,
 };
 use bitmusic_output_wasapi::{
     WasapiExclusiveOutput, build_probe_wave_format, ensure_mta, list_render_devices,
@@ -121,10 +122,21 @@ pub fn cmd_play(
     let want_cb = container_override
         .map(normalize_container_override)
         .transpose()?;
+    let dop_ok = device_id.map_or_else(
+        || {
+            let _ = ensure_mta();
+            open_render_device(None)
+                .map(|(_, info)| {
+                    is_known_dop_device(&info.id) || is_known_dop_device(&info.friendly_name)
+                })
+                .unwrap_or(false)
+        },
+        is_known_dop_device,
+    );
     let ctx = NegotiateCtx {
         backend: BackendKind::WasapiExclusive,
         dsd_mode: DsdMode::Dop,
-        dop_enabled_for_device: false,
+        dop_enabled_for_device: dop_ok,
     };
     let cands = negotiate(&loud.measured.format, &ctx).map_err(|e| e.to_string())?;
 
@@ -156,9 +168,10 @@ pub fn cmd_play(
         println!("md5_native     = {}", hex_md5(&tap.md5_native));
         println!("md5_device_raw = {}", hex_md5(&tap.md5_device_raw));
         println!(
-            "tap: data_frames={} padding_violations={} silence_inside_data={} underruns={} write_failures={}",
+            "tap: data_frames={} padding_violations={} marker_violations={} silence_inside_data={} underruns={} write_failures={}",
             tap.data_frames,
             tap.padding_violations,
+            tap.marker_violations,
             tap.silence_inside_data,
             underruns,
             write_failures
@@ -166,6 +179,7 @@ pub fn cmd_play(
         if check_hash {
             if underruns != 0
                 || tap.padding_violations != 0
+                || tap.marker_violations != 0
                 || tap.silence_inside_data != 0
                 || write_failures != 0
             {

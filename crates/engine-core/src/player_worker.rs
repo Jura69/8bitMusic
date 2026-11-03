@@ -85,7 +85,7 @@ impl SessionDecodeWorker {
             .spawn(move || {
                 run_worker_loop(
                     st, dev_fmt, producer, shared, stop_clone, cmd_rx, ack_tx, ctrl_tx,
-                );
+                )
             })
             .map_err(|e| OutputError::IoError(e.to_string()))?;
         Ok(Self {
@@ -95,7 +95,6 @@ impl SessionDecodeWorker {
             handle,
         })
     }
-
     pub fn shutdown(self) {
         self.stop_flag.store(true, Ordering::Release);
         let _ = self.cmd_tx.send(WorkerCmd::Shutdown);
@@ -103,7 +102,6 @@ impl SessionDecodeWorker {
         let _ = self.handle.join();
     }
 }
-
 #[allow(clippy::too_many_arguments)]
 fn run_worker_loop(
     mut st: WorkerState,
@@ -117,22 +115,20 @@ fn run_worker_loop(
 ) {
     loop {
         while let Ok(cmd) = cmd_rx.try_recv() {
-            if !process_cmd(cmd, &mut st, &cmd_rx, &ack_tx) {
+            if !process_cmd(cmd, &mut st, dev_fmt.encoding, &cmd_rx, &ack_tx) {
                 return;
             }
         }
         if st.waiting_for_next {
             let Ok(cmd) = cmd_rx.recv() else { return };
-            if !process_cmd(cmd, &mut st, &cmd_rx, &ack_tx) {
+            if !process_cmd(cmd, &mut st, dev_fmt.encoding, &cmd_rx, &ack_tx) {
                 return;
             }
             continue;
         }
         if !st.prefetch_sent {
-            let rem = st
-                .decoder
-                .total_frames()
-                .map(|tf| tf.saturating_sub(st.decoder.decoded_frames()));
+            let df = st.decoder.decoded_frames();
+            let rem = st.decoder.total_frames().map(|tf| tf.saturating_sub(df));
             let rate = st.decoder.source_format().rate;
             if DecoderPrefetch::should_prefetch(rem, rate) {
                 st.prefetch_sent = true;
@@ -143,20 +139,21 @@ fn run_worker_loop(
                 });
             }
         }
-        match st
-            .decoder
-            .decode_next_packet_to_ring(&dev_fmt, &mut producer, &shared, &stop_flag)
-        {
+        let res =
+            st.decoder
+                .decode_next_packet_to_ring(&dev_fmt, &mut producer, &shared, &stop_flag);
+        match res {
             Ok(DecodeOutcome::PacketWritten { frames }) => {
                 st.track_frames = st.track_frames.saturating_add(frames as u64);
             }
             Ok(DecodeOutcome::Stopped) => thread::sleep(Duration::from_micros(250)),
             Ok(DecodeOutcome::Eof) => {
                 st.waiting_for_next = true;
-                let _ = ctrl_tx.send(CtrlMsg::WorkerTrackEof {
+                let eof = CtrlMsg::WorkerTrackEof {
                     track_id: st.track_id,
                     frames_decoded: st.track_frames,
-                });
+                };
+                let _ = ctrl_tx.send(eof);
             }
             Err(e) => {
                 let _ = ctrl_tx.send(CtrlMsg::WorkerError(e));
@@ -165,10 +162,10 @@ fn run_worker_loop(
         }
     }
 }
-
 fn process_cmd(
     cmd: WorkerCmd,
     st: &mut WorkerState,
+    enc: Encoding,
     cmd_rx: &Receiver<WorkerCmd>,
     ack_tx: &Sender<Result<(), OutputError>>,
 ) -> bool {
@@ -178,17 +175,19 @@ fn process_cmd(
             let Ok(next) = cmd_rx.recv() else {
                 return false;
             };
-            return process_cmd(next, st, cmd_rx, ack_tx);
+            return process_cmd(next, st, enc, cmd_rx, ack_tx);
         }
         WorkerCmd::SeekAndResume {
-            target_frame,
+            target_frame: tf,
             replacement,
         } => {
             if let Some((new_id, new_dec)) = replacement {
                 (st.track_id, st.decoder) = (new_id, new_dec);
             }
-            (st.waiting_for_next, st.prefetch_sent, st.track_frames) = (false, false, target_frame);
-            let _ = ack_tx.send(st.decoder.seek_to_frame(target_frame));
+            let is_dop = st.decoder.dsd_info().is_some() && enc == Encoding::Dop;
+            let sf = if is_dop { tf / 2 } else { tf };
+            (st.waiting_for_next, st.prefetch_sent, st.track_frames) = (false, false, sf);
+            let _ = ack_tx.send(st.decoder.seek_to_frame(tf));
         }
         WorkerCmd::ContinueGapless { track_id, decoder } => {
             (st.track_id, st.decoder) = (track_id, decoder);

@@ -62,7 +62,7 @@ impl AudioOutput for AsioOutput {
     }
 
     fn supports(&mut self, f: &DeviceFormat) -> Result<bool, OutputError> {
-        if f.encoding != Encoding::Pcm || f.channels != 2 {
+        if f.channels != 2 {
             return Ok(false);
         }
         if self.cached_details.is_none() {
@@ -79,8 +79,22 @@ impl AudioOutput for AsioOutput {
         if details.output_channels < 2 {
             return Ok(false);
         }
-        let type_matches = device_format_matches_asio_sample_type(f, details.output_sample_type)?;
-        Ok(type_matches && details.supported_pcm_rates.contains(&f.rate))
+        match f.encoding {
+            Encoding::Pcm | Encoding::Dop => {
+                let type_matches =
+                    device_format_matches_asio_sample_type(f, details.output_sample_type)?;
+                Ok(type_matches && details.supported_pcm_rates.contains(&f.rate))
+            }
+            Encoding::NativeDsd => {
+                let Some(dsd_st) = details.dsd_output_sample_type else {
+                    return Ok(false);
+                };
+                let type_matches = device_format_matches_asio_sample_type(f, dsd_st)?;
+                Ok(details.dsd_supported
+                    && type_matches
+                    && details.supported_dsd_rates.contains(&f.rate))
+            }
+        }
     }
 
     fn open(

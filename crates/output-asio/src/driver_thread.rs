@@ -7,9 +7,11 @@ use crate::asio_probe::{
     cleanup_win32_sta, co_create_asio_instance, create_asio_message_window, init_asio_ptr,
 };
 use crate::driver_registry::{AsioSpecificError, resolve_registered_driver};
-use crate::ffi_iasio_vtable::{ASE_OK, IAsio};
+use crate::ffi_iasio_vtable::{ASE_OK, IAsio, kASIOPCMFormat, kAsioSetIoFormat};
 use crate::rt_callbacks::{publish_rt_context, reclaim_rt_context};
-use crate::rt_context::{AsioInstanceGuard, AsioRtContext, configure_asio_pcm_buffers};
+use crate::rt_context::{
+    AsioInstanceGuard, AsioRtContext, call_asio_future_io, configure_asio_pcm_buffers,
+};
 use bitmusic_engine_core::{
     DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputError, OutputShared, TapReport,
 };
@@ -107,13 +109,11 @@ fn run_sta_thread(req: StaOpenRequest, open_tx: OpenTx, cmd_rx: Receiver<StaCmd>
         let init_res = create_asio_message_window()
             .and_then(|hwnd| open_sta_driver(&req, hwnd).map(|v| (hwnd, v)));
         let (f, c, s, _g, o) = (req.format, req.consumer, req.shared, req.guard, req.opts);
-        let (hwnd, (asio, sz, c0, c1, rdy)) = match init_res {
-            Ok(v) => v,
-            Err(error) => {
-                let _ = open_tx.send(Err(OpenFailure { error, consumer: c }));
-                cleanup_win32_sta(HWND::default());
-                return;
-            }
+        let Ok((hwnd, (asio, sz, c0, c1, rdy))) = init_res else {
+            let error = init_res.unwrap_err();
+            let _ = open_tx.send(Err(OpenFailure { error, consumer: c }));
+            cleanup_win32_sta(HWND::default());
+            return;
         };
         let nb = o.native_bits.unwrap_or(f.valid_bits);
         let tap = o.hash_tap.then(|| HashTap::with_native_bits(f, nb));
@@ -179,6 +179,7 @@ unsafe fn sta_pump_loop(a: *mut IAsio, h: HWND, rx: Receiver<StaCmd>, mut st: Op
                         let stop_res = stop_reclaim(a, &mut run, &mut st);
                         if stop_res.is_ok() {
                             let _ = ((*(*a).lp_vtbl).dispose_buffers)(a);
+                            let _ = call_asio_future_io(a, kAsioSetIoFormat, kASIOPCMFormat);
                             let _ = ((*(*a).lp_vtbl).release)(a);
                         }
                         let mut c = st.take();

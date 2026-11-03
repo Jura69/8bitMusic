@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Maps ASIO output channel sample types (`ASIOSTInt16LSB`, `ASIOSTInt24LSB`, `ASIOSTInt32LSB`)
-//! to `DeviceFormat` and performs zero-allocation stereo de-interleaving / re-interleaving.
+//! Maps ASIO output channel sample types (`ASIOSTInt16LSB`, `ASIOSTInt24LSB`, `ASIOSTInt32LSB`,
+//! `ASIOSTDSDInt8MSB1`) to `DeviceFormat` and performs zero-allocation stereo de/re-interleaving.
 
-use crate::ffi_iasio_vtable::{ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, AsioSampleType};
+use crate::ffi_iasio_vtable::{
+    ASIOSTDSDInt8MSB1, ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, AsioSampleType,
+};
 use bitmusic_engine_core::{DeviceFormat, Encoding, OutputError};
 use std::fmt;
 use std::ptr;
@@ -16,6 +18,8 @@ pub enum AsioSpecificError {
     AsioBusy,
     SampleRateMismatch { requested: u32, actual: f64 },
     UnsupportedAsioSampleType(i32),
+    DsdIoFormatSwitchFailed { status: i32 },
+    DsdModeNotActive { actual_sample_type: i32 },
     DriverError(String),
 }
 
@@ -31,6 +35,14 @@ impl fmt::Display for AsioSpecificError {
                 write!(f, "SampleRateMismatch: requested {requested}, got {actual}")
             }
             Self::UnsupportedAsioSampleType(st) => write!(f, "UnsupportedAsioSampleType({st})"),
+            Self::DsdIoFormatSwitchFailed { status } => write!(
+                f,
+                "DsdIoFormatSwitchFailed: IASIO::future(kAsioSetIoFormat) returned 0x{status:08X}"
+            ),
+            Self::DsdModeNotActive { actual_sample_type } => write!(
+                f,
+                "DsdModeNotActive: expected ASIOSTDSDInt8MSB1 (33) after createBuffers, got {actual_sample_type}"
+            ),
             Self::DriverError(msg) => write!(f, "AsioDriverError: {msg}"),
         }
     }
@@ -78,14 +90,25 @@ pub fn device_format_matches_asio_sample_type(
     fmt: &DeviceFormat,
     sample_type: AsioSampleType,
 ) -> Result<bool, AsioSpecificError> {
-    let (cb, vb) = asio_sample_type_to_pcm_container(sample_type)?;
-    Ok(fmt.encoding == Encoding::Pcm
-        && fmt.channels == 2
-        && fmt.container_bytes == cb
-        && fmt.valid_bits == vb)
+    if fmt.channels != 2 {
+        return Ok(false);
+    }
+    match fmt.encoding {
+        Encoding::Pcm => {
+            let (cb, vb) = asio_sample_type_to_pcm_container(sample_type)?;
+            Ok(fmt.container_bytes == cb && fmt.valid_bits == vb)
+        }
+        Encoding::Dop => {
+            let (cb, vb) = asio_sample_type_to_pcm_container(sample_type)?;
+            Ok(sample_type == ASIOSTInt32LSB && fmt.container_bytes == cb && fmt.valid_bits == vb)
+        }
+        Encoding::NativeDsd => {
+            Ok(sample_type == ASIOSTDSDInt8MSB1 && fmt.container_bytes == 1 && fmt.valid_bits == 8)
+        }
+    }
 }
 
-/// De-interleaves stereo PCM frames from `interleaved_src` into non-interleaved `ch0_dst` (L)
+/// De-interleaves stereo frames from `interleaved_src` into non-interleaved `ch0_dst` (L)
 /// and `ch1_dst` (R) ASIO double-buffer halves without heap allocation.
 ///
 /// # Safety
@@ -102,46 +125,19 @@ pub unsafe fn deinterleave_stereo_to_asio_buffers(
     let frame_stride = cb * 2;
     debug_assert!(interleaved_src.len() >= frames * frame_stride);
     let src_ptr = interleaved_src.as_ptr();
-
-    match container_bytes {
-        4 => {
-            for i in 0..frames {
-                let s = i * 8;
-                let d = i * 4;
-                // SAFETY: `s + 8 <= interleaved_src.len()` and `d + 4 <= frames * 4` in both channel buffers.
-                unsafe {
-                    ptr::copy_nonoverlapping(src_ptr.add(s), ch0_dst.add(d), 4);
-                    ptr::copy_nonoverlapping(src_ptr.add(s + 4), ch1_dst.add(d), 4);
-                }
+    if matches!(cb, 1..=4) {
+        for i in 0..frames {
+            let (s, d) = (i * frame_stride, i * cb);
+            // SAFETY: `s + 2 * cb <= interleaved_src.len()` and `d + cb <= frames * cb` in both channel buffers.
+            unsafe {
+                ptr::copy_nonoverlapping(src_ptr.add(s), ch0_dst.add(d), cb);
+                ptr::copy_nonoverlapping(src_ptr.add(s + cb), ch1_dst.add(d), cb);
             }
         }
-        3 => {
-            for i in 0..frames {
-                let s = i * 6;
-                let d = i * 3;
-                // SAFETY: `s + 6 <= interleaved_src.len()` and `d + 3 <= frames * 3` in both channel buffers.
-                unsafe {
-                    ptr::copy_nonoverlapping(src_ptr.add(s), ch0_dst.add(d), 3);
-                    ptr::copy_nonoverlapping(src_ptr.add(s + 3), ch1_dst.add(d), 3);
-                }
-            }
-        }
-        2 => {
-            for i in 0..frames {
-                let s = i * 4;
-                let d = i * 2;
-                // SAFETY: `s + 4 <= interleaved_src.len()` and `d + 2 <= frames * 2` in both channel buffers.
-                unsafe {
-                    ptr::copy_nonoverlapping(src_ptr.add(s), ch0_dst.add(d), 2);
-                    ptr::copy_nonoverlapping(src_ptr.add(s + 2), ch1_dst.add(d), 2);
-                }
-            }
-        }
-        _ => {}
     }
 }
 
-/// Re-interleaves stereo PCM frames directly from the populated ASIO driver buffers `ch0_src` (L)
+/// Re-interleaves stereo frames directly from the populated ASIO driver buffers `ch0_src` (L)
 /// and `ch1_src` (R) into `interleaved_dst` so `HashTap` hashes the exact bytes inside the ASIO buffers.
 ///
 /// # Safety
@@ -158,10 +154,8 @@ pub unsafe fn reinterleave_asio_buffers_to_scratch(
     let frame_stride = cb * 2;
     debug_assert!(interleaved_dst.len() >= frames * frame_stride);
     let dst_ptr = interleaved_dst.as_mut_ptr();
-
     for i in 0..frames {
-        let s = i * cb;
-        let d = i * frame_stride;
+        let (s, d) = (i * cb, i * frame_stride);
         // SAFETY: `s + cb` is within each channel buffer and `d + 2 * cb <= interleaved_dst.len()`.
         unsafe {
             ptr::copy_nonoverlapping(ch0_src.add(s), dst_ptr.add(d), cb);

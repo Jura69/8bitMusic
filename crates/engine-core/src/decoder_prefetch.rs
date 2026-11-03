@@ -153,7 +153,8 @@ impl AudioOutput for PacedOutput {
             .spawn(move || {
                 let (dev_fb, ring_fb) = (device_frame_bytes(&format), ring_frame_bytes(&format));
                 let mut buf = vec![0u8; pf * dev_fb];
-                let ns = ((pf as u128) * 1_000_000_000) / u128::from(format.rate.max(1));
+                let fps = crate::track_boundaries::stream_frames_per_sec(&format).max(1);
+                let ns = ((pf as u128) * 1_000_000_000) / u128::from(fps);
                 let period_dur = Duration::from_nanos(ns.max(500_000) as u64);
                 let mut next_tick = Instant::now();
                 while !shutdown.load(Acquire) {

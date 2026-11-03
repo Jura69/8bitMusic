@@ -51,7 +51,8 @@ cargo deny check licenses
 cargo run -p bitmusic-hw-probe -- list
 cargo run -p bitmusic-hw-probe -- wasapi-formats --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}"
 cargo run -p bitmusic-hw-probe -- asio-info --driver "ONIX_XI1 ASIO"
-cargo run -p bitmusic-hw-probe -- play --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}" --file <path-to-safe-file.flac> --container 24 --hash
+cargo run -p bitmusic-hw-probe -- asio-dsd --driver "ONIX_XI1 ASIO"
+cargo run -p bitmusic-hw-probe -- play --device "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}" --file <path-to-safe-file.flac-or-dsf> --container 24 --hash
 
 # 5. Chạy kiểm thử phần cứng WASAPI Exclusive & ASIO (yêu cầu gắn DAC, luôn chạy đơn luồng)
 $env:BITMUSIC_HW_DEVICE='{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}'
@@ -62,6 +63,21 @@ cargo test -p bitmusic-output-asio --features hw-tests -- --test-threads=1
 cd app
 npm run tauri dev
 ```
+
+## Bảng hỗ trợ DSD trên SHANLING ONIX Alpha XI1
+
+| Cấp DSD | Tần số 1-bit | WASAPI Exclusive DoP (`3B/24`) | ASIO DoP (`4B/32`) | ASIO Native DSD (`sampleType = 33`) |
+| --- | --- | --- | --- | --- |
+| **DSD64** (`1×`) | `2,8224 MHz` | Hỗ trợ (`176,4 kHz` PCM) | Hỗ trợ (`176,4 kHz` PCM) | Hỗ trợ (`ASIOSTDSDInt8MSB1`) |
+| **DSD128** (`2×`) | `5,6448 MHz` | Hỗ trợ (`352,8 kHz` PCM) | Hỗ trợ (`352,8 kHz` PCM) | Hỗ trợ (`ASIOSTDSDInt8MSB1`) |
+| **DSD256** (`4×`) | `11,2896 MHz` | Hỗ trợ (`705,6 kHz` PCM) | Hỗ trợ (`705,6 kHz` PCM) | Hỗ trợ (`ASIOSTDSDInt8MSB1`) |
+| **DSD512** (`8×`) | `22,5792 MHz` | Từ chối (`DsdRateRequiresNativeAsio`) | Từ chối (`DsdRateRequiresNativeAsio`) | Hỗ trợ (`ASIOSTDSDInt8MSB1`) |
+| **DSD1024** (`16×`) | `45,1584 MHz` | Từ chối (`DsdRateRequiresNativeAsio`) | Từ chối (`DsdRateRequiresNativeAsio`) | Từ chối (`FormatNotSupported`) |
+
+> **Lưu ý DoP Opt-in & Ranh giới Kiểm chứng:**
+> - Khung DoP (`0x05`/`0xFA`) chỉ được phát khi thiết bị đã bật cờ `dop_enabled_for_device` (bật sẵn cho SHANLING ONIX Alpha XI1).
+> - Trên `ONIX_XI1 ASIO`, do `kAsioGetIoFormat` trả `ASE_NotPresent`, engine bắt buộc xác nhận `getChannelInfo().sample_type == 33` (`ASIOSTDSDInt8MSB1`) **sau** `createBuffers` trước khi xuất byte DSD gốc.
+> - Kiểm chứng phần mềm (`HashTap`) xác nhận toàn vẹn bit-perfect (`md5_native` và `md5_device_raw`) tới sát ranh giới bộ đệm bộ nhớ của driver WASAPI/ASIO.
 
 ## Ghi chú an toàn khi chạy kiểm thử phần cứng (`hw-tests`)
 

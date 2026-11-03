@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Real-time ASIO session context (`AsioRtContext`), process-wide single-instance guard
-//! (`AsioInstanceGuard`), and PCM buffer configuration helper.
+//! Real-time ASIO session context (`AsioRtContext`), process-wide single-instance guard, and buffer setup.
 
 use crate::driver_registry::AsioSpecificError;
-use crate::ffi_iasio_vtable::{ASE_OK, ASIO_FALSE, AsioBufferInfo, AsioChannelInfo, IAsio};
+use crate::ffi_iasio_vtable::*;
 use crate::rt_callbacks::asio_callbacks_table;
 use crate::sample_type_mapping::device_format_matches_asio_sample_type;
-use bitmusic_engine_core::{
-    DeviceFormat, Encoding, HashTap, OutputError, OutputShared, RtRingReader, device_frame_bytes,
-    ring_frame_bytes,
-};
+use bitmusic_engine_core::*;
 use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static ASIO_INSTANCE_BUSY: AtomicBool = AtomicBool::new(false);
-
-/// Process-wide RAII guard ensuring only a single ASIO instance is open at a time.
 #[derive(Debug)]
 pub struct AsioInstanceGuard(());
-
 impl AsioInstanceGuard {
     pub fn try_acquire() -> Result<Self, AsioSpecificError> {
         ASIO_INSTANCE_BUSY
@@ -29,14 +22,11 @@ impl AsioInstanceGuard {
             .map_err(|_| AsioSpecificError::AsioBusy)
     }
 }
-
 impl Drop for AsioInstanceGuard {
     fn drop(&mut self) {
         ASIO_INSTANCE_BUSY.store(false, Ordering::Release);
     }
 }
-
-/// Real-time state owned by the active ASIO session. All buffers are pre-allocated during `open`.
 pub struct AsioRtContext {
     pub format: DeviceFormat,
     pub buffer_size: usize,
@@ -52,7 +42,6 @@ pub struct AsioRtContext {
     pub asio_ptr: *mut IAsio,
     pub supports_output_ready: bool,
 }
-
 impl AsioRtContext {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -66,101 +55,138 @@ impl AsioRtContext {
         asio_ptr: *mut IAsio,
         supports_output_ready: bool,
     ) -> Self {
-        let (dev_fb, ring_fb) = (
-            device_frame_bytes(&format),
-            ring_frame_bytes(&format).max(1),
-        );
+        let dev_fb = device_frame_bytes(&format);
+        let ring_fb = ring_frame_bytes(&format).max(1);
         let half_cap = consumer.buffer().capacity() / 2;
         let min_prime_bytes = (buffer_size * ring_fb).min(half_cap).max(ring_fb);
-        let period_bytes = buffer_size * dev_fb;
-        let init_epoch = shared.flush_epoch_req.load(Ordering::Acquire);
+        let pb = buffer_size * dev_fb;
+        let ep = shared.flush_epoch_req.load(Ordering::Acquire);
         Self {
             format,
             buffer_size,
             ch0_buffers,
             ch1_buffers,
             consumer,
-            reader: RtRingReader::new(format, 2, init_epoch),
+            reader: RtRingReader::new(format, 2, ep),
             shared,
             tap,
-            interleaved_scratch: vec![0u8; period_bytes],
-            verify_scratch: vec![0u8; period_bytes],
+            interleaved_scratch: vec![0u8; pb],
+            verify_scratch: vec![0u8; pb],
             min_prime_bytes,
             asio_ptr,
             supports_output_ready,
         }
     }
-
     pub fn check_flush_stopped(&mut self) -> bool {
         self.reader
             .check_flush(&mut self.consumer, &self.shared, self.tap.as_mut())
     }
 }
-
 pub type PcmBuffersConfig = (usize, [*mut u8; 2], [*mut u8; 2], bool);
-
-/// Validates PCM rate/channels/sampleType on `asio` and creates 2 output buffers of `preferred_size`.
-///
+pub(crate) unsafe fn call_asio_future_io(asio: *mut IAsio, selector: i32, fmt_type: i32) -> i32 {
+    let mut io = AsioIoFormat::new(fmt_type);
+    // SAFETY: `asio` is an initialized `IAsio` on the STA thread and `io` is a valid `AsioIoFormat`.
+    unsafe { ((*(*asio).lp_vtbl).future)(asio, selector, (&raw mut io).cast()) }
+}
+unsafe fn query_ch_sample_type(asio: *mut IAsio, channel: i32) -> Result<i32, OutputError> {
+    let mut ci = AsioChannelInfo {
+        channel,
+        ..Default::default()
+    };
+    // SAFETY: `asio` is valid on the STA thread and `ci` is stack-allocated.
+    let rc = unsafe { ((*(*asio).lp_vtbl).get_channel_info)(asio, &mut ci) };
+    (rc == ASE_OK)
+        .then_some(ci.sample_type)
+        .ok_or_else(|| AsioSpecificError::DriverError("getChannelInfo".into()).into())
+}
 /// # Safety
 /// `asio` must be an initialized `*mut IAsio` on the calling STA thread.
 pub unsafe fn configure_asio_pcm_buffers(
     asio: *mut IAsio,
     fmt: &DeviceFormat,
 ) -> Result<PcmBuffersConfig, OutputError> {
-    if fmt.encoding != Encoding::Pcm || fmt.channels != 2 {
+    if fmt.channels != 2 {
         return Err(OutputError::FormatNotSupported(*fmt));
     }
     // SAFETY: `asio` is an initialized `IAsio` instance on the current STA thread.
     unsafe {
         let vtbl = &*(*asio).lp_vtbl;
-        let (mut ins, mut outs) = (0i32, 0i32);
+        let (mut ins, mut outs, is_dsd) = (0, 0, fmt.encoding == Encoding::NativeDsd);
         if (vtbl.get_channels)(asio, &mut ins, &mut outs) != ASE_OK || outs < 2 {
             return Err(OutputError::FormatNotSupported(*fmt));
         }
-        for ch in 0..2 {
-            let mut ci = AsioChannelInfo {
-                channel: ch,
-                ..Default::default()
-            };
-            if (vtbl.get_channel_info)(asio, &mut ci) != ASE_OK {
-                return Err(AsioSpecificError::DriverError("getChannelInfo failed".into()).into());
-            }
-            if !device_format_matches_asio_sample_type(fmt, ci.sample_type)? {
+        if is_dsd {
+            if fmt.container_bytes != 1 || fmt.valid_bits != 8 {
                 return Err(OutputError::FormatNotSupported(*fmt));
             }
+            let _ = call_asio_future_io(asio, kAsioCanDoIoFormat, kASIODSDFormat);
+            let st = call_asio_future_io(asio, kAsioSetIoFormat, kASIODSDFormat);
+            if st != ASE_SUCCESS && st != ASE_OK {
+                return Err(AsioSpecificError::DsdIoFormatSwitchFailed { status: st }.into());
+            }
+        } else {
+            let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
+            for ch in 0..2 {
+                let st = query_ch_sample_type(asio, ch)?;
+                if !device_format_matches_asio_sample_type(fmt, st)? {
+                    return Err(OutputError::FormatNotSupported(*fmt));
+                }
+            }
         }
-        let req_rate = f64::from(fmt.rate);
+        let (req_rate, mut actual) = (f64::from(fmt.rate), 0.0f64);
         if (vtbl.can_sample_rate)(asio, req_rate) != ASE_OK {
+            let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
             return Err(OutputError::FormatNotSupported(*fmt));
         }
-        if (vtbl.set_sample_rate)(asio, req_rate) != ASE_OK {
-            return Err(AsioSpecificError::DriverError("setSampleRate failed".into()).into());
-        }
-        let mut actual = 0.0f64;
-        if (vtbl.get_sample_rate)(asio, &mut actual) != ASE_OK || (actual - req_rate).abs() > 0.5 {
-            return Err(AsioSpecificError::SampleRateMismatch {
+        let sr_ok = (vtbl.set_sample_rate)(asio, req_rate) == ASE_OK
+            && (vtbl.get_sample_rate)(asio, &mut actual) == ASE_OK
+            && (actual - req_rate).abs() <= 0.5;
+        if !sr_ok {
+            let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
+            let e = AsioSpecificError::SampleRateMismatch {
                 requested: fmt.rate,
                 actual,
-            }
-            .into());
+            };
+            return Err(e.into());
         }
-        let (mut min_s, mut max_s, mut pref_s, mut gran) = (0i32, 0i32, 0i32, 0i32);
+        let (mut min_s, mut max_s, mut pref_s, mut gran) = (0, 0, 0, 0);
         if (vtbl.get_buffer_size)(asio, &mut min_s, &mut max_s, &mut pref_s, &mut gran) != ASE_OK {
+            let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
             return Err(AsioSpecificError::DriverError("getBufferSize failed".into()).into());
         }
-        let buf_sz = if pref_s > 0 { pref_s } else { 1024 };
+        let def_sz = if is_dsd { 32_768 } else { 1024 };
+        let raw_sz = if pref_s > 0 { pref_s } else { def_sz };
+        let raw_buf_sz = if is_dsd { (raw_sz & !7).max(8) } else { raw_sz };
         let mut infos = [0, 1].map(|ch| AsioBufferInfo {
             is_input: ASIO_FALSE,
             channel_num: ch,
             buffers: [ptr::null_mut(); 2],
         });
         let cbs = asio_callbacks_table();
-        if (vtbl.create_buffers)(asio, infos.as_mut_ptr(), 2, buf_sz, &cbs) != ASE_OK {
+        if (vtbl.create_buffers)(asio, infos.as_mut_ptr(), 2, raw_buf_sz, &cbs) != ASE_OK {
+            let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
             return Err(AsioSpecificError::DriverError("createBuffers failed".into()).into());
         }
-        let out_ready = (vtbl.output_ready)(asio) == ASE_OK;
-        let ch0 = infos[0].buffers.map(|p| p.cast::<u8>());
-        let ch1 = infos[1].buffers.map(|p| p.cast::<u8>());
-        Ok((buf_sz as usize, ch0, ch1, out_ready))
+        if is_dsd {
+            for ch in 0..2 {
+                let st = query_ch_sample_type(asio, ch).unwrap_or(-1);
+                if st != ASIOSTDSDInt8MSB1 {
+                    let _ = (vtbl.dispose_buffers)(asio);
+                    let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
+                    let e = AsioSpecificError::DsdModeNotActive {
+                        actual_sample_type: st,
+                    };
+                    return Err(e.into());
+                }
+            }
+        }
+        let pf = if is_dsd {
+            (raw_buf_sz as usize) / 8
+        } else {
+            raw_buf_sz as usize
+        };
+        let b0 = infos[0].buffers.map(|p| p.cast());
+        let b1 = infos[1].buffers.map(|p| p.cast());
+        Ok((pf, b0, b1, (vtbl.output_ready)(asio) == ASE_OK))
     }
 }

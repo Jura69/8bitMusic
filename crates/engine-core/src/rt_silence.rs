@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::dop_packing::{pack_dop_ring_slices, pack_dop_silence_frames};
 use crate::format::{DeviceFormat, Encoding, device_frame_bytes, ring_frame_bytes};
 use crate::hash_tap::HashTap;
 use crate::output_shared::OutputShared;
@@ -75,31 +76,15 @@ pub fn read_ring_frames(
         dst[..s1.len()].copy_from_slice(s1);
         dst[s1.len()..bytes_needed].copy_from_slice(s2);
     } else {
-        let cb = format.container_bytes as usize;
-        let ch = format.channels as usize;
-        for f in 0..frames {
-            let m = dop_marker;
-            for c in 0..ch {
-                let ri = (f * ch + c) * 2;
-                let b0 = if ri < s1.len() {
-                    s1[ri]
-                } else {
-                    s2[ri - s1.len()]
-                };
-                let b1 = if ri + 1 < s1.len() {
-                    s1[ri + 1]
-                } else {
-                    s2[ri + 1 - s1.len()]
-                };
-                let oi = (f * ch + c) * cb;
-                if cb == 4 {
-                    dst[oi..oi + 4].copy_from_slice(&[0x00, b0, b1, m]);
-                } else {
-                    dst[oi..oi + 3].copy_from_slice(&[b0, b1, m]);
-                }
-            }
-            dop_marker = if m == 0x05 { 0xFA } else { 0x05 };
-        }
+        dop_marker = pack_dop_ring_slices(
+            s1,
+            s2,
+            format.channels as usize,
+            format.container_bytes,
+            frames,
+            dop_marker,
+            dst,
+        );
     }
     chunk.commit_all();
     dop_marker
@@ -118,21 +103,41 @@ pub fn fill_encoding_silence(
         Encoding::Pcm => dst.fill(0x00),
         Encoding::NativeDsd => dst.fill(0x69),
         Encoding::Dop => {
-            let cb = format.container_bytes as usize;
-            let ch = format.channels as usize;
-            for f in 0..frames {
-                let m = dop_marker;
-                for c in 0..ch {
-                    let oi = (f * ch + c) * cb;
-                    if cb == 4 {
-                        dst[oi..oi + 4].copy_from_slice(&[0x00, 0x69, 0x69, m]);
-                    } else {
-                        dst[oi..oi + 3].copy_from_slice(&[0x69, 0x69, m]);
-                    }
-                }
-                dop_marker = if m == 0x05 { 0xFA } else { 0x05 };
-            }
+            dop_marker = pack_dop_silence_frames(
+                format.channels as usize,
+                format.container_bytes,
+                frames,
+                dop_marker,
+                dst,
+            );
         }
     }
     dop_marker
+}
+
+/// Pushes whole frames (`fb` bytes/frame) from `src` into `producer` on the non-RT decode thread.
+/// Returns `false` if stopped before completion.
+pub fn push_slice_to_ring(
+    src: &[u8],
+    fb: usize,
+    producer: &mut rtrb::Producer<u8>,
+    shared: &OutputShared,
+    stop_flag: &std::sync::atomic::AtomicBool,
+) -> bool {
+    use std::sync::atomic::Ordering::Acquire;
+    let is_stopped = || stop_flag.load(Acquire) || shared.error_code.load(Acquire) != 0;
+    let mut written = 0usize;
+    while written < src.len() {
+        if is_stopped() {
+            return false;
+        }
+        let avail = (producer.slots() / fb).min((src.len() - written) / fb);
+        if avail == 0 {
+            std::thread::park_timeout(std::time::Duration::from_micros(500));
+        } else {
+            let _ = producer.push_entire_slice(&src[written..written + avail * fb]);
+            written += avail * fb;
+        }
+    }
+    true
 }

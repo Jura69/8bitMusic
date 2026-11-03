@@ -10,10 +10,10 @@ use std::path::Path;
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions, VerificationCheck};
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::units::Timestamp;
+use symphonia::core::units::{Duration as SymDuration, Timestamp};
 
 /// `MediaSource` wrapper that virtualizes FLAC `STREAMINFO` `sample_rate > 655_350` Hz
 /// (such as 768 kHz RFC 9639 `--lax` streams) to `384_000` Hz on bytes `18..21` so Symphonia
@@ -104,6 +104,25 @@ pub struct OpenedTrack {
     pub streaminfo_md5: Option<[u8; 16]>,
     pub initial_skip_frames: usize,
     pub max_output_frames: Option<u64>,
+}
+
+impl OpenedTrack {
+    pub fn seek_to_frame(&mut self, target_frame: u64) -> Result<usize, OutputError> {
+        let d = SymDuration::new(target_frame.saturating_add(self.initial_skip_frames as u64));
+        let target = SeekTo::Timestamp {
+            ts: self.start_ts.saturating_add(d),
+            track_id: self.track_id,
+        };
+        let r = &mut self.reader;
+        let seeked = catch_unwind(AssertUnwindSafe(|| r.seek(SeekMode::Accurate, target)))
+            .map_err(|_| OutputError::DecodePanic("panic during seek".into()))?
+            .map_err(|e| OutputError::DecodeError(e.to_string()))?;
+        self.decoder.reset();
+        Ok(seeked
+            .required_ts
+            .duration_from(seeked.actual_ts)
+            .map_or(0, |d| d.get() as usize))
+    }
 }
 
 /// Probes `path` and constructs the Symphonia `FormatReader` and `AudioDecoder`.

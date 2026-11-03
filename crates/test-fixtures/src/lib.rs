@@ -2,10 +2,14 @@
 #![forbid(unsafe_code)]
 
 pub mod aiff_writer;
+pub mod dff_writer;
+pub mod dsd_reference;
+pub mod dsf_writer;
 pub mod fixture_cache;
 pub mod flac_cli;
 pub mod matrix;
 pub mod prng;
+pub mod sigma_delta_modulator;
 pub mod signal;
 pub mod wav_writer;
 

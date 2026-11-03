@@ -31,9 +31,12 @@ pub mod sample_types {
     pub const ASIOSTInt32LSB18: AsioSampleType = 25;
     pub const ASIOSTInt32LSB20: AsioSampleType = 26;
     pub const ASIOSTInt32LSB24: AsioSampleType = 27;
-    pub const ASIOSTDSDInt8LSB1: AsioSampleType = 32;
+    pub const ASIOSTDSDInt8LSB1: AsioSampleType = 31;
     pub const ASIOSTDSDInt8MSB1: AsioSampleType = 33;
     pub const ASIOSTDSDInt8NER8: AsioSampleType = 40;
+    pub const ASIOST_DSD_INT8_LSB1: AsioSampleType = ASIOSTDSDInt8LSB1;
+    pub const ASIOST_DSD_INT8_MSB1: AsioSampleType = ASIOSTDSDInt8MSB1;
+    pub const ASIOST_DSD_INT8_NER8: AsioSampleType = ASIOSTDSDInt8NER8;
 }
 pub use sample_types::*;
 
@@ -44,6 +47,11 @@ pub mod selectors {
     pub const kAsioCanDoIoFormat: i32 = 0x2311_2004;
     pub const kASIOPCMFormat: i32 = 0;
     pub const kASIODSDFormat: i32 = 1;
+    pub const K_ASIO_SET_IO_FORMAT: i32 = kAsioSetIoFormat;
+    pub const K_ASIO_GET_IO_FORMAT: i32 = kAsioGetIoFormat;
+    pub const K_ASIO_CAN_DO_IO_FORMAT: i32 = kAsioCanDoIoFormat;
+    pub const ASIO_IO_FORMAT_PCM: i32 = kASIOPCMFormat;
+    pub const ASIO_IO_FORMAT_DSD: i32 = kASIODSDFormat;
     pub const kAsioSelectorSupported: i32 = 1;
     pub const kAsioEngineVersion: i32 = 2;
     pub const kAsioResetRequest: i32 = 3;
@@ -62,14 +70,12 @@ pub struct AsioSamples {
     pub hi: u32,
     pub lo: u32,
 }
-
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AsioTimeStamp {
     pub hi: u32,
     pub lo: u32,
 }
-
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct AsioBufferInfo {
@@ -77,7 +83,6 @@ pub struct AsioBufferInfo {
     pub channel_num: i32,
     pub buffers: [*mut c_void; 2],
 }
-
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AsioChannelInfo {
@@ -88,7 +93,6 @@ pub struct AsioChannelInfo {
     pub sample_type: AsioSampleType,
     pub name: [u8; 32],
 }
-
 #[repr(C, packed(4))]
 #[derive(Debug, Clone, Copy)]
 pub struct AsioTimeInfo {
@@ -99,7 +103,6 @@ pub struct AsioTimeInfo {
     pub flags: u32,
     pub reserved: [u8; 12],
 }
-
 #[repr(C, packed(4))]
 #[derive(Debug, Clone, Copy)]
 pub struct AsioTimeCode {
@@ -108,7 +111,6 @@ pub struct AsioTimeCode {
     pub flags: u32,
     pub future: [u8; 64],
 }
-
 #[repr(C, packed(4))]
 #[derive(Debug, Clone, Copy)]
 pub struct AsioTime {
@@ -116,7 +118,6 @@ pub struct AsioTime {
     pub time_info: AsioTimeInfo,
     pub time_code: AsioTimeCode,
 }
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct AsioCallbacks {
@@ -127,14 +128,13 @@ pub struct AsioCallbacks {
     pub buffer_switch_time_info:
         unsafe extern "C" fn(params: *mut AsioTime, index: i32, direct: AsioBool) -> *mut AsioTime,
 }
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct AsioIoFormat {
     pub format_type: i32,
     pub future: [u8; 508],
 }
-
+pub type ASIOIoFormat = AsioIoFormat;
 impl AsioIoFormat {
     #[must_use]
     pub const fn new(format_type: i32) -> Self {
@@ -144,17 +144,28 @@ impl AsioIoFormat {
         }
     }
 }
-
 #[repr(C)]
 pub struct IAsio {
     pub lp_vtbl: *const IAsioVtable,
 }
 
+type QueryIfFn = unsafe extern "system" fn(*mut IAsio, *const c_void, *mut *mut c_void) -> i32;
+type BufSizeFn =
+    unsafe extern "system" fn(*mut IAsio, *mut i32, *mut i32, *mut i32, *mut i32) -> AsioError;
+type SamplePosFn =
+    unsafe extern "system" fn(*mut IAsio, *mut AsioSamples, *mut AsioTimeStamp) -> AsioError;
+type CreateBufFn = unsafe extern "system" fn(
+    *mut IAsio,
+    *mut AsioBufferInfo,
+    i32,
+    i32,
+    *const AsioCallbacks,
+) -> AsioError;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct IAsioVtable {
-    pub query_interface:
-        unsafe extern "system" fn(*mut IAsio, *const c_void, *mut *mut c_void) -> i32,
+    pub query_interface: QueryIfFn,
     pub add_ref: unsafe extern "system" fn(*mut IAsio) -> u32,
     pub release: unsafe extern "system" fn(*mut IAsio) -> u32,
     pub init: unsafe extern "system" fn(*mut IAsio, *mut c_void) -> AsioBool,
@@ -165,31 +176,22 @@ pub struct IAsioVtable {
     pub stop: unsafe extern "system" fn(*mut IAsio) -> AsioError,
     pub get_channels: unsafe extern "system" fn(*mut IAsio, *mut i32, *mut i32) -> AsioError,
     pub get_latencies: unsafe extern "system" fn(*mut IAsio, *mut i32, *mut i32) -> AsioError,
-    pub get_buffer_size:
-        unsafe extern "system" fn(*mut IAsio, *mut i32, *mut i32, *mut i32, *mut i32) -> AsioError,
+    pub get_buffer_size: BufSizeFn,
     pub can_sample_rate: unsafe extern "system" fn(*mut IAsio, AsioSampleRate) -> AsioError,
     pub get_sample_rate: unsafe extern "system" fn(*mut IAsio, *mut AsioSampleRate) -> AsioError,
     pub set_sample_rate: unsafe extern "system" fn(*mut IAsio, AsioSampleRate) -> AsioError,
     pub get_clock_sources:
         unsafe extern "system" fn(*mut IAsio, *mut c_void, *mut i32) -> AsioError,
     pub set_clock_source: unsafe extern "system" fn(*mut IAsio, i32) -> AsioError,
-    pub get_sample_position:
-        unsafe extern "system" fn(*mut IAsio, *mut AsioSamples, *mut AsioTimeStamp) -> AsioError,
+    pub get_sample_position: SamplePosFn,
     pub get_channel_info: unsafe extern "system" fn(*mut IAsio, *mut AsioChannelInfo) -> AsioError,
-    pub create_buffers: unsafe extern "system" fn(
-        *mut IAsio,
-        *mut AsioBufferInfo,
-        i32,
-        i32,
-        *const AsioCallbacks,
-    ) -> AsioError,
+    pub create_buffers: CreateBufFn,
     pub dispose_buffers: unsafe extern "system" fn(*mut IAsio) -> AsioError,
     pub control_panel: unsafe extern "system" fn(*mut IAsio) -> AsioError,
     pub future: unsafe extern "system" fn(*mut IAsio, i32, *mut c_void) -> AsioError,
     pub output_ready: unsafe extern "system" fn(*mut IAsio) -> AsioError,
 }
 
-/// Safely reads a bounded C buffer without assuming a NUL terminator is present.
 #[must_use]
 pub fn read_bounded_cstr(bytes: &[u8]) -> String {
     let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());

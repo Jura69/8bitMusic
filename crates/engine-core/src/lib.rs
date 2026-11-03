@@ -3,6 +3,10 @@
 
 pub mod aac_gapless_trim;
 pub mod decoder_prefetch;
+pub mod dff_parser;
+pub mod dop_packing;
+pub mod dsd_decoder;
+pub mod dsf_parser;
 pub mod file_output;
 pub mod flac_stream_source;
 pub mod format;
@@ -34,6 +38,16 @@ pub use aac_gapless_trim::{
 pub use decoder_prefetch::{
     DecoderOpenHook, DecoderPrefetch, PREFETCH_THRESHOLD, PacedOutput, open_decoder_with_hook,
 };
+pub use dff_parser::{parse_dff_bytes, parse_dff_header};
+pub use dop_packing::{
+    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, is_known_dop_device, next_dop_marker,
+    pack_dop_ring_slices, pack_dop_sample, pack_dop_silence_frames, unpack_dop_sample,
+};
+pub use dsd_decoder::{
+    DSF_BLOCK_SIZE, DsdDataLayout, DsdDecoder, DsdError, DsdSourceInfo, VALID_DSD_RATES,
+    is_valid_dsd_rate,
+};
+pub use dsf_parser::{decode_dsf_block_range, parse_dsf_bytes, parse_dsf_header};
 pub use file_output::{DEFAULT_FILE_PERIOD_FRAMES, FileOutput, FileOutputMode};
 pub use format::{
     BackendKind, DeviceFormat, DsdMode, Encoding, SourceFormat, SourceKind, device_frame_bytes,
@@ -152,21 +166,15 @@ mod tests {
         let shared = std::sync::Arc::new(OutputShared::new());
         let (_prod1, cons1) = rtrb::RingBuffer::<u8>::new(64);
         let mut out_bad =
-            FileOutput::lockstep().with_dump_path("non_existent_xyz_987/sub/d.raw".into());
+            FileOutput::lockstep().with_dump_path("non_existent_987/sub/d.raw".into());
+        let sh1 = std::sync::Arc::clone(&shared);
         let err = out_bad
-            .open(
-                &fmt,
-                cons1,
-                std::sync::Arc::clone(&shared),
-                OpenOptions::default(),
-            )
+            .open(&fmt, cons1, sh1, OpenOptions::default())
             .expect_err("open must fail");
         assert!(matches!(err.error, OutputError::IoError(_)));
 
         let (mut prod2, cons2) = rtrb::RingBuffer::<u8>::new(64);
-        prod2
-            .push_entire_slice(&[0x11u8; 32])
-            .expect("push 8 frames");
+        prod2.push_entire_slice(&[0x11u8; 32]).expect("push");
         let mut out_fail = FileOutput::lockstep()
             .with_period_frames(4)
             .with_dump_writer(Box::new(FailingSecondWrite(0)));

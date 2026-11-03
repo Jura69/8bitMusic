@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::format::{DeviceFormat, SourceFormat, ring_capacity_one_second, ring_frame_bytes};
+use crate::dop_packing::is_known_dop_device;
+use crate::format::{
+    DeviceFormat, Encoding, SourceFormat, ring_capacity_one_second, ring_frame_bytes,
+};
 use crate::negotiate::{Candidate, NegotiateCtx, negotiate};
 use crate::output::{AudioOutput, OpenOptions, OutputError};
 use crate::pcm_decoder::PcmDecoder;
@@ -15,10 +18,15 @@ use std::time::Instant;
 
 impl<O: AudioOutput> PlayerCore<O> {
     pub fn negotiate_for_source(&mut self, src: &SourceFormat) -> Result<Candidate, OutputError> {
+        let dev_dop = self
+            .opts
+            .device_id
+            .as_deref()
+            .is_some_and(is_known_dop_device);
         let ctx = NegotiateCtx {
             backend: self.opts.backend,
             dsd_mode: self.opts.dsd_mode,
-            dop_enabled_for_device: self.opts.dop_enabled_for_device,
+            dop_enabled_for_device: self.opts.dop_enabled_for_device || dev_dop,
         };
         let cands = negotiate(src, &ctx).map_err(|e| OutputError::BackendError(e.to_string()))?;
         let mut last_err = None;
@@ -29,11 +37,8 @@ impl<O: AudioOutput> PlayerCore<O> {
                 Err(e) => last_err = Some(e),
             }
         }
-        Err(last_err.unwrap_or_else(|| {
-            OutputError::BackendError("no candidate supported by output".into())
-        }))
+        Err(last_err.unwrap_or_else(|| OutputError::BackendError("no candidate supported".into())))
     }
-
     pub fn start_track_in_new_session(
         &mut self,
         q_idx: usize,
@@ -42,12 +47,10 @@ impl<O: AudioOutput> PlayerCore<O> {
         seek_frame: u64,
         reopen_t0: Option<Instant>,
     ) -> Result<(), OutputError> {
+        let hook = self.opts.decoder_open_hook.as_ref();
         let mut dec = match initial_decoder {
             Some(d) => d,
-            None => {
-                self.prefetch
-                    .take_or_open(&track, true, self.opts.decoder_open_hook.as_ref())?
-            }
+            None => self.prefetch.take_or_open(&track, true, hook)?,
         };
         if seek_frame > 0 {
             dec.seek_to_frame(seek_frame)?;
@@ -63,34 +66,36 @@ impl<O: AudioOutput> PlayerCore<O> {
             .open(&cand.format, cons, Arc::clone(&self.shared), open_opts)
             .map_err(|f| f.error)?;
         (self.output_open, self.draining_eof) = (true, false);
-        self.current_device_format = Some(cand.format);
-        self.current_native_bits = src_fmt.native_pcm_bits();
+        (self.current_device_format, self.current_native_bits) =
+            (Some(cand.format), src_fmt.native_pcm_bits());
         let caps = self.output.volume_caps();
         self.output.start()?;
         if let Some(t0) = reopen_t0 {
             let gap_ms = t0.elapsed().as_millis() as u64;
-            self.emit_event(PlayerEvent::FormatReopened {
+            let ev = PlayerEvent::FormatReopened {
                 gap_ms,
                 format: cand.format,
-            });
+            };
+            self.emit_event(ev);
         }
-        let total_f = dec.total_frames();
-        self.boundaries.reset_for_session(
-            self.shared.data_frames.load(Acquire),
-            self.shared.underruns.load(Acquire),
-        );
+        let total_f = dec.total_stream_frames(&cand.format);
+        let is_dop = cand.format.encoding == Encoding::Dop && dec.dsd_info().is_some();
+        let seek_sf = if is_dop { seek_frame / 2 } else { seek_frame };
+        let dfb = self.shared.data_frames.load(Acquire);
+        let u = self.shared.underruns.load(Acquire);
+        self.boundaries.reset_for_session(dfb, u);
         self.boundaries.record_boundary(TrackBoundary {
             track_id: track.id,
             queue_index: q_idx,
             stream_frame_start: 0,
-            track_frame_offset: seek_frame,
+            track_frame_offset: seek_sf,
             duration_frames: total_f,
             source_format: src_fmt,
             device_format: cand.format,
             bit_perfect_possible: cand.bit_perfect_possible,
             underruns: 0,
         });
-        self.session_frames_queued = total_f.unwrap_or(0).saturating_sub(seek_frame);
+        self.session_frames_queued = total_f.unwrap_or(0).saturating_sub(seek_sf);
         self.sync_shared_boundaries();
         let (pos_ms, dur_ms) = self.boundaries.position_and_duration_ms(&self.shared);
         let bp = self
@@ -104,23 +109,24 @@ impl<O: AudioOutput> PlayerCore<O> {
             (s.backend, s.bit_perfect, s.volume_caps) = (self.opts.backend, bp, caps);
         }
         self.emit_event(PlayerEvent::VolumeCapsChanged(caps));
-        self.emit_event(PlayerEvent::TrackChanged {
+        let ev = PlayerEvent::TrackChanged {
             track_id: track.id,
             index: q_idx,
-        });
+        };
+        self.emit_event(ev);
         self.emit_event(PlayerEvent::BitPerfectChanged(bp));
         self.emit_event(PlayerEvent::StateChanged(PlayerState::Playing));
+        let (tx, sh) = (self.ctrl_tx.clone(), Arc::clone(&self.shared));
         self.worker = Some(SessionDecodeWorker::spawn(
             track.id,
             dec,
             cand.format,
             prod,
-            Arc::clone(&self.shared),
-            self.ctrl_tx.clone(),
+            sh,
+            tx,
         )?);
         Ok(())
     }
-
     pub fn handle_track_eof(
         &mut self,
         track_id: TrackId,
@@ -144,7 +150,8 @@ impl<O: AudioOutput> PlayerCore<O> {
             && src_fmt.native_pcm_bits() == self.current_native_bits;
 
         if same_fmt && let Some(w) = &self.worker {
-            let (start_sf, total_f) = (self.session_frames_queued, next_dec.total_frames());
+            let start_sf = self.session_frames_queued;
+            let total_f = next_dec.total_stream_frames(&cand.format);
             self.boundaries.record_boundary(TrackBoundary {
                 track_id: next_track.id,
                 queue_index: next_idx,
@@ -168,19 +175,18 @@ impl<O: AudioOutput> PlayerCore<O> {
                 .boundaries
                 .track_bit_perfect(next_track.id, &self.shared)
                 .unwrap_or_default();
-            self.emit_event(PlayerEvent::TrackChanged {
+            let ev = PlayerEvent::TrackChanged {
                 track_id: next_track.id,
                 index: next_idx,
-            });
+            };
+            self.emit_event(ev);
             self.emit_event(PlayerEvent::BitPerfectChanged(bp));
             return Ok(());
         }
-
         let reopen_t0 = self.drain_and_close_for_reopen();
         self.shared_state.reopen_count.fetch_add(1, Relaxed);
         self.start_track_in_new_session(next_idx, next_track, Some(next_dec), 0, Some(reopen_t0))
     }
-
     pub fn create_ring(&self, fmt: &DeviceFormat) -> (rtrb::Producer<u8>, rtrb::Consumer<u8>) {
         let (one_sec, fb) = (ring_capacity_one_second(fmt), ring_frame_bytes(fmt).max(1));
         let ms = self.opts.ring_duration.as_millis().max(20) as usize;

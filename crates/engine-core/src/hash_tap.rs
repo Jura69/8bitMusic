@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::dop_packing::{DOP_MARKER_EVEN, next_dop_marker, unpack_dop_sample};
 use crate::format::{DeviceFormat, Encoding, device_frame_bytes};
 use crate::output::TapReport;
 use md5::{Digest, Md5};
@@ -24,7 +25,6 @@ impl HashTap {
     pub fn new(format: DeviceFormat) -> Self {
         Self::with_native_bits(format, format.valid_bits)
     }
-
     #[must_use]
     pub fn with_native_bits(format: DeviceFormat, native_bits: u8) -> Self {
         Self {
@@ -37,17 +37,13 @@ impl HashTap {
             marker_violations: 0,
             silence_inside_data: 0,
             trailing_drain_silence: 0,
-            expected_dop_marker: 0x05,
+            expected_dop_marker: DOP_MARKER_EVEN,
         }
     }
-
-    /// Resets the tap for a new segment (called on flush/seek).
     #[inline]
     pub fn reset(&mut self) {
         *self = Self::with_native_bits(self.format, self.native_bits);
     }
-
-    /// Inspects `frames` of non-silence audio data after driver write succeeds.
     #[inline]
     pub fn record_data_frames(&mut self, bytes: &[u8], frames: usize) -> (u64, u64) {
         let fb = device_frame_bytes(&self.format);
@@ -94,10 +90,8 @@ impl HashTap {
     #[inline]
     fn inspect_frames(&mut self, slice: &[u8], is_data: bool) -> (u64, u64) {
         let (mut pad_v, mut mark_v) = (0u64, 0u64);
-        let (ch, cb) = (
-            self.format.channels as usize,
-            self.format.container_bytes as usize,
-        );
+        let ch = self.format.channels as usize;
+        let cb = self.format.container_bytes as usize;
         match self.format.encoding {
             Encoding::Pcm if matches!(cb, 2..=4) => {
                 let c_bits = (cb * 8) as u8;
@@ -133,16 +127,18 @@ impl HashTap {
             }
             Encoding::Pcm => {}
             Encoding::Dop => {
+                let (n_ch, mut older, mut newer) = (ch.min(8), [0u8; 8], [0u8; 8]);
                 for frame in slice.chunks_exact(cb * ch) {
                     let expected = self.expected_dop_marker;
-                    for s in frame.chunks_exact(cb) {
-                        pad_v += u64::from(cb == 4 && s[0] != 0);
-                        mark_v += u64::from(s[cb - 1] != expected);
-                        if is_data {
-                            self.md5_native.update([s[cb - 2], s[cb - 3]]);
-                        }
+                    for (c, s) in frame.chunks_exact(cb).take(n_ch).enumerate() {
+                        let (o, n, pv, mv) = unpack_dop_sample(s, cb as u8, expected);
+                        (pad_v, mark_v, older[c], newer[c]) = (pad_v + pv, mark_v + mv, o, n);
                     }
-                    self.expected_dop_marker = if expected == 0x05 { 0xFA } else { 0x05 };
+                    if is_data {
+                        self.md5_native.update(&older[..n_ch]);
+                        self.md5_native.update(&newer[..n_ch]);
+                    }
+                    self.expected_dop_marker = next_dop_marker(expected);
                 }
             }
             Encoding::NativeDsd if is_data => self.md5_native.update(slice),
@@ -150,7 +146,6 @@ impl HashTap {
         }
         (pad_v, mark_v)
     }
-
     #[must_use]
     pub fn report(&self) -> TapReport {
         TapReport {
@@ -185,8 +180,10 @@ mod tests {
         let (r24, r32) = (t24.report(), t32.report());
         assert_eq!((r24.md5_native, r32.md5_native), (exp20, exp20));
         t24.record_data_frames(&[0xF1, 0xFF, 0xFF], 1);
-        assert_eq!(t24.report().padding_violations, 1);
-        assert_eq!(r32.padding_violations, 0);
+        assert_eq!(
+            (t24.report().padding_violations, r32.padding_violations),
+            (1, 0)
+        );
         let mut t12 = HashTap::with_native_bits(fmt(2, 16), 12);
         let mut t8 = HashTap::with_native_bits(fmt(2, 16), 8);
         t12.record_data_frames(&[0xF0, 0xFF, 0x34, 0x12], 2);

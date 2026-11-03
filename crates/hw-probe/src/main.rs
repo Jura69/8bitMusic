@@ -16,6 +16,9 @@ pub enum ProbeCommand {
     AsioInfo {
         driver: Option<String>,
     },
+    AsioDsd {
+        driver: Option<String>,
+    },
     Play {
         device_id: Option<String>,
         file: PathBuf,
@@ -47,7 +50,7 @@ fn parse_single_opt(args: &[String], flag: &str, cmd: &str) -> Result<Option<Str
 pub fn parse_args(args: &[String]) -> Result<ProbeCommand, String> {
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err(
-            "usage: bitmusic-hw-probe <list | wasapi-formats [--device ID] | asio-info [--driver NAME] | play --file PATH [--device ID] [--container 24|32] [--hash] [--allow-loud]>".into(),
+            "usage: bitmusic-hw-probe <list | wasapi-formats [--device ID] | asio-info [--driver NAME] | asio-dsd [--driver NAME] | play --file PATH [--device ID] [--container 24|32] [--hash] [--allow-loud]>".into(),
         );
     };
     match cmd {
@@ -56,6 +59,9 @@ pub fn parse_args(args: &[String]) -> Result<ProbeCommand, String> {
             device_id: parse_single_opt(args, "--device", cmd)?,
         }),
         "asio-info" => Ok(ProbeCommand::AsioInfo {
+            driver: parse_single_opt(args, "--driver", cmd)?,
+        }),
+        "asio-dsd" => Ok(ProbeCommand::AsioDsd {
             driver: parse_single_opt(args, "--driver", cmd)?,
         }),
         "play" => {
@@ -99,6 +105,7 @@ pub fn run_cli(args: &[String]) -> Result<(), String> {
             wasapi_commands::cmd_wasapi_formats(device_id.as_deref())
         }
         ProbeCommand::AsioInfo { driver } => asio_commands::cmd_asio_info(driver.as_deref()),
+        ProbeCommand::AsioDsd { driver } => asio_commands::cmd_asio_dsd(driver.as_deref()),
         ProbeCommand::Play {
             device_id,
             file,
@@ -128,7 +135,7 @@ mod tests {
     };
 
     #[test]
-    fn cli_parses_list_formats_asio_info_and_play_arguments() {
+    fn cli_parses_list_formats_asio_info_asio_dsd_and_play_arguments() {
         assert_eq!(parse_args(&["list".into()]).unwrap(), ProbeCommand::List);
         let wf = ["wasapi-formats", "--device", "dev1"].map(String::from);
         assert_eq!(
@@ -141,6 +148,13 @@ mod tests {
         assert_eq!(
             parse_args(&ai).unwrap(),
             ProbeCommand::AsioInfo {
+                driver: Some("ONIX_XI1 ASIO".into())
+            }
+        );
+        let ad = ["asio-dsd", "--driver", "ONIX_XI1 ASIO"].map(String::from);
+        assert_eq!(
+            parse_args(&ad).unwrap(),
+            ProbeCommand::AsioDsd {
                 driver: Some("ONIX_XI1 ASIO".into())
             }
         );

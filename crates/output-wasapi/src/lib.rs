@@ -9,6 +9,7 @@ pub mod exclusive_format;
 pub mod exclusive_output;
 pub mod render_thread;
 
+pub use bitmusic_engine_core::is_known_dop_device as is_known_dop_endpoint;
 pub use device_enumeration::{
     EXCLUSIVE_MODE_NOT_ALLOWED, EndpointVolumeInfo, WRONG_COM_APARTMENT, WasapiDeviceInfo,
     ensure_mta, list_render_devices, open_render_device, query_endpoint_volume,

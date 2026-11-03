@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::format::{
-    DeviceFormat, DsdMode, SourceFormat, ring_capacity_one_second, ring_frame_bytes,
+    BackendKind, DeviceFormat, DsdMode, SourceFormat, ring_capacity_one_second, ring_frame_bytes,
 };
 use crate::negotiate::{Candidate, NegotiateCtx, negotiate};
 use crate::output::{AudioOutput, OpenOptions, OutputError, SessionReport};
@@ -79,9 +79,15 @@ pub(crate) fn select_supported_candidate<O: AudioOutput>(
     src_fmt: &SourceFormat,
     output: &mut O,
 ) -> Result<Candidate, OutputError> {
+    let backend = output.backend();
+    let dsd_mode = if backend == BackendKind::Asio {
+        DsdMode::Native
+    } else {
+        DsdMode::Dop
+    };
     let ctx = NegotiateCtx {
-        backend: output.backend(),
-        dsd_mode: DsdMode::Dop,
+        backend,
+        dsd_mode,
         dop_enabled_for_device: true,
     };
     negotiate(src_fmt, &ctx)
