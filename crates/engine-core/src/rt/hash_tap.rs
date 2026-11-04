@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::codec::dop_packing::{DOP_MARKER_EVEN, next_dop_marker, unpack_dop_sample};
-use crate::contract::format::{DeviceFormat, Encoding, device_frame_bytes};
+use crate::codec::dop_packing::DOP_MARKER_EVEN;
+use crate::contract::format::{DeviceFormat, device_frame_bytes};
 use crate::contract::output::TapReport;
 use md5::{Digest, Md5};
+
+mod inspect;
 
 /// Real-time safe verification tap that inspects committed driver bytes without allocations or locks.
 #[derive(Debug, Clone)]
@@ -50,7 +52,7 @@ impl HashTap {
         if fb == 0 || frames == 0 {
             return (0, 0);
         }
-        let slice = &bytes[..frames.saturating_mul(fb).min(bytes.len())];
+        let slice = prefix(bytes, frames.saturating_mul(fb));
         if self.data_frames > 0 && self.trailing_drain_silence > 0 {
             self.silence_inside_data += self.trailing_drain_silence;
             self.trailing_drain_silence = 0;
@@ -75,7 +77,7 @@ impl HashTap {
         if fb == 0 || frames == 0 {
             return (0, 0);
         }
-        let slice = &bytes[..frames.saturating_mul(fb).min(bytes.len())];
+        let slice = prefix(bytes, frames.saturating_mul(fb));
         if is_streaming_underrun {
             self.silence_inside_data += frames as u64;
         } else if self.data_frames > 0 {
@@ -87,65 +89,6 @@ impl HashTap {
         (pad_v, mark_v)
     }
 
-    #[inline]
-    fn inspect_frames(&mut self, slice: &[u8], is_data: bool) -> (u64, u64) {
-        let (mut pad_v, mut mark_v) = (0u64, 0u64);
-        let ch = self.format.channels as usize;
-        let cb = self.format.container_bytes as usize;
-        match self.format.encoding {
-            Encoding::Pcm if matches!(cb, 2..=4) => {
-                let c_bits = (cb * 8) as u8;
-                let pad_bits = c_bits - self.native_bits.clamp(1, c_bits);
-                if pad_bits == 0 {
-                    if is_data {
-                        self.md5_native.update(slice);
-                    }
-                } else {
-                    let n_bytes = ((c_bits - pad_bits) as usize).div_ceil(8);
-                    let (pad_mask, mut batch, mut bpos) = ((1i32 << pad_bits) - 1, [0u8; 256], 0);
-                    for s in slice.chunks_exact(cb) {
-                        let c_val = match cb {
-                            2 => i16::from_le_bytes([s[0], s[1]]) as i32,
-                            3 => i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8,
-                            _ => i32::from_le_bytes([s[0], s[1], s[2], s[3]]),
-                        };
-                        pad_v += u64::from((c_val & pad_mask) != 0);
-                        if is_data {
-                            if bpos + n_bytes > batch.len() {
-                                self.md5_native.update(&batch[..bpos]);
-                                bpos = 0;
-                            }
-                            let le = (c_val >> pad_bits).to_le_bytes();
-                            batch[bpos..bpos + n_bytes].copy_from_slice(&le[..n_bytes]);
-                            bpos += n_bytes;
-                        }
-                    }
-                    if bpos > 0 {
-                        self.md5_native.update(&batch[..bpos]);
-                    }
-                }
-            }
-            Encoding::Pcm => {}
-            Encoding::Dop => {
-                let (n_ch, mut older, mut newer) = (ch.min(8), [0u8; 8], [0u8; 8]);
-                for frame in slice.chunks_exact(cb * ch) {
-                    let expected = self.expected_dop_marker;
-                    for (c, s) in frame.chunks_exact(cb).take(n_ch).enumerate() {
-                        let (o, n, pv, mv) = unpack_dop_sample(s, cb as u8, expected);
-                        (pad_v, mark_v, older[c], newer[c]) = (pad_v + pv, mark_v + mv, o, n);
-                    }
-                    if is_data {
-                        self.md5_native.update(&older[..n_ch]);
-                        self.md5_native.update(&newer[..n_ch]);
-                    }
-                    self.expected_dop_marker = next_dop_marker(expected);
-                }
-            }
-            Encoding::NativeDsd if is_data => self.md5_native.update(slice),
-            Encoding::NativeDsd => {}
-        }
-        (pad_v, mark_v)
-    }
     #[must_use]
     pub fn report(&self) -> TapReport {
         TapReport {
@@ -159,9 +102,16 @@ impl HashTap {
     }
 }
 
+/// `bytes[..n]`, or all of `bytes` when `n` is larger (callers clamp `n` to the length).
+#[inline]
+fn prefix(bytes: &[u8], n: usize) -> &[u8] {
+    bytes.split_at_checked(n).map_or(bytes, |(head, _)| head)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::format::Encoding;
 
     #[test]
     fn odd_bit_md5_native_and_padding_violations() {

@@ -5,14 +5,10 @@
 
 use crate::rt::render_session::{RtOpenRequest, RtSession, is_device_invalidated_error};
 use bitmusic_engine_core::{
-    HashTap, OutputErrorFlags, OutputShared, PeriodSummary, RtRingReader, RtState,
-    device_frame_bytes, ring_frame_bytes,
+    HashTap, OutputErrorFlags, OutputShared, PeriodSummary, RtRingReader, RtState, ring_frame_bytes,
 };
 use std::sync::atomic::Ordering::{Acquire, Relaxed};
 use wasapi::{AudioClient, WasapiError};
-use windows::Win32::System::Threading::{
-    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
-};
 
 /// Pulls the next period (data or encoding-appropriate silence) into `scratch` without COM.
 pub fn prepare_next_period(
@@ -66,7 +62,13 @@ fn stop_and_reset(c: &AudioClient, st: &mut bool, to: &mut u32) {
     }
 }
 
-pub(crate) fn run_rt_loop(ses: RtSession, req: &mut RtOpenRequest) -> Option<HashTap> {
+/// Runs the exclusive-mode period loop until shutdown. `buf` is the pre-allocated period
+/// scratch (`pf * device_frame_bytes`); the caller owns thread setup such as MMCSS.
+pub(crate) fn run_rt_loop(
+    ses: RtSession,
+    req: &mut RtOpenRequest,
+    buf: Vec<u8>,
+) -> Option<HashTap> {
     let nb = req.opts.native_bits.unwrap_or(req.format.valid_bits);
     let ht = req.opts.hash_tap;
     let ring_fb = ring_frame_bytes(&req.format).max(1);
@@ -74,13 +76,9 @@ pub(crate) fn run_rt_loop(ses: RtSession, req: &mut RtOpenRequest) -> Option<Has
     let mut ctx = RtCtx {
         r: RtRingReader::new(req.format, 2, req.shared.flush_epoch_req.load(Acquire)),
         t: ht.then(|| HashTap::with_native_bits(req.format, nb)),
-        buf: vec![0u8; ses.pf * device_frame_bytes(&req.format)],
+        buf,
         mp: (ses.pf * ring_fb).min(cap).max(ring_fb),
     };
-    let mut task_idx: u32 = 0;
-    let pro = windows::core::w!("Pro Audio");
-    // SAFETY: `pro` is a static null-terminated UTF-16 literal; `task_idx` is a valid mutable `u32`.
-    let mmcss = unsafe { AvSetMmThreadCharacteristicsW(pro, &mut task_idx) }.ok();
     let period_ms = ((ses.pf as u64 * 1000) / u64::from(req.format.rate.max(1))).max(1) as u32;
     let wait_ms = (2 * period_ms).clamp(4, 100);
     let (mut started, mut timeouts) = (false, 0u32);
@@ -136,9 +134,5 @@ pub(crate) fn run_rt_loop(ses: RtSession, req: &mut RtOpenRequest) -> Option<Has
         }
     }
     stop_and_reset(&ses.client, &mut started, &mut timeouts);
-    if let Some(h) = mmcss {
-        // SAFETY: `h` is a valid MMCSS handle returned by `AvSetMmThreadCharacteristicsW` on this thread.
-        let _ = unsafe { AvRevertMmThreadCharacteristics(h) };
-    }
     ctx.t
 }

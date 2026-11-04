@@ -4,6 +4,7 @@
 //! `contract` only.
 
 pub mod aac_gapless_trim;
+pub mod dop_frame_packing;
 pub mod dop_packing;
 pub mod pcm_buffer_pack;
 pub mod sample_packing;

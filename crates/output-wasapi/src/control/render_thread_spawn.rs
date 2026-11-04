@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Spawns the dedicated WASAPI RT thread: initializes the exclusive session on that thread,
-//! reports the open result back, then hands control to the RT render loop.
+//! reports the open result back, allocates the period scratch, joins the MMCSS "Pro Audio"
+//! class, then hands control to the RT render loop.
 
 use crate::control::exclusive_output::init_exclusive_session;
 use crate::rt::render_loop::run_rt_loop;
 use crate::rt::render_session::RtOpenRequest;
-use bitmusic_engine_core::{HashTap, OpenFailure, VolumeCaps};
+use bitmusic_engine_core::{HashTap, OpenFailure, VolumeCaps, device_frame_bytes};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
+use windows::Win32::System::Threading::{
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
+};
 
 pub(crate) fn spawn_wasapi_rt_thread(
     req: RtOpenRequest,
@@ -48,5 +52,15 @@ fn run_rt_thread(
         return None;
     }
     drop(open_tx);
-    run_rt_loop(ses, &mut req)
+    let buf = vec![0u8; ses.pf * device_frame_bytes(&req.format)];
+    let mut task_idx: u32 = 0;
+    let pro = windows::core::w!("Pro Audio");
+    // SAFETY: `pro` is a static null-terminated UTF-16 literal; `task_idx` is a valid mutable `u32`.
+    let mmcss = unsafe { AvSetMmThreadCharacteristicsW(pro, &mut task_idx) }.ok();
+    let tap = run_rt_loop(ses, &mut req, buf);
+    if let Some(h) = mmcss {
+        // SAFETY: `h` is a valid MMCSS handle returned by `AvSetMmThreadCharacteristicsW` on this thread.
+        let _ = unsafe { AvRevertMmThreadCharacteristics(h) };
+    }
+    tap
 }

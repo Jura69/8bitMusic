@@ -73,3 +73,23 @@ pub(crate) fn protected_list(repo: &Repo) -> Vec<Violation> {
         })
         .collect()
 }
+
+/// The root `clippy.toml` keeps every disallowed path the RT zones rely on.
+pub fn clippy_toml_entries(repo: &Repo) -> Vec<Violation> {
+    let required = &repo.manifest.lint_config.clippy_toml_required;
+    if required.is_empty() {
+        return Vec::new();
+    }
+    let text = std::fs::read_to_string(repo.root.join("clippy.toml")).unwrap_or_default();
+    required
+        .iter()
+        .filter(|p| !text.contains(&format!("path = \"{p}\"")))
+        .map(|p| {
+            v(
+                "clippy.toml",
+                format!("thiếu mục disallowed `{p}`"),
+                "khôi phục mục RT đã xóa",
+            )
+        })
+        .collect()
+}

@@ -19,6 +19,7 @@ pub mod rules_ddl;
 pub mod rules_eslint;
 pub mod rules_hearing;
 pub mod rules_layering;
+pub mod rules_rt_lint_attributes;
 pub mod rules_tauri;
 pub mod rules_text;
 pub mod rust_paths;
@@ -54,6 +55,8 @@ pub const RULES: &[&str] = &[
     "hearing_threshold_pinned",
     "tauri_command_registration",
     "app_output_import_confined",
+    "zone_lint_attributes",
+    "rt_functions_marked",
     "exception_still_needed",
 ];
 
@@ -135,6 +138,8 @@ pub fn check(repo: &Repo, rule: &str) -> Vec<Violation> {
         "hearing_safety" => rules_hearing::hearing_safety(repo),
         "tauri_command_registration" => rules_tauri::tauri_command_registration(repo),
         "app_output_import_confined" => rules_layering::app_output_import_confined(repo),
+        "zone_lint_attributes" => rules_rt_lint_attributes::zone_lint_attributes(repo),
+        "rt_functions_marked" => rules_rt_lint_attributes::rt_functions_marked(repo),
         // `hearing_threshold_pinned` needs the fixture generators (dev-dependency) and runs
         // from `tests/`; `exception_still_needed` is computed by `exception_violations`.
         "hearing_threshold_pinned" | "exception_still_needed" => Vec::new(),

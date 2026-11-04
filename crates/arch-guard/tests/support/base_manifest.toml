@@ -4,6 +4,7 @@ spdx = "// SPDX-License-Identifier: GPL-3.0-or-later"
 max_lines = 200
 expect_controlled_zones = ["rt", "codec"]
 token_scan_exclude = ["crates/arch-guard/**"]
+rt_lint_block = "cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::disallowed_methods))"
 
 [[crate]]
 name = "demo"

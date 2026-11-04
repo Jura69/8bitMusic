@@ -1,0 +1,48 @@
+# Clippy configuration for the whole workspace (the only clippy.toml allowed; a nested one
+# would replace this file entirely — arch-guard `lint_config_intact` rejects it).
+#
+# The disallowed_* lists below are inert by default: `Cargo.toml` sets disallowed_methods,
+# disallowed_types and disallowed_macros to "allow". Real-time zones (`rt/mod.rs`) and the
+# functions listed as `[[rt_function]]` in crates/arch-guard/architecture.toml deny them again,
+# so these calls are compile errors exactly on the render/callback path (AGENTS.md §2).
+
+# `String::from` cannot be listed (it is the `From` trait impl, not an inherent method);
+# the counting-allocator tests cover it.
+disallowed-methods = [
+  { path = "std::vec::Vec::new", reason = "RT: no heap allocation on the render/callback path" },
+  { path = "std::vec::Vec::with_capacity", reason = "RT: no heap allocation on the render/callback path" },
+  { path = "std::vec::Vec::push", reason = "RT, siết thêm: cấp phát ẩn khi vượt capacity" },
+  { path = "std::vec::Vec::resize", reason = "RT, siết thêm: cấp phát ẩn khi tăng kích thước" },
+  { path = "std::vec::Vec::reserve", reason = "RT, siết thêm: cấp phát ẩn" },
+  { path = "std::vec::Vec::extend_from_slice", reason = "RT, siết thêm: cấp phát ẩn khi vượt capacity" },
+  { path = "std::boxed::Box::new", reason = "RT: no heap allocation on the render/callback path" },
+  { path = "std::string::String::new", reason = "RT: no heap allocation on the render/callback path" },
+  { path = "slice::to_vec", reason = "RT, siết thêm: cấp phát ẩn" },
+  { path = "std::string::ToString::to_string", reason = "RT, siết thêm: cấp phát ẩn" },
+  { path = "std::borrow::ToOwned::to_owned", reason = "RT, siết thêm: cấp phát ẩn" },
+  { path = "std::iter::Iterator::collect", reason = "RT, siết thêm: cấp phát ẩn" },
+  { path = "std::fs::File::open", reason = "RT: no I/O on the render/callback path" },
+  { path = "std::fs::File::create", reason = "RT: no I/O on the render/callback path" },
+  { path = "std::fs::read", reason = "RT: no I/O on the render/callback path" },
+  { path = "std::fs::write", reason = "RT: no I/O on the render/callback path" },
+  { path = "std::thread::spawn", reason = "RT: no thread creation on the render/callback path" },
+]
+
+disallowed-types = [
+  { path = "std::sync::Mutex", reason = "RT: no locks; use rtrb or atomics in OutputShared" },
+  { path = "std::sync::RwLock", reason = "RT: no locks; use rtrb or atomics in OutputShared" },
+  { path = "std::sync::Condvar", reason = "RT: no blocking waits on the render/callback path" },
+  { path = "std::sync::mpsc::Sender", reason = "RT: control messages go through rtrb only" },
+  { path = "std::sync::mpsc::Receiver", reason = "RT: control messages go through rtrb only" },
+  { path = "std::sync::mpsc::SyncSender", reason = "RT: control messages go through rtrb only" },
+]
+
+disallowed-macros = [
+  { path = "std::format", reason = "RT: allocates" },
+  { path = "std::vec", reason = "RT: allocates" },
+  { path = "std::println", reason = "RT: I/O" },
+  { path = "std::eprintln", reason = "RT: I/O" },
+  { path = "std::print", reason = "RT: I/O" },
+  { path = "std::eprint", reason = "RT: I/O" },
+  { path = "std::dbg", reason = "RT: I/O" },
+]

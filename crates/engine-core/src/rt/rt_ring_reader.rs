@@ -3,6 +3,7 @@
 use crate::contract::format::{DeviceFormat, device_frame_bytes, ring_frame_bytes};
 use crate::contract::output_shared::OutputShared;
 use crate::rt::hash_tap::HashTap;
+use crate::rt::rt_bytes::sub_mut;
 pub use crate::rt::rt_silence::PeriodSummary;
 use crate::rt::rt_silence::{commit_period_to_tap, fill_encoding_silence, read_ring_frames};
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
@@ -100,7 +101,7 @@ impl RtRingReader {
         }
         let pf = dst.len() / dev_fb;
         if shared.dsd_pause_silence.load(Acquire) {
-            self.fill_silence(&mut dst[..pf * dev_fb], pf);
+            self.fill_silence(sub_mut(dst, 0, pf * dev_fb), pf);
             shared.frames_played.fetch_add(pf as u64, Relaxed);
             return PeriodSummary::new(0, pf, false);
         }
@@ -116,7 +117,7 @@ impl RtRingReader {
             } else if shared.eos.load(Acquire) {
                 self.state = RtState::Draining;
             } else {
-                self.fill_silence(&mut dst[..pf * dev_fb], pf);
+                self.fill_silence(sub_mut(dst, 0, pf * dev_fb), pf);
                 shared.priming_frames.fetch_add(pf as u64, Relaxed);
                 shared.frames_played.fetch_add(pf as u64, Relaxed);
                 return PeriodSummary::new(0, pf, false);
@@ -126,7 +127,7 @@ impl RtRingReader {
         if self.state == RtState::Streaming {
             let n = avail.min(pf);
             if n > 0 {
-                let slice = &mut dst[..n * dev_fb];
+                let slice = sub_mut(dst, 0, n * dev_fb);
                 self.dop_marker =
                     read_ring_frames(&self.format, consumer, slice, n, self.dop_marker);
                 self.stream_frames_emitted = self.stream_frames_emitted.saturating_add(n as u64);
@@ -135,7 +136,7 @@ impl RtRingReader {
             let missing = pf - n;
             let mut underrun = false;
             if missing > 0 {
-                self.fill_silence(&mut dst[n * dev_fb..pf * dev_fb], missing);
+                self.fill_silence(sub_mut(dst, n * dev_fb, pf * dev_fb), missing);
                 let empty = (consumer.slots() / ring_fb) == 0;
                 if !force_underrun && shared.eos.load(Acquire) && empty {
                     self.state = RtState::Draining;
@@ -153,7 +154,7 @@ impl RtRingReader {
             return PeriodSummary::new(n, missing, underrun);
         }
 
-        self.fill_silence(&mut dst[..pf * dev_fb], pf);
+        self.fill_silence(sub_mut(dst, 0, pf * dev_fb), pf);
         if self.drain_periods_remaining > 0 {
             self.drain_periods_remaining -= 1;
             if self.drain_periods_remaining == 0 {

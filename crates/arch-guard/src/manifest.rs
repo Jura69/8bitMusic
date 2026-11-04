@@ -52,6 +52,9 @@ pub struct Meta {
     pub expect_controlled_zones: Vec<String>,
     /// Paths (globs) excluded from token scans because they define the tokens.
     pub token_scan_exclude: Vec<String>,
+    /// Body of the RT deny attribute (`cfg_attr(not(test), deny(...))`) required on every
+    /// `[[rt_function]]`, either on the function or as an inner attribute of its file.
+    pub rt_lint_block: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,6 +116,9 @@ pub struct LintConfig {
     pub clippy: BTreeMap<String, String>,
     pub protected_paths_file: String,
     pub protected_minimum: Vec<String>,
+    /// Paths that must stay listed in the root `clippy.toml` disallowed-* tables.
+    #[serde(default)]
+    pub clippy_toml_required: Vec<String>,
 }
 
 /// Generic token rule; each rule reads only the fields it documents in `architecture.toml`.

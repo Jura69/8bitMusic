@@ -9,6 +9,8 @@ spdx = "// SPDX-License-Identifier: GPL-3.0-or-later"
 max_lines = 200
 expect_controlled_zones = ["rt", "codec"]
 token_scan_exclude = ["crates/arch-guard/**"]
+# Khối deny của vùng RT (nội dung trong #![...] / #[...]); so khớp bỏ khoảng trắng.
+rt_lint_block = "cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"
 
 # ---------------------------------------------------------------- crate tiers
 # tier: 0 < 1 < 2; "dev" chỉ được là dev-dependency. Crate chỉ phụ thuộc tier thấp hơn.
@@ -105,6 +107,7 @@ crate = "bitmusic-engine-core"
 name = "rt"
 rank = 3
 globs = ["src/rt/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
@@ -140,6 +143,7 @@ crate = "bitmusic-output-wasapi"
 name = "rt"
 rank = 0
 globs = ["src/rt/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
 
 [[zone]]
 crate = "bitmusic-output-wasapi"
@@ -165,6 +169,7 @@ crate = "bitmusic-output-asio"
 name = "rt"
 rank = 1
 globs = ["src/rt/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
 
 [[zone]]
 crate = "bitmusic-output-asio"
@@ -269,8 +274,26 @@ globs = ["src/**"]
 # ---------------------------------------------------------------- lint/config tối thiểu
 [lint_config]
 rust = { unsafe_op_in_unsafe_fn = "deny", unfulfilled_lint_expectations = "deny" }
-clippy = { all = "deny", undocumented_unsafe_blocks = "deny", allow_attributes = "deny", allow_attributes_without_reason = "deny" }
+clippy = { all = "deny", undocumented_unsafe_blocks = "deny", allow_attributes = "deny", allow_attributes_without_reason = "deny", disallowed_methods = "allow", disallowed_types = "allow", disallowed_macros = "allow" }
 protected_paths_file = "tools/policy/protected-paths.txt"
+clippy_toml_required = [
+  "std::vec::Vec::new",
+  "std::vec::Vec::with_capacity",
+  "std::vec::Vec::push",
+  "std::boxed::Box::new",
+  "std::string::String::new",
+  "std::iter::Iterator::collect",
+  "std::fs::File::open",
+  "std::thread::spawn",
+  "std::sync::Mutex",
+  "std::sync::RwLock",
+  "std::sync::Condvar",
+  "std::sync::mpsc::Sender",
+  "std::sync::mpsc::Receiver",
+  "std::format",
+  "std::vec",
+  "std::println",
+]
 protected_minimum = [
   ".github/**",
   ".cargo/**",
@@ -344,6 +367,28 @@ items = [
 [tokens.hearing_forbidden]
 forbidden = ["spectral_fixtures", "dsd_modulator_order5", "spectral_fixture_"]
 scope = ["crates/hw-probe/src/**", "crates/output-*/tests/**"]
+
+# ---------------------------------------------------------------- RT functions ngoài rt/
+# Hàm codec mà rt/ gọi mỗi chu kỳ; phải nằm dưới khối deny RT (cấp hàm hoặc đầu file).
+[[rt_function]]
+path = "crates/engine-core/src/codec/dop_frame_packing.rs"
+item = "next_dop_marker"
+
+[[rt_function]]
+path = "crates/engine-core/src/codec/dop_frame_packing.rs"
+item = "pack_dop_sample"
+
+[[rt_function]]
+path = "crates/engine-core/src/codec/dop_frame_packing.rs"
+item = "unpack_dop_sample"
+
+[[rt_function]]
+path = "crates/engine-core/src/codec/dop_frame_packing.rs"
+item = "pack_dop_silence_frames"
+
+[[rt_function]]
+path = "crates/engine-core/src/codec/dop_frame_packing.rs"
+item = "pack_dop_ring_slices"
 
 # ---------------------------------------------------------------- frontend (ESLint)
 # Luồng import một chiều lib/api -> lib/stores -> lib/components; Tauri chỉ trong lib/api.

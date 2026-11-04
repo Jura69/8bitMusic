@@ -4,6 +4,7 @@ use crate::codec::dop_packing::{pack_dop_ring_slices, pack_dop_silence_frames};
 use crate::contract::format::{DeviceFormat, Encoding, device_frame_bytes, ring_frame_bytes};
 use crate::contract::output_shared::OutputShared;
 use crate::rt::hash_tap::HashTap;
+use crate::rt::rt_bytes::{copy_into, sub};
 use std::sync::atomic::Ordering::Relaxed;
 
 /// Summary of a single rendered period returned by `RtRingReader::pull_period`.
@@ -39,13 +40,17 @@ pub fn commit_period_to_tap(
     let dev_fb = device_frame_bytes(format);
     let db = s.data_frames * dev_fb;
     let (p1, m1) = if s.data_frames > 0 {
-        t.record_data_frames(&dst[..db], s.data_frames)
+        t.record_data_frames(sub(dst, 0, db), s.data_frames)
     } else {
         (0, 0)
     };
     let (p2, m2) = if s.silence_frames > 0 {
         let end = db + s.silence_frames * dev_fb;
-        t.record_silence_frames(&dst[db..end], s.silence_frames, s.was_streaming_underrun)
+        t.record_silence_frames(
+            sub(dst, db, end),
+            s.silence_frames,
+            s.was_streaming_underrun,
+        )
     } else {
         (0, 0)
     };
@@ -73,8 +78,8 @@ pub fn read_ring_frames(
     };
     let (s1, s2) = chunk.as_slices();
     if format.encoding != Encoding::Dop {
-        dst[..s1.len()].copy_from_slice(s1);
-        dst[s1.len()..bytes_needed].copy_from_slice(s2);
+        copy_into(dst, 0, s1);
+        copy_into(dst, s1.len(), s2);
     } else {
         dop_marker = pack_dop_ring_slices(
             s1,
@@ -135,7 +140,7 @@ pub fn push_slice_to_ring(
         if avail == 0 {
             std::thread::park_timeout(std::time::Duration::from_micros(500));
         } else {
-            let _ = producer.push_entire_slice(&src[written..written + avail * fb]);
+            let _ = producer.push_entire_slice(sub(src, written, written + avail * fb));
             written += avail * fb;
         }
     }

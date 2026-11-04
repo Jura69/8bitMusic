@@ -56,6 +56,8 @@ rule_tests!(
     hearing_safety,
     tauri_command_registration,
     app_output_import_confined,
+    zone_lint_attributes,
+    rt_functions_marked,
 );
 
 #[test]

@@ -60,3 +60,7 @@ all = { level = "deny", priority = -1 }
 undocumented_unsafe_blocks = "deny"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
+# Inert outside real-time code: rt/mod.rs and [[rt_function]] items deny them again.
+disallowed_methods = "allow"
+disallowed_types = "allow"
+disallowed_macros = "allow"
