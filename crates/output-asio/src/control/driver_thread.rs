@@ -3,15 +3,16 @@
 //! Dedicated STA driver thread (`CoInitializeEx(COINIT_APARTMENTTHREADED)`), Win32 message pump
 //! (`MsgWaitForMultipleObjects` + `PeekMessageW`), and safe teardown sequence for `IASIO`.
 
-use crate::asio_probe::{
+use crate::control::asio_probe::{
     cleanup_win32_sta, co_create_asio_instance, create_asio_message_window, init_asio_ptr,
 };
-use crate::driver_registry::{AsioSpecificError, resolve_registered_driver};
-use crate::ffi_iasio_vtable::{ASE_OK, IAsio, kASIOPCMFormat, kAsioSetIoFormat};
-use crate::rt_callbacks::{publish_rt_context, reclaim_rt_context};
-use crate::rt_context::{
-    AsioInstanceGuard, AsioRtContext, call_asio_future_io, configure_asio_pcm_buffers,
+use crate::control::driver_registry::{AsioSpecificError, resolve_registered_driver};
+use crate::control::rt_context_alloc::{
+    AsioInstanceGuard, call_asio_future_io, configure_asio_pcm_buffers,
 };
+use crate::ffi::ffi_iasio_vtable::{ASE_OK, IAsio, kASIOPCMFormat, kAsioSetIoFormat};
+use crate::rt::rt_context::AsioRtContext;
+use crate::rt::rt_context_slot::{publish_rt_context, reclaim_rt_context};
 use bitmusic_engine_core::{
     DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputError, OutputShared, TapReport,
 };

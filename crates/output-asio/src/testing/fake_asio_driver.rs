@@ -3,12 +3,12 @@
 //! Pure-Rust fake `IASIO` COM driver (`IAsioVtable`) with a background RT callback thread
 //! for deterministic CI testing (PCM, DoP, and Native DSD) without physical ASIO hardware.
 
-use crate::driver_thread::AsioDriverFactory;
-use crate::fake_asio_driver_vtable::FAKE_ASIO_VTABLE;
-use crate::ffi_iasio_vtable::{
+use crate::control::driver_thread::AsioDriverFactory;
+use crate::ffi::ffi_iasio_vtable::{
     ASIOSTDSDInt8MSB1, ASIOSTInt32LSB, AsioCallbacks, AsioSampleType, IAsio, IAsioVtable,
     kASIOPCMFormat,
 };
+use crate::testing::fake_asio_driver_vtable::FAKE_ASIO_VTABLE;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::thread::JoinHandle;

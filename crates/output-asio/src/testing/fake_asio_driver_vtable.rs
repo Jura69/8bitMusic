@@ -4,13 +4,13 @@
 //! through `FAKE_ASIO_VTABLE` with a live `FakeAsioDriver` `this` pointer and valid
 //! out-pointers, which is the precondition each `// SAFETY:` comment below relies on.
 
-use crate::fake_asio_driver::{FakeAsioDriver, P, as_fake};
-use crate::fake_asio_driver_streaming::{f_cbuf, f_dbuf, f_start, f_stop};
-use crate::ffi_iasio_vtable::{
+use crate::ffi::ffi_iasio_vtable::{
     ASE_OK, ASE_SUCCESS, ASIO_TRUE, AsioBool, AsioChannelInfo, AsioError, AsioIoFormat,
     AsioSampleRate, AsioSamples, AsioTimeStamp, IAsioVtable, kASIODSDFormat, kASIOPCMFormat,
     kAsioCanDoIoFormat, kAsioSetIoFormat,
 };
+use crate::testing::fake_asio_driver::{FakeAsioDriver, P, as_fake};
+use crate::testing::fake_asio_driver_streaming::{f_cbuf, f_dbuf, f_start, f_stop};
 use core::ffi::c_void;
 use std::ptr;
 use std::sync::atomic::Ordering;

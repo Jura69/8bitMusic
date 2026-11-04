@@ -2,7 +2,7 @@
 
 //! Windows Registry enumeration for ASIO drivers (`HKLM\SOFTWARE\ASIO`) and HKCU COM hijack guard.
 
-pub use crate::sample_type_mapping::AsioSpecificError;
+pub use crate::ffi::sample_type_mapping::AsioSpecificError;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RegCloseKey, RegEnumKeyExW,

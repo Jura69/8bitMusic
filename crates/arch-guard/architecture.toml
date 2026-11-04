@@ -33,6 +33,7 @@ name = "bitmusic-output-asio"
 path = "crates/output-asio"
 tier = "1"
 unsafe = "allowed"
+facade_paths_forbidden = true
 
 [[crate]]
 name = "bitmusic-library"
@@ -155,25 +156,25 @@ globs = ["src/shared/**"]
 crate = "bitmusic-output-asio"
 name = "ffi"
 rank = 0
-globs = ["src/ffi_iasio_vtable.rs", "src/sample_type_mapping.rs"]
+globs = ["src/ffi/**"]
 
 [[zone]]
 crate = "bitmusic-output-asio"
 name = "rt"
 rank = 1
-globs = ["src/rt_callbacks.rs", "src/rt_context.rs"]
+globs = ["src/rt/**"]
 
 [[zone]]
 crate = "bitmusic-output-asio"
 name = "control"
 rank = 2
-globs = ["src/asio_output.rs", "src/asio_probe.rs", "src/driver_registry.rs", "src/driver_thread.rs"]
+globs = ["src/control/**"]
 
 [[zone]]
 crate = "bitmusic-output-asio"
 name = "testing"
 rank = 3
-globs = ["src/fake_asio_driver.rs", "src/fake_asio_driver_vtable.rs", "src/fake_asio_driver_streaming.rs"]
+globs = ["src/testing/**"]
 
 # library: store < {cover, query} < scan < playlist
 [[zone]]
@@ -366,23 +367,8 @@ remove_in = "phase-05"
 
 [[exception]]
 rule = "no_allow_attributes"
-path = "crates/output-asio/src/rt_callbacks.rs"
+path = "crates/output-asio/src/rt/rt_callbacks.rs"
 item = "rt_asio_message"
 lint = "non_upper_case_globals"
 reason = "match theo tên selector ASIO SDK nguyên văn (kAsio*) trong callback RT"
 remove_in = "never"
-
-[[exception]]
-rule = "module_layering"
-path = "crates/output-asio/src/rt_context.rs"
-item = "driver_registry"
-reason = "AsioInstanceGuard (setup) dùng AsioSpecificError của control; chuyển sang control/rt_context_alloc.rs"
-remove_in = "phase-04"
-
-[[exception]]
-rule = "no_allow_attributes"
-path = "crates/output-asio/src/rt_context.rs"
-item = "AsioRtContext::new"
-lint = "clippy::too_many_arguments"
-reason = "constructor cấp phát của RT context; chuyển sang control/ khi relayout output-asio"
-remove_in = "phase-04"

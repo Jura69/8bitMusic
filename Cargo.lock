@@ -194,6 +194,7 @@ name = "bitmusic-output-asio"
 version = "0.1.0"
 dependencies = [
  "bitmusic-engine-core",
+ "bitmusic-output-asio",
  "bitmusic-test-fixtures",
  "rtrb",
  "windows",

@@ -2,14 +2,16 @@
 
 //! STA capability probing, `CoCreateInstance` (`IID == CLSID`), and message-only window helper.
 
-use crate::driver_registry::{AsioDriverInfo, AsioSpecificError, resolve_registered_driver};
-use crate::driver_thread::AsioDriverFactory;
-use crate::ffi_iasio_vtable::{
+use crate::control::driver_registry::{
+    AsioDriverInfo, AsioSpecificError, resolve_registered_driver,
+};
+use crate::control::driver_thread::AsioDriverFactory;
+use crate::control::rt_context_alloc::{AsioInstanceGuard, call_asio_future_io};
+use crate::ffi::ffi_iasio_vtable::{
     ASE_OK, ASE_SUCCESS, ASIO_TRUE, ASIOSTDSDInt8MSB1, AsioChannelInfo, AsioSampleType, IAsio,
     kASIODSDFormat, kASIOPCMFormat, kAsioCanDoIoFormat, kAsioGetIoFormat, kAsioSetIoFormat,
     read_bounded_cstr,
 };
-use crate::rt_context::{AsioInstanceGuard, call_asio_future_io};
 use bitmusic_engine_core::OutputError;
 use core::ffi::c_void;
 use std::{ptr, thread};

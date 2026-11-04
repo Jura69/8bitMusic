@@ -2,12 +2,12 @@
 
 //! `AsioOutput`: `AudioOutput` implementation for Windows ASIO via STA driver thread & custom vtable.
 
-use crate::asio_probe::{AsioDriverDetails, probe_asio_driver_with_factory};
-use crate::driver_thread::{
+use crate::control::asio_probe::{AsioDriverDetails, probe_asio_driver_with_factory};
+use crate::control::driver_thread::{
     AsioDriverFactory, AsioStaHandle, StaCmd, StaOpenRequest, spawn_asio_sta_thread,
 };
-use crate::rt_context::AsioInstanceGuard;
-use crate::sample_type_mapping::device_format_matches_asio_sample_type;
+use crate::control::rt_context_alloc::AsioInstanceGuard;
+use crate::ffi::sample_type_mapping::device_format_matches_asio_sample_type;
 use bitmusic_engine_core::{
     AudioOutput, BackendKind, DeviceFormat, Encoding, OpenFailure, OpenOptions, OutputError,
     OutputShared, SessionReport, VolumeCaps, VolumeLockReason,

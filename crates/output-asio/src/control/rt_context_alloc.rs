@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Real-time ASIO session context (`AsioRtContext`), process-wide single-instance guard, and buffer setup.
+//! Setup side of the ASIO RT context: the process-wide single-instance guard, the allocating
+//! `AsioRtContext` constructor, and IO-format/buffer configuration on the STA thread.
 
-use crate::driver_registry::AsioSpecificError;
-use crate::ffi_iasio_vtable::*;
-use crate::rt_callbacks::asio_callbacks_table;
-use crate::sample_type_mapping::device_format_matches_asio_sample_type;
+use crate::ffi::ffi_iasio_vtable::*;
+use crate::ffi::sample_type_mapping::{AsioSpecificError, device_format_matches_asio_sample_type};
+use crate::rt::rt_callbacks::asio_callbacks_table;
+use crate::rt::rt_context::AsioRtContext;
 use bitmusic_engine_core::*;
 use std::ptr;
 use std::sync::Arc;
@@ -26,21 +27,6 @@ impl Drop for AsioInstanceGuard {
     fn drop(&mut self) {
         ASIO_INSTANCE_BUSY.store(false, Ordering::Release);
     }
-}
-pub struct AsioRtContext {
-    pub format: DeviceFormat,
-    pub buffer_size: usize,
-    pub ch0_buffers: [*mut u8; 2],
-    pub ch1_buffers: [*mut u8; 2],
-    pub consumer: rtrb::Consumer<u8>,
-    pub reader: RtRingReader,
-    pub shared: Arc<OutputShared>,
-    pub tap: Option<HashTap>,
-    pub interleaved_scratch: Vec<u8>,
-    pub verify_scratch: Vec<u8>,
-    pub min_prime_bytes: usize,
-    pub asio_ptr: *mut IAsio,
-    pub supports_output_ready: bool,
 }
 impl AsioRtContext {
     #[expect(
@@ -79,10 +65,6 @@ impl AsioRtContext {
             asio_ptr,
             supports_output_ready,
         }
-    }
-    pub fn check_flush_stopped(&mut self) -> bool {
-        self.reader
-            .check_flush(&mut self.consumer, &self.shared, self.tap.as_mut())
     }
 }
 pub type PcmBuffersConfig = (usize, [*mut u8; 2], [*mut u8; 2], bool);

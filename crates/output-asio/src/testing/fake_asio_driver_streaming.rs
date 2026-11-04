@@ -4,10 +4,10 @@
 //! `start`, `stop`, `disposeBuffers`). Same precondition as `fake_asio_driver_vtable`: the
 //! host passes a live `FakeAsioDriver` `this` pointer and valid out-pointers.
 
-use crate::fake_asio_driver::{P, as_fake};
-use crate::ffi_iasio_vtable::{
+use crate::ffi::ffi_iasio_vtable::{
     ASE_OK, ASIO_TRUE, AsioBufferInfo, AsioCallbacks, AsioError, kAsioResetRequest,
 };
+use crate::testing::fake_asio_driver::{P, as_fake};
 use std::ptr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

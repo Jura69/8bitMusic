@@ -10,6 +10,8 @@ repository.workspace = true
 [features]
 default = []
 hw-tests = []
+# Pure-Rust fake IASIO driver for CI tests; never enabled by the app or the probe.
+fake-driver = []
 
 [dependencies]
 bitmusic-engine-core = { path = "../engine-core" }
@@ -25,6 +27,7 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+bitmusic-output-asio = { path = ".", features = ["fake-driver"] }
 bitmusic-test-fixtures = { path = "../test-fixtures" }
 
 [lints]
