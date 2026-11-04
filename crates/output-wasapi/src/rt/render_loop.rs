@@ -1,72 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::device_enumeration::is_device_invalidated_error;
-use crate::exclusive_output::{RtSession, init_exclusive_session};
+//! Exclusive-mode render loop: pulls one period from the ring (data or encoding-correct
+//! silence), writes it to the device and commits it to the hash tap.
+
+use crate::rt::render_session::{RtOpenRequest, RtSession, is_device_invalidated_error};
 use bitmusic_engine_core::{
-    DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputErrorFlags, OutputShared, PeriodSummary,
-    RtRingReader, RtState, VolumeCaps, device_frame_bytes, ring_frame_bytes,
+    HashTap, OutputErrorFlags, OutputShared, PeriodSummary, RtRingReader, RtState,
+    device_frame_bytes, ring_frame_bytes,
 };
-use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::{Acquire, Relaxed};
-use std::sync::{Arc, mpsc};
-use std::thread::{self, JoinHandle};
-use wasapi::{AudioClient, WasapiError, WaveFormat};
+use wasapi::{AudioClient, WasapiError};
 use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
 };
-
-pub(crate) struct RtOpenRequest {
-    pub device_id: Option<String>,
-    pub desired_period_hns: Option<i64>,
-    pub format: DeviceFormat,
-    pub wave_fmt: WaveFormat,
-    pub consumer: rtrb::Consumer<u8>,
-    pub shared: Arc<OutputShared>,
-    pub opts: OpenOptions,
-    pub running: Arc<AtomicBool>,
-    pub shutdown: Arc<AtomicBool>,
-}
-
-pub(crate) fn spawn_wasapi_rt_thread(
-    req: RtOpenRequest,
-) -> Result<(JoinHandle<Option<HashTap>>, VolumeCaps), OpenFailure> {
-    let (open_tx, open_rx) = mpsc::sync_channel::<Result<VolumeCaps, OpenFailure>>(1);
-    let handle = thread::Builder::new()
-        .name("bitmusic-wasapi-rt".into())
-        .spawn(move || run_rt_thread(req, open_tx))
-        .expect("failed to spawn bitmusic-wasapi-rt thread");
-
-    match open_rx.recv().expect("WASAPI RT thread died before open") {
-        Ok(vol_caps) => Ok((handle, vol_caps)),
-        Err(fail) => {
-            let _ = handle.join();
-            Err(fail)
-        }
-    }
-}
-
-fn run_rt_thread(
-    mut req: RtOpenRequest,
-    open_tx: mpsc::SyncSender<Result<VolumeCaps, OpenFailure>>,
-) -> Option<HashTap> {
-    let id = req.device_id.as_deref();
-    let ses = match init_exclusive_session(id, req.desired_period_hns, &req.format, &req.wave_fmt) {
-        Ok(s) => s,
-        Err(error) => {
-            let f = OpenFailure {
-                error,
-                consumer: req.consumer,
-            };
-            let _ = open_tx.send(Err(f));
-            return None;
-        }
-    };
-    if open_tx.send(Ok(ses.vol_caps)).is_err() {
-        return None;
-    }
-    drop(open_tx);
-    run_rt_loop(ses, &mut req)
-}
 
 /// Pulls the next period (data or encoding-appropriate silence) into `scratch` without COM.
 pub fn prepare_next_period(
@@ -120,7 +66,7 @@ fn stop_and_reset(c: &AudioClient, st: &mut bool, to: &mut u32) {
     }
 }
 
-fn run_rt_loop(ses: RtSession, req: &mut RtOpenRequest) -> Option<HashTap> {
+pub(crate) fn run_rt_loop(ses: RtSession, req: &mut RtOpenRequest) -> Option<HashTap> {
     let nb = req.opts.native_bits.unwrap_or(req.format.valid_bits);
     let ht = req.opts.hash_tap;
     let ring_fb = ring_frame_bytes(&req.format).max(1);

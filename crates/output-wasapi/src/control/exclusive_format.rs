@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::device_enumeration::{ensure_mta, map_wasapi_error, open_render_device};
+use crate::control::device_enumeration::{ensure_mta, map_wasapi_error, open_render_device};
 use bitmusic_engine_core::{DeviceFormat, Encoding, OutputError};
 use wasapi::{
     AudioClient, Device, SPEAKER_FRONT_CENTER, SPEAKER_FRONT_LEFT, SPEAKER_FRONT_RIGHT, SampleType,

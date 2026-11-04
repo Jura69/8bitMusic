@@ -26,6 +26,7 @@ name = "bitmusic-output-wasapi"
 path = "crates/output-wasapi"
 tier = "1"
 unsafe = "allowed"
+facade_paths_forbidden = true
 
 [[crate]]
 name = "bitmusic-output-asio"
@@ -130,7 +131,7 @@ crate = "bitmusic-engine-core"
 from = "codec"
 to = "lossy"
 
-# output-wasapi: rt < control < shared (render_thread.rs tách RT ở Phase 4)
+# output-wasapi: rt < control < shared
 [[zone]]
 crate = "bitmusic-output-wasapi"
 name = "rt"
@@ -141,7 +142,7 @@ globs = ["src/rt/**"]
 crate = "bitmusic-output-wasapi"
 name = "control"
 rank = 1
-globs = ["src/device_enumeration.rs", "src/endpoint_hardware_volume.rs", "src/exclusive_format.rs", "src/exclusive_output.rs", "src/render_thread.rs"]
+globs = ["src/control/**"]
 
 [[zone]]
 crate = "bitmusic-output-wasapi"

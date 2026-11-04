@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::device_enumeration::{ensure_mta, map_wasapi_error};
-use crate::endpoint_hardware_volume::{
+use crate::control::device_enumeration::{ensure_mta, map_wasapi_error};
+use crate::control::endpoint_hardware_volume::{
     query_endpoint_volume, query_endpoint_volume_caps, set_endpoint_hardware_volume,
 };
-use crate::exclusive_format::{device_format_to_wave_format, open_client, probe_exclusive_format};
-use crate::render_thread::{RtOpenRequest, spawn_wasapi_rt_thread};
+use crate::control::exclusive_format::{
+    device_format_to_wave_format, open_client, probe_exclusive_format,
+};
+use crate::control::render_thread_spawn::spawn_wasapi_rt_thread;
+use crate::rt::render_session::{RtOpenRequest, RtSession};
 use bitmusic_engine_core::{
     AudioOutput, BackendKind, DeviceFormat, HashTap, OpenFailure, OpenOptions, OutputError,
     OutputShared, SessionReport, VolumeCaps, VolumeLockReason, is_known_dop_device,
@@ -13,20 +16,8 @@ use bitmusic_engine_core::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use wasapi::{
-    AudioClient, AudioRenderClient, Device, Direction, Handle, StreamMode, WasapiError, WaveFormat,
-    calculate_period_100ns,
-};
+use wasapi::{Direction, StreamMode, WasapiError, WaveFormat, calculate_period_100ns};
 use windows::Win32::Media::Audio::AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED;
-
-pub(crate) struct RtSession {
-    pub _device: Device,
-    pub client: AudioClient,
-    pub render: AudioRenderClient,
-    pub event: Handle,
-    pub pf: usize,
-    pub vol_caps: VolumeCaps,
-}
 
 pub(crate) fn init_exclusive_session(
     id: Option<&str>,

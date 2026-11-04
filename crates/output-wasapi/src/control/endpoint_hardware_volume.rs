@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::device_enumeration::{ensure_mta, open_render_device};
+use crate::control::device_enumeration::{ensure_mta, open_render_device};
 use bitmusic_engine_core::{OutputError, VolumeCaps, clamp_hardware_volume, decide_volume_caps};
 use wasapi::Device;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;

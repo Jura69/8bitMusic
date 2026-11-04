@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-pub use crate::endpoint_hardware_volume::{
+pub use crate::control::endpoint_hardware_volume::{
     EndpointVolumeInfo, query_endpoint_volume, query_endpoint_volume_caps,
     set_endpoint_hardware_volume,
 };
+pub use crate::rt::render_session::is_device_invalidated_error;
 pub use bitmusic_engine_core::MIN_HARDWARE_VOLUME_SPAN_DB;
 use bitmusic_engine_core::{DeviceFormat, OutputError};
 use wasapi::{Device, DeviceEnumerator, Direction, WasapiError};
@@ -132,10 +133,4 @@ pub fn map_wasapi_error(err: WasapiError, fmt: Option<&DeviceFormat>) -> OutputE
         },
         _ => OutputError::BackendError(err.to_string()),
     }
-}
-
-/// Returns `true` if `err` is `AUDCLNT_E_DEVICE_INVALIDATED`.
-#[must_use]
-pub fn is_device_invalidated_error(err: &WasapiError) -> bool {
-    matches!(err, WasapiError::Windows(werr) if werr.code() == AUDCLNT_E_DEVICE_INVALIDATED)
 }

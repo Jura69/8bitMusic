@@ -4,11 +4,19 @@
 //!
 //! Only WASAPI Exclusive event-driven mode (`StreamMode::EventsExclusive`) is permitted.
 
-pub mod device_enumeration;
-pub mod endpoint_hardware_volume;
-pub mod exclusive_format;
-pub mod exclusive_output;
-pub mod render_thread;
+mod control;
+mod rt;
+mod shared;
+
+// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
+pub use control::{
+    device_enumeration, endpoint_hardware_volume, exclusive_format, exclusive_output,
+};
+
+/// Old `render_thread` path: the period pump shared with tests and the probe.
+pub mod render_thread {
+    pub use crate::rt::render_loop::prepare_next_period;
+}
 
 pub use bitmusic_engine_core::is_known_dop_device as is_known_dop_endpoint;
 pub use device_enumeration::{
