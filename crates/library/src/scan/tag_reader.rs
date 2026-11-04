@@ -3,11 +3,11 @@
 //! Audio metadata reader combining `engine_core::analyze_source` (for all stream technical specs)
 //! with `lofty` (PCM/lossy tags + pictures) and `id3` + DSF/DFF parsers (DSD tags + pictures).
 
-use crate::cover_picture_select::{select_id3_picture, select_lofty_picture};
-use crate::dsd_tag_reader::{
+use crate::cover::cover_picture_select::{select_id3_picture, select_lofty_picture};
+use crate::scan::dsd_tag_reader::{
     default_tags_for_path, lower_ext, read_dsd_id3_only, read_dsd_tags_and_id3,
 };
-use crate::schema_migrations::LibraryError;
+use crate::store::schema_migrations::LibraryError;
 use bitmusic_engine_core::{SourceKind, analyze_source};
 use lofty::config::ParseOptions;
 use lofty::prelude::{Accessor, ItemKey, TaggedFileExt};

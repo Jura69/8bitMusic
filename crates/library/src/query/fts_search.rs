@@ -2,8 +2,8 @@
 
 //! FTS5 query sanitizer and full-text track search (`tracks_fts MATCH ?1`).
 
-use crate::library_queries::{LibraryTrack, TRACK_SELECT_COLS, map_track_row};
-use crate::schema_migrations::LibraryError;
+use crate::query::library_queries::{LibraryTrack, TRACK_SELECT_COLS, map_track_row};
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, params};
 
 /// Sanitizes an arbitrary user search string into a safe SQLite FTS5 prefix-phrase query.

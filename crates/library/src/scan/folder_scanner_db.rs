@@ -2,11 +2,11 @@
 
 //! Database batch persistence and worker pool helpers for `folder_scanner`.
 
-use crate::cover_backfill::upsert_cover_record;
-use crate::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
-use crate::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
-use crate::schema_migrations::LibraryError;
-use crate::tag_reader::{AnalyzedTrack, read_track_metadata_with_picture};
+use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
+use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+use crate::scan::cover_backfill::upsert_cover_record;
+use crate::scan::tag_reader::{AnalyzedTrack, read_track_metadata_with_picture};
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, Transaction, params};
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};

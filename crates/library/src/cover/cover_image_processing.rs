@@ -3,7 +3,7 @@
 //! Safe cover image decoding (`image::Limits`, `catch_unwind`, concurrency semaphore <= 2),
 //! 3-size JPEG q85 thumbnail generation (`xs=96`, `s=320`, `l=800`), and WCAG-compliant dominant color extraction.
 
-use crate::cover_picture_select::is_acceptable_cover_bytes;
+use crate::cover::cover_picture_select::is_acceptable_cover_bytes;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;

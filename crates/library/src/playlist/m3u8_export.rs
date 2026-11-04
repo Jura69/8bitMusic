@@ -2,8 +2,8 @@
 
 //! UTF-8 (no BOM) `.m3u8` playlist exporter with control-char sanitization and `\` path resolution.
 
-use crate::playlists::list_playlist_items;
-use crate::schema_migrations::LibraryError;
+use crate::playlist::playlists::list_playlist_items;
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::Connection;
 use std::fs;
 use std::path::Path;

@@ -2,7 +2,7 @@
 
 //! DSF and DSDIFF (`.dff`) tag and ID3v2 reader helpers for `tag_reader`.
 
-use crate::tag_reader::{TrackTags, non_empty};
+use crate::scan::tag_reader::{TrackTags, non_empty};
 use bitmusic_engine_core::{dff_parser::parse_dff_header, dsf_parser::parse_dsf_header};
 use id3::TagLike;
 use std::fs::File;

@@ -2,7 +2,7 @@
 
 //! SQLite connection setup, WAL pragmas, `VACUUM INTO` backup, and `PRAGMA user_version` migrations.
 
-use crate::schema_v2_covers_queue::SCHEMA_V2;
+use crate::store::schema_v2_covers_queue::SCHEMA_V2;
 use rusqlite::Connection;
 use std::fmt;
 use std::path::{Path, PathBuf};

@@ -3,23 +3,20 @@
 
 //! Music library scanner, SQLite FTS5 catalog, cover art pipeline, and M3U8 playlist management.
 
-pub mod cover_backfill;
-pub mod cover_cache_store;
-pub mod cover_image_processing;
-pub mod cover_picture_select;
-pub mod cover_source_resolver;
-pub(crate) mod dsd_tag_reader;
-pub mod folder_scanner;
-pub(crate) mod folder_scanner_db;
-pub mod fts_search;
-pub mod library_album_queries;
-pub mod library_queries;
-pub mod m3u8_export;
-pub mod playlists;
-pub(crate) mod scan_classification;
-pub mod schema_migrations;
-pub mod schema_v2_covers_queue;
-pub mod tag_reader;
+mod cover;
+mod playlist;
+mod query;
+mod scan;
+mod store;
+
+// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
+pub use cover::{
+    cover_cache_store, cover_image_processing, cover_picture_select, cover_source_resolver,
+};
+pub use playlist::{m3u8_export, playlists};
+pub use query::{fts_search, library_album_queries, library_queries};
+pub use scan::{cover_backfill, folder_scanner, tag_reader};
+pub use store::{schema_migrations, schema_v2_covers_queue};
 
 pub use cover_cache_store::{
     CoverContext, CoverInFlight, CoverRecord, compute_cover_id, cover_file_path,

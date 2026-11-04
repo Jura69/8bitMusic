@@ -3,13 +3,13 @@
 //! Parallel cover-only backfill for unchanged v0.1 tracks (`cover_scanned = 0` or missing cache files)
 //! with `scan_journal` crash protection and `BATCH_SIZE` chunked transactions.
 
-use crate::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
-use crate::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
-use crate::folder_scanner::{BATCH_SIZE, ScanReport};
-use crate::folder_scanner_db::now_unix_secs;
-use crate::scan_classification::BackfillItem;
-use crate::schema_migrations::LibraryError;
-use crate::tag_reader::read_embedded_picture;
+use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
+use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+use crate::scan::folder_scanner::{BATCH_SIZE, ScanReport};
+use crate::scan::folder_scanner_db::now_unix_secs;
+use crate::scan::scan_classification::BackfillItem;
+use crate::scan::tag_reader::read_embedded_picture;
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, Transaction, params};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;

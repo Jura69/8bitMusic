@@ -2,8 +2,8 @@
 
 //! Paginated album and artist summary queries for `library_queries`.
 
-use crate::library_queries::{opt_int, query_rows};
-use crate::schema_migrations::LibraryError;
+use crate::query::library_queries::{opt_int, query_rows};
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, params};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

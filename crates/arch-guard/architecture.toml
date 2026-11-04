@@ -40,6 +40,7 @@ name = "bitmusic-library"
 path = "crates/library"
 tier = "1"
 unsafe = "forbid"
+facade_paths_forbidden = true
 
 [[crate]]
 name = "bitmusic-app"
@@ -181,31 +182,31 @@ globs = ["src/testing/**"]
 crate = "bitmusic-library"
 name = "store"
 rank = 0
-globs = ["src/schema_migrations.rs", "src/schema_v2_covers_queue.rs"]
+globs = ["src/store/**"]
 
 [[zone]]
 crate = "bitmusic-library"
 name = "cover"
 rank = 1
-globs = ["src/cover_cache_store.rs", "src/cover_image_processing.rs", "src/cover_picture_select.rs", "src/cover_source_resolver.rs"]
+globs = ["src/cover/**"]
 
 [[zone]]
 crate = "bitmusic-library"
 name = "query"
 rank = 1
-globs = ["src/library_queries.rs", "src/library_album_queries.rs", "src/fts_search.rs"]
+globs = ["src/query/**"]
 
 [[zone]]
 crate = "bitmusic-library"
 name = "scan"
 rank = 2
-globs = ["src/folder_scanner.rs", "src/folder_scanner_db.rs", "src/scan_classification.rs", "src/tag_reader.rs", "src/dsd_tag_reader.rs", "src/cover_backfill.rs"]
+globs = ["src/scan/**"]
 
 [[zone]]
 crate = "bitmusic-library"
 name = "playlist"
 rank = 3
-globs = ["src/playlists.rs", "src/m3u8_export.rs"]
+globs = ["src/playlist/**"]
 
 # app/src-tauri: settings < wire < {bridge, protocol} < commands
 [[zone]]

@@ -3,8 +3,8 @@
 //! Content-addressed cover art cache (`<covers_dir>/<md5>-<xs|s|l>.jpg`),
 //! process-wide `CoverInFlight` deduplication (`OnceLock`), and atomic unique-temp file writes.
 
-use crate::cover_image_processing::process_cover_image;
-use crate::cover_picture_select::is_acceptable_cover_bytes;
+use crate::cover::cover_image_processing::process_cover_image;
+use crate::cover::cover_picture_select::is_acceptable_cover_bytes;
 use md5::{Digest, Md5};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};

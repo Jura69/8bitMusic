@@ -3,7 +3,7 @@
 //! Resolves cover art bytes for a track: prefers embedded picture bytes, falling back to
 //! directory sidecar files (`cover|folder|front` x `.jpg|.jpeg|.png`, case-insensitive) with per-folder memoization.
 
-use crate::cover_picture_select::{MAX_COVER_BYTES, is_acceptable_cover_bytes};
+use crate::cover::cover_picture_select::{MAX_COVER_BYTES, is_acceptable_cover_bytes};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -3,15 +3,15 @@
 //! Parallel folder scanner with `(mtime, size)` cache, `scan_journal` quarantine,
 //! cover art extraction + backfill, and batch WAL writes.
 
-use crate::cover_backfill::run_cover_backfill_batches;
-use crate::cover_cache_store::CoverContext;
-use crate::cover_source_resolver::FolderSidecarMemo;
-use crate::folder_scanner_db::*;
-use crate::scan_classification::{
+use crate::cover::cover_cache_store::CoverContext;
+use crate::cover::cover_source_resolver::FolderSidecarMemo;
+use crate::scan::cover_backfill::run_cover_backfill_batches;
+use crate::scan::folder_scanner_db::*;
+use crate::scan::scan_classification::{
     apply_quarantine_and_restore, classify_discovered, discover_audio_files,
     mark_missing_and_relink,
 };
-use crate::schema_migrations::{LibraryError, open_connection};
+use crate::store::schema_migrations::{LibraryError, open_connection};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     collections::HashSet,

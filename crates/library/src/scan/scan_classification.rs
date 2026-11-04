@@ -2,10 +2,10 @@
 
 //! File discovery, classification, quarantine/relink batching, and missing-track marking for `folder_scanner`.
 
-use crate::cover_cache_store::{CoverContext, has_all_cover_files};
-use crate::folder_scanner::{ScanReport, is_supported_audio_file};
-use crate::folder_scanner_db::{ExistingTrackRow, ParseItem};
-use crate::schema_migrations::LibraryError;
+use crate::cover::cover_cache_store::{CoverContext, has_all_cover_files};
+use crate::scan::folder_scanner::{ScanReport, is_supported_audio_file};
+use crate::scan::folder_scanner_db::{ExistingTrackRow, ParseItem};
+use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, Transaction, params};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
