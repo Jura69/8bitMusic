@@ -1,38 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![forbid(unsafe_code)]
 
-pub mod aac_gapless_trim;
-pub mod bit_perfect_status;
-pub mod decoder_prefetch;
-pub mod dff_parser;
-pub mod dop_packing;
-pub mod dsd_decoder;
-pub mod dsf_parser;
-pub mod file_output;
-pub mod flac_stream_source;
-pub mod format;
-pub mod hash_tap;
-pub mod negotiate;
-pub mod null_output;
-pub mod output;
-pub mod output_shared;
-pub mod pcm_buffer_pack;
-pub mod pcm_decoder;
-pub mod pipeline;
-pub mod pipeline_session;
-pub mod play_queue;
-pub mod player;
-pub(crate) mod player_actions;
-pub(crate) mod player_control;
-pub(crate) mod player_session;
-pub mod player_snapshot;
-pub(crate) mod player_worker;
-pub mod rt_ring_reader;
-pub mod rt_silence;
-pub mod sample_packing;
-pub mod source_spec;
-pub mod track_boundaries;
-pub mod volume_caps_rules;
+mod codec;
+mod contract;
+mod decode;
+mod playback;
+mod rt;
+mod session;
+
+// Facade: every module that used to sit flat at the crate root keeps its public path
+// (`bitmusic_engine_core::<module>`). Code inside the crate uses the zone paths.
+pub use codec::{aac_gapless_trim, dop_packing, sample_packing};
+pub use contract::{format, negotiate, output, output_shared, volume_caps_rules};
+pub use decode::dsd::{dff_parser, dsd_decoder, dsf_parser};
+pub use decode::{bit_perfect_status, flac_stream_source, pcm_decoder, source_spec};
+pub use playback::{decoder_prefetch, play_queue, player, player_snapshot, track_boundaries};
+pub use rt::{hash_tap, rt_ring_reader, rt_silence};
+pub use session::{file_output, null_output, pipeline, pipeline_session};
+
+/// Old `pcm_buffer_pack` path: the packer plus the Symphonia track opener it used to re-export.
+pub mod pcm_buffer_pack {
+    pub use crate::codec::pcm_buffer_pack::*;
+    pub use crate::decode::flac_stream_source::{OpenedTrack, open_symphonia_track};
+}
 
 pub use aac_gapless_trim::*;
 pub use bit_perfect_status::*;

@@ -19,6 +19,7 @@ path = "crates/engine-core"
 tier = "0"
 unsafe = "forbid"
 external_deps = ["md-5", "rtrb", "symphonia"]
+facade_paths_forbidden = true
 
 [[crate]]
 name = "bitmusic-output-wasapi"
@@ -81,13 +82,13 @@ reason = "library/spectral portable, không kéo backend output"
 crate = "bitmusic-engine-core"
 name = "contract"
 rank = 0
-globs = ["src/format.rs", "src/output.rs", "src/output_shared.rs", "src/negotiate.rs", "src/volume_caps_rules.rs"]
+globs = ["src/contract/**"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "codec"
 rank = 1
-globs = ["src/sample_packing.rs", "src/dop_packing.rs", "src/pcm_buffer_pack.rs", "src/aac_gapless_trim.rs"]
+globs = ["src/codec/**"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
@@ -99,25 +100,25 @@ globs = ["src/lossy/**"]
 crate = "bitmusic-engine-core"
 name = "rt"
 rank = 3
-globs = ["src/rt_ring_reader.rs", "src/rt_silence.rs", "src/hash_tap.rs"]
+globs = ["src/rt/**"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "decode"
 rank = 4
-globs = ["src/pcm_decoder.rs", "src/flac_stream_source.rs", "src/source_spec.rs", "src/bit_perfect_status.rs", "src/dsd_decoder.rs", "src/dsf_parser.rs", "src/dff_parser.rs"]
+globs = ["src/decode/**"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "session"
 rank = 5
-globs = ["src/pipeline.rs", "src/pipeline_session.rs", "src/null_output.rs", "src/file_output.rs"]
+globs = ["src/session/**"]
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "playback"
 rank = 6
-globs = ["src/player.rs", "src/player_control.rs", "src/player_session.rs", "src/player_actions.rs", "src/player_worker.rs", "src/player_snapshot.rs", "src/play_queue.rs", "src/decoder_prefetch.rs", "src/track_boundaries.rs"]
+globs = ["src/playback/**"]
 
 [[forbidden_edge]]
 crate = "bitmusic-engine-core"
@@ -341,13 +342,6 @@ forbidden = ["spectral_fixtures", "dsd_modulator_order5", "spectral_fixture_"]
 scope = ["crates/hw-probe/src/**", "crates/output-*/tests/**"]
 
 # ---------------------------------------------------------------- exceptions
-[[exception]]
-rule = "module_layering"
-path = "crates/engine-core/src/pcm_buffer_pack.rs"
-item = "flac_stream_source"
-reason = "re-export OpenedTrack/open_symphonia_track từ decode; bỏ khi relayout engine-core"
-remove_in = "phase-03"
-
 [[exception]]
 rule = "module_layering"
 path = "app/src-tauri/src/engine_bridge.rs"
