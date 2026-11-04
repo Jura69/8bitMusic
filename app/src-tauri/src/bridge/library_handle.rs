@@ -2,8 +2,8 @@
 
 //! Thread-safe `LibraryHandle` managing the SQLite catalog connection and scanner database path.
 
-use crate::dto::{QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto};
-use crate::spec_formatting::{format_source_label, format_spec_mismatch};
+use crate::wire::dto::{QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto};
+use crate::wire::spec_formatting::{format_source_label, format_spec_mismatch};
 use bitmusic_engine_core::{SourceFormat, SpecField, TrackRef, analyze_source};
 use bitmusic_library::{
     LibraryError, LibraryTrack, count_tracks, get_track_by_id, list_tracks, list_tracks_by_album,

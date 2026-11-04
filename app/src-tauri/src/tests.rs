@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::app_settings::{BackendChoice, DsdModeChoice};
-use crate::bit_perfect_reason_translation::translate_bit_perfect_reason;
+use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::library_handle::LibraryHandle;
+use crate::bridge::playback_ticker::build_playback_tick;
 use crate::commands::*;
-use crate::dto::TrackFilterDto;
-use crate::engine_bridge::EngineHandle;
-use crate::library_handle::LibraryHandle;
 use crate::open_startup_handles;
-use crate::output_error_translation::translate_output_error;
-use crate::playback_ticker::build_playback_tick;
-use crate::spec_formatting::{format_device_label, format_source_label, format_spec_mismatch};
+use crate::settings::app_settings::{BackendChoice, DsdModeChoice};
+use crate::wire::bit_perfect_reason_translation::translate_bit_perfect_reason;
+use crate::wire::dto::TrackFilterDto;
+use crate::wire::output_error_translation::translate_output_error;
+use crate::wire::spec_formatting::{
+    format_device_label, format_source_label, format_spec_mismatch,
+};
 use bitmusic_engine_core::{
     BackendKind, DeviceFormat, Encoding, NotBitPerfectReason, OutputError, SourceFormat,
     SourceKind, SpecField, SpecMismatch,

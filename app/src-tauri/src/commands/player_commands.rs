@@ -3,11 +3,11 @@
 //! Tauri commands and testable Rust core functions for `Player` transport control,
 //! hardware volume adjustment, rich snapshot queries, and `Channel<PlaybackTick>` subscription.
 
+use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::library_handle::LibraryHandle;
+use crate::bridge::playback_ticker::PlaybackSubscriberState;
 use crate::commands::library_commands::run_blocking;
-use crate::dto::{PlaybackTick, PlayerSnapshotDto};
-use crate::engine_bridge::EngineHandle;
-use crate::library_handle::LibraryHandle;
-use crate::playback_ticker::PlaybackSubscriberState;
+use crate::wire::dto::{PlaybackTick, PlayerSnapshotDto};
 use std::time::Duration;
 use tauri::State;
 use tauri::ipc::Channel;

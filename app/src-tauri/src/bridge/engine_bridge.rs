@@ -2,15 +2,17 @@
 
 //! `EngineHandle`: thread-safe bridge between Tauri commands/UI ticker and `bitmusic_engine_core::Player`.
 
-use crate::app_settings::{AppSettings, BackendChoice, DsdModeChoice};
-use crate::commands::output_commands::enumerate_backend_devices;
-use crate::dto::{
+use crate::bridge::dynamic_output::{AppAudioOutput, OutputTargetConfig};
+use crate::bridge::library_handle::{
+    LibraryHandle, inspect_track_spec_warnings, resolve_source_label,
+};
+use crate::bridge::output_device_enumeration::enumerate_backend_devices;
+use crate::settings::app_settings::{AppSettings, BackendChoice, DsdModeChoice};
+use crate::wire::dto::{
     BitPerfectDto, OutputDeviceDto, PlayerSnapshotDto, TrackDto, VolumeCapsDto, player_state_str,
 };
-use crate::dynamic_output::{AppAudioOutput, OutputTargetConfig};
-use crate::library_handle::{LibraryHandle, inspect_track_spec_warnings, resolve_source_label};
-use crate::output_error_translation::translate_output_error;
-use crate::spec_formatting::format_device_label;
+use crate::wire::output_error_translation::translate_output_error;
+use crate::wire::spec_formatting::format_device_label;
 use bitmusic_engine_core::{OutputError, Player, PlayerCommand, PlayerEvent, PlayerOptions};
 use bitmusic_output_wasapi::ensure_mta;
 use std::path::PathBuf;

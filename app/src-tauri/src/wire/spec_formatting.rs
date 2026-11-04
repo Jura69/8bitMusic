@@ -3,8 +3,8 @@
 //! Pure formatting and Vietnamese localization helpers for `MeasuredSpec`, `DeviceFormat`,
 //! `BitPerfectStatus`, and `OutputError`.
 
-pub use crate::bit_perfect_reason_translation::translate_bit_perfect_reason;
-pub use crate::output_error_translation::translate_output_error;
+pub use crate::wire::bit_perfect_reason_translation::translate_bit_perfect_reason;
+pub use crate::wire::output_error_translation::translate_output_error;
 use bitmusic_engine_core::{
     BackendKind, DeviceFormat, Encoding, MeasuredSpec, SourceFormat, SourceKind, SpecField,
     SpecMismatch,

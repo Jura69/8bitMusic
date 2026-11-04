@@ -3,9 +3,9 @@
 //! 10 Hz (`100 ms`) non-RT UI bridge thread streaming `PlaybackTick` over `tauri::ipc::Channel`
 //! and emitting discrete `PlayerEvent`s via `tauri::Emitter`.
 
-use crate::dto::{BitPerfectDto, PlaybackTick, VolumeCapsDto, player_state_str};
-use crate::engine_bridge::EngineHandle;
-use crate::spec_formatting::{format_device_label, translate_output_error};
+use crate::bridge::engine_bridge::EngineHandle;
+use crate::wire::dto::{BitPerfectDto, PlaybackTick, VolumeCapsDto, player_state_str};
+use crate::wire::spec_formatting::{format_device_label, translate_output_error};
 use bitmusic_engine_core::PlayerEvent;
 use serde_json::json;
 use std::sync::{Arc, Mutex};

@@ -3,9 +3,9 @@
 //! Folder mutation and scanning commands (`library_add_folder`, `library_remove_folder`, `library_rescan`)
 //! serialized by an application-wide scan mutex and wired to `CoverContext`.
 
+use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::library_commands::{LibState, run_blocking};
-use crate::dto::{ScanProgressPayload, ScanReportDto};
-use crate::library_handle::LibraryHandle;
+use crate::wire::dto::{ScanProgressPayload, ScanReportDto};
 use bitmusic_library::{CoverContext, add_folder, remove_folder, scan_all_folders, scan_folder};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};

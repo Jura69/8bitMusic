@@ -2,9 +2,9 @@
 
 //! Tauri commands and testable Rust core functions for playlist CRUD, reordering, and M3U8 export.
 
+use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::library_commands::run_blocking;
-use crate::dto::{PlaylistDto, PlaylistItemDto};
-use crate::library_handle::LibraryHandle;
+use crate::wire::dto::{PlaylistDto, PlaylistItemDto};
 use bitmusic_library::{
     add_tracks_to_playlist, create_playlist, delete_playlist, export_playlist_m3u8,
     list_playlist_items, list_playlists, move_playlist_item, remove_playlist_item, rename_playlist,

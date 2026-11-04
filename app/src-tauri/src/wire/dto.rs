@@ -2,11 +2,11 @@
 
 //! Serializable IPC data transfer objects (`DTO`s) for Tauri commands, channels, and events.
 
-use crate::bit_perfect_reason_translation::translate_bit_perfect_reason;
-pub use crate::dto_library::{
+use crate::wire::bit_perfect_reason_translation::translate_bit_perfect_reason;
+pub use crate::wire::dto_library::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
 };
-pub use crate::dto_snapshot::{
+pub use crate::wire::dto_snapshot::{
     OutputDeviceDto, PlayerSnapshotDto, PlaylistDto, PlaylistItemDto, ScanReportDto,
 };
 use bitmusic_engine_core::{BitPerfectStatus, PlayerState, VolumeCaps, VolumeLockReason};

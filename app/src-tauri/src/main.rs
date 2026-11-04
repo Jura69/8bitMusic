@@ -3,19 +3,20 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
-pub mod app_settings;
-pub mod bit_perfect_reason_translation;
+mod bridge;
 pub mod commands;
-pub mod cover_protocol;
-pub mod dto;
-pub mod dto_library;
-pub mod dto_snapshot;
-pub mod dynamic_output;
-pub mod engine_bridge;
-pub mod library_handle;
-pub mod output_error_translation;
-pub mod playback_ticker;
-pub mod spec_formatting;
+mod protocol;
+mod settings;
+mod wire;
+
+// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
+pub use bridge::{dynamic_output, engine_bridge, library_handle, playback_ticker};
+pub use protocol::cover_protocol;
+pub use settings::app_settings;
+pub use wire::{
+    bit_perfect_reason_translation, dto, dto_library, dto_snapshot, output_error_translation,
+    spec_formatting,
+};
 
 #[cfg(test)]
 mod tests;
@@ -23,11 +24,11 @@ mod tests;
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
 
+use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::library_handle::LibraryHandle;
+use crate::bridge::playback_ticker::{PlaybackSubscriberState, spawn_playback_ticker};
 use crate::commands::*;
-use crate::cover_protocol::handle_cover_uri_scheme;
-use crate::engine_bridge::EngineHandle;
-use crate::library_handle::LibraryHandle;
-use crate::playback_ticker::{PlaybackSubscriberState, spawn_playback_ticker};
+use crate::protocol::cover_protocol::handle_cover_uri_scheme;
 use std::path::PathBuf;
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};

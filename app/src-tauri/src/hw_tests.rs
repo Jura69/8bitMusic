@@ -3,10 +3,10 @@
 //! Physical hardware integration tests (`[HW]`) for Phase 9 (`EngineHandle` + `LibraryHandle`)
 //! targeting SHANLING ONIX Alpha XI1 (`--features hw-tests -- --test-threads=1`).
 
-use crate::app_settings::{BackendChoice, DsdModeChoice, XI1_ASIO_NAME, XI1_WASAPI_ID};
+use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::*;
-use crate::engine_bridge::EngineHandle;
-use crate::library_handle::LibraryHandle;
+use crate::settings::app_settings::{BackendChoice, DsdModeChoice, XI1_ASIO_NAME, XI1_WASAPI_ID};
 use bitmusic_engine_core::{AudioOutput, DeviceFormat, Encoding, OpenOptions, OutputShared};
 use bitmusic_output_wasapi::WasapiExclusiveOutput;
 use bitmusic_test_fixtures::committed_hw_safe_fixture;

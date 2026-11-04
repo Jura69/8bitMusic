@@ -2,9 +2,9 @@
 
 //! Snapshot, Playlist, Scan Report, and Output Device DTOs for Tauri IPC.
 
-use crate::app_settings::{BackendChoice, DsdModeChoice};
-use crate::dto::{BitPerfectDto, VolumeCapsDto};
-pub use crate::dto_library::{
+use crate::settings::app_settings::{BackendChoice, DsdModeChoice};
+use crate::wire::dto::{BitPerfectDto, VolumeCapsDto};
+pub use crate::wire::dto_library::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
 };
 use bitmusic_library::{Playlist, PlaylistItemEntry, ScanReport};

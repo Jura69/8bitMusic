@@ -2,14 +2,10 @@
 
 //! Tauri commands and testable Rust core functions for music library browsing and FTS5 search.
 
-#[path = "library_scan_commands.rs"]
-pub mod library_scan_commands;
-pub use library_scan_commands::*;
-
-use crate::dto::{
+use crate::bridge::library_handle::LibraryHandle;
+use crate::wire::dto::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
 };
-use crate::library_handle::LibraryHandle;
 use bitmusic_library::{list_albums, list_artists, list_folders, search_tracks};
 use tauri::State;
 

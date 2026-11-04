@@ -47,6 +47,7 @@ name = "bitmusic-app"
 path = "app/src-tauri"
 tier = "2"
 unsafe = "forbid"
+facade_paths_forbidden = true
 
 [[crate]]
 name = "bitmusic-hw-probe"
@@ -213,25 +214,25 @@ globs = ["src/playlist/**"]
 crate = "bitmusic-app"
 name = "settings"
 rank = 0
-globs = ["src/app_settings.rs"]
+globs = ["src/settings/**"]
 
 [[zone]]
 crate = "bitmusic-app"
 name = "wire"
 rank = 1
-globs = ["src/dto.rs", "src/dto_library.rs", "src/dto_snapshot.rs", "src/spec_formatting.rs", "src/bit_perfect_reason_translation.rs", "src/output_error_translation.rs"]
+globs = ["src/wire/**"]
 
 [[zone]]
 crate = "bitmusic-app"
 name = "bridge"
 rank = 2
-globs = ["src/engine_bridge.rs", "src/dynamic_output.rs", "src/library_handle.rs", "src/playback_ticker.rs"]
+globs = ["src/bridge/**"]
 
 [[zone]]
 crate = "bitmusic-app"
 name = "protocol"
 rank = 2
-globs = ["src/cover_protocol.rs"]
+globs = ["src/protocol/**"]
 
 [[zone]]
 crate = "bitmusic-app"
@@ -345,27 +346,6 @@ forbidden = ["spectral_fixtures", "dsd_modulator_order5", "spectral_fixture_"]
 scope = ["crates/hw-probe/src/**", "crates/output-*/tests/**"]
 
 # ---------------------------------------------------------------- exceptions
-[[exception]]
-rule = "module_layering"
-path = "app/src-tauri/src/engine_bridge.rs"
-item = "commands::output_commands"
-reason = "bridge gọi enumerate_backend_devices nằm ở commands; chuyển xuống bridge khi relayout app"
-remove_in = "phase-05"
-
-[[exception]]
-rule = "app_output_import_confined"
-path = "app/src-tauri/src/commands/output_commands.rs"
-item = "bitmusic_output_*"
-reason = "enumerate_backend_devices gọi thẳng backend; chuyển sang bridge/output_device_enumeration.rs"
-remove_in = "phase-05"
-
-[[exception]]
-rule = "no_path_or_include"
-path = "app/src-tauri/src/commands/library_commands.rs"
-item = "library_scan_commands.rs"
-reason = "#[path] nạp library_scan_commands; khai báo thường trong commands/mod.rs"
-remove_in = "phase-05"
-
 [[exception]]
 rule = "no_allow_attributes"
 path = "crates/output-asio/src/rt/rt_callbacks.rs"
