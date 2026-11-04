@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::codec::pcm_buffer_pack::pack_symphonia_buffer;
 use crate::contract::format::{DeviceFormat, Encoding, SourceFormat, ring_frame_bytes};
 use crate::contract::output::OutputError;
 use crate::contract::output_shared::OutputShared;
@@ -8,6 +7,7 @@ use crate::decode::dsd::dsd_decoder::{DsdDecoder, DsdSourceInfo};
 use crate::decode::flac_stream_source::OpenedTrack;
 use crate::decode::flac_stream_source::open_symphonia_track;
 use crate::decode::source_spec::{MeasuredSpec, SpecAccumulator, is_dsd_file};
+use crate::decode::symphonia_buffer_pack::pack_symphonia_buffer;
 use crate::rt::rt_silence::push_slice_to_ring;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;

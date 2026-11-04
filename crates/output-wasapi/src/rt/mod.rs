@@ -11,7 +11,8 @@
         clippy::indexing_slicing,
         clippy::disallowed_methods,
         clippy::disallowed_types,
-        clippy::disallowed_macros
+        clippy::disallowed_macros,
+        clippy::float_arithmetic
     )
 )]
 

@@ -92,6 +92,11 @@ required = ["catch_unwind"]
 [tokens.product_name]
 forbidden = ["asio"]
 
+[tokens.lossless_no_float]
+forbidden = ["f32", "f64"]
+allowed_zones = ["high"]
+allowed_files = ["crates/demo/src/decode/dispatch.rs"]
+
 [tokens.app_output]
 scope = ["app/src-tauri/src/**"]
 forbidden = ["bitmusic_output_"]

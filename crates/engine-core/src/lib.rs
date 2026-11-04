@@ -4,13 +4,14 @@
 mod codec;
 mod contract;
 mod decode;
+mod lossy;
 mod playback;
 mod rt;
 mod session;
 
 // Facade: every module that used to sit flat at the crate root keeps its public path
 // (`bitmusic_engine_core::<module>`). Code inside the crate uses the zone paths.
-pub use codec::{aac_gapless_trim, dop_packing, sample_packing};
+pub use codec::{aac_gapless_trim, dop_packing};
 pub use contract::{format, negotiate, output, output_shared, volume_caps_rules};
 pub use decode::dsd::{dff_parser, dsd_decoder, dsf_parser};
 pub use decode::{bit_perfect_status, flac_stream_source, pcm_decoder, source_spec};
@@ -18,10 +19,18 @@ pub use playback::{decoder_prefetch, play_queue, player, player_snapshot, track_
 pub use rt::{hash_tap, rt_ring_reader, rt_silence};
 pub use session::{file_output, null_output, pipeline, pipeline_session};
 
-/// Old `pcm_buffer_pack` path: the packer plus the Symphonia track opener it used to re-export.
+/// Old `pcm_buffer_pack` path: the packer plus the Symphonia track opener and buffer dispatcher
+/// it used to hold.
 pub mod pcm_buffer_pack {
     pub use crate::codec::pcm_buffer_pack::*;
     pub use crate::decode::flac_stream_source::{OpenedTrack, open_symphonia_track};
+    pub use crate::decode::symphonia_buffer_pack::pack_symphonia_buffer;
+}
+
+/// Old `sample_packing` path: integer packers plus the float quantizers now in `lossy`.
+pub mod sample_packing {
+    pub use crate::codec::sample_packing::*;
+    pub use crate::lossy::lossy_quantize::{pack_planar_f32, quantize_f32_to_left_aligned_i32};
 }
 
 pub use aac_gapless_trim::*;

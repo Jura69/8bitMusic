@@ -10,7 +10,7 @@ max_lines = 200
 expect_controlled_zones = ["rt", "codec"]
 token_scan_exclude = ["crates/arch-guard/**"]
 # Khối deny của vùng RT (nội dung trong #![...] / #[...]); so khớp bỏ khoảng trắng.
-rt_lint_block = "cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"
+rt_lint_block = "cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros, clippy::float_arithmetic))"
 
 # ---------------------------------------------------------------- crate tiers
 # tier: 0 < 1 < 2; "dev" chỉ được là dev-dependency. Crate chỉ phụ thuộc tier thấp hơn.
@@ -95,6 +95,8 @@ crate = "bitmusic-engine-core"
 name = "codec"
 rank = 1
 globs = ["src/codec/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::float_arithmetic))"]
+no_float = true
 
 [[zone]]
 crate = "bitmusic-engine-core"
@@ -107,19 +109,24 @@ crate = "bitmusic-engine-core"
 name = "rt"
 rank = 3
 globs = ["src/rt/**"]
-inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros, clippy::float_arithmetic))"]
+no_float = true
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "decode"
 rank = 4
 globs = ["src/decode/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::float_arithmetic))"]
+no_float = true
 
 [[zone]]
 crate = "bitmusic-engine-core"
 name = "session"
 rank = 5
 globs = ["src/session/**"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::float_arithmetic))"]
+no_float = true
 
 [[zone]]
 crate = "bitmusic-engine-core"
@@ -143,7 +150,7 @@ crate = "bitmusic-output-wasapi"
 name = "rt"
 rank = 0
 globs = ["src/rt/**"]
-inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros, clippy::float_arithmetic))"]
 
 [[zone]]
 crate = "bitmusic-output-wasapi"
@@ -169,7 +176,7 @@ crate = "bitmusic-output-asio"
 name = "rt"
 rank = 1
 globs = ["src/rt/**"]
-inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros))"]
+inner_attrs = ["cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::indexing_slicing, clippy::disallowed_methods, clippy::disallowed_types, clippy::disallowed_macros, clippy::float_arithmetic))"]
 
 [[zone]]
 crate = "bitmusic-output-asio"
@@ -341,6 +348,13 @@ required = ["catch_unwind"]
 
 [tokens.product_name]
 forbidden = ["asio"]
+
+# Đường lossless không có số thực: token f32/f64 cấm trong zone no_float; alias `type X = f32|f64`
+# chỉ được trong allowed_zones; chỉ allowed_files được gọi `crate::lossy::` (root facade miễn).
+[tokens.lossless_no_float]
+forbidden = ["f32", "f64"]
+allowed_zones = ["lossy", "contract", "playback"]
+allowed_files = ["crates/engine-core/src/decode/symphonia_buffer_pack.rs"]
 
 [tokens.app_output]
 scope = ["app/src-tauri/src/**"]

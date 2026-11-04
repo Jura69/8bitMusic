@@ -19,6 +19,7 @@ pub mod rules_ddl;
 pub mod rules_eslint;
 pub mod rules_hearing;
 pub mod rules_layering;
+pub mod rules_lossless_no_float;
 pub mod rules_rt_lint_attributes;
 pub mod rules_tauri;
 pub mod rules_text;
@@ -57,6 +58,7 @@ pub const RULES: &[&str] = &[
     "app_output_import_confined",
     "zone_lint_attributes",
     "rt_functions_marked",
+    "lossless_no_float",
     "exception_still_needed",
 ];
 
@@ -140,6 +142,7 @@ pub fn check(repo: &Repo, rule: &str) -> Vec<Violation> {
         "app_output_import_confined" => rules_layering::app_output_import_confined(repo),
         "zone_lint_attributes" => rules_rt_lint_attributes::zone_lint_attributes(repo),
         "rt_functions_marked" => rules_rt_lint_attributes::rt_functions_marked(repo),
+        "lossless_no_float" => rules_lossless_no_float::lossless_no_float(repo),
         // `hearing_threshold_pinned` needs the fixture generators (dev-dependency) and runs
         // from `tests/`; `exception_still_needed` is computed by `exception_violations`.
         "hearing_threshold_pinned" | "exception_still_needed" => Vec::new(),

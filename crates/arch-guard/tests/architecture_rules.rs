@@ -58,6 +58,7 @@ rule_tests!(
     app_output_import_confined,
     zone_lint_attributes,
     rt_functions_marked,
+    lossless_no_float,
 );
 
 #[test]
