@@ -13,7 +13,10 @@ use bitmusic_output_asio::{
     list_asio_drivers, query_asio_driver_details, verify_clsid_not_overridden,
 };
 
-#[allow(non_upper_case_globals)]
+#[expect(
+    non_upper_case_globals,
+    reason = "match arms use ASIO SDK sample-type constant names verbatim"
+)]
 #[must_use]
 pub fn format_asio_sample_type(st: AsioSampleType) -> String {
     let label = match st {

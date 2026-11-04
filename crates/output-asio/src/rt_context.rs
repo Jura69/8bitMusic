@@ -43,7 +43,10 @@ pub struct AsioRtContext {
     pub supports_output_ready: bool,
 }
 impl AsioRtContext {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "RT context is built once from every pre-allocated buffer and shared handle it owns"
+    )]
     pub fn new(
         format: DeviceFormat,
         buffer_size: usize,

@@ -53,7 +53,6 @@ pub fn write_wav_pcm(
 
 /// Writes a custom `WAVE_FORMAT_EXTENSIBLE` (or PCM) WAV file where `container_bits`,
 /// `declared_valid_bits`, and `declared_frames` can be controlled independently for tests.
-#[allow(clippy::too_many_arguments)]
 pub fn write_wav_extensible_custom(
     path: &Path,
     sample_rate: u32,
@@ -75,7 +74,10 @@ pub fn write_wav_extensible_custom(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared body of the custom WAV writers takes the same independent header fields"
+)]
 fn write_wav_pcm_inner(
     path: &Path,
     sample_rate: u32,

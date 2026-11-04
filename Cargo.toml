@@ -52,7 +52,10 @@ overflow-checks = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+unfulfilled_lint_expectations = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 undocumented_unsafe_blocks = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

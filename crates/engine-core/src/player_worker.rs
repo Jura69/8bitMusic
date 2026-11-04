@@ -102,7 +102,7 @@ impl SessionDecodeWorker {
         let _ = self.handle.join();
     }
 }
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "owns every channel it drives")]
 fn run_worker_loop(
     mut st: WorkerState,
     dev_fmt: DeviceFormat,

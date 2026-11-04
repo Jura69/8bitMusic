@@ -19,7 +19,7 @@ pub const ASE_OK: AsioError = 0;
 pub const ASE_SUCCESS: AsioError = 0x3f48_47a0;
 pub const ASE_NOT_PRESENT: AsioError = -1000;
 
-#[allow(non_upper_case_globals)]
+#[expect(non_upper_case_globals, reason = "ASIO SDK names kept verbatim")]
 pub mod sample_types {
     use super::AsioSampleType;
     pub const ASIOSTInt16LSB: AsioSampleType = 16;
@@ -40,7 +40,7 @@ pub mod sample_types {
 }
 pub use sample_types::*;
 
-#[allow(non_upper_case_globals)]
+#[expect(non_upper_case_globals, reason = "ASIO SDK names kept verbatim")]
 pub mod selectors {
     pub const kAsioSetIoFormat: i32 = 0x2311_1961;
     pub const kAsioGetIoFormat: i32 = 0x2311_1983;

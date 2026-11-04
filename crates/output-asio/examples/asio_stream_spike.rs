@@ -53,7 +53,10 @@ unsafe extern "C" fn on_buffer_switch(index: i32, _direct_process: AsioBool) {
 
 unsafe extern "C" fn on_sample_rate_change(_rate: AsioSampleRate) {}
 
-#[allow(non_upper_case_globals)]
+#[expect(
+    non_upper_case_globals,
+    reason = "match arms use ASIO SDK selector constant names verbatim"
+)]
 unsafe extern "C" fn on_asio_message(sel: i32, val: i32, _m: *mut c_void, _o: *mut f64) -> i32 {
     match sel {
         kAsioSelectorSupported => i32::from(matches!(

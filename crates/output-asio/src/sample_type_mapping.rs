@@ -58,7 +58,10 @@ impl From<AsioSpecificError> for OutputError {
 
 /// Maps an ASIO output `sampleType` to `(container_bytes, valid_bits)`.
 /// Rejects right-aligned `ASIOSTInt32LSB16..24 (24..=27)`, Float, and MSB formats.
-#[allow(non_upper_case_globals)]
+#[expect(
+    non_upper_case_globals,
+    reason = "match arms use ASIO SDK sample-type constant names verbatim"
+)]
 pub fn asio_sample_type_to_pcm_container(
     sample_type: AsioSampleType,
 ) -> Result<(u8, u8), AsioSpecificError> {

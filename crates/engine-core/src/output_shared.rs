@@ -6,7 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputErrorFlags;
 
-#[allow(non_upper_case_globals)]
+#[expect(
+    non_upper_case_globals,
+    reason = "flag names mirror the CamelCase OutputError variants they encode"
+)]
 impl OutputErrorFlags {
     pub const NONE: u32 = 0;
     pub const DeviceInvalidated: u32 = 1 << 0;

@@ -158,7 +158,10 @@ pub(crate) unsafe extern "C" fn rt_sample_rate_did_change(_s_rate: AsioSampleRat
     flag_active_shared(OutputErrorFlags::DriverResetRequest, false);
 }
 
-#[allow(non_upper_case_globals)]
+#[expect(
+    non_upper_case_globals,
+    reason = "match arms use ASIO SDK selector constant names verbatim"
+)]
 pub(crate) unsafe extern "C" fn rt_asio_message(
     selector: i32,
     value: i32,

@@ -24,6 +24,10 @@ ignore = true
 
 [bans]
 multiple-versions = "warn"
+deny = [
+  { crate = "asio-sys", reason = "AGENTS.md §2: FFI IASIO tự viết, không dùng asio-sys" },
+  { crate = "cpal", reason = "kéo asio-sys qua feature asio; backend tự viết" },
+]
 
 [sources]
 unknown-registry = "deny"

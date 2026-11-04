@@ -7,6 +7,8 @@ pub mod asio_probe;
 pub mod driver_registry;
 pub mod driver_thread;
 pub mod fake_asio_driver;
+mod fake_asio_driver_streaming;
+mod fake_asio_driver_vtable;
 pub mod ffi_iasio_vtable;
 pub mod rt_callbacks;
 pub mod rt_context;
