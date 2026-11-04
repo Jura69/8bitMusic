@@ -256,7 +256,7 @@ globs = ["src/commands/**"]
 crate = "bitmusic-app"
 name = "app_tests"
 rank = 9
-globs = ["src/tests.rs", "src/hw_tests.rs"]
+globs = ["src/tests.rs", "src/tests_*.rs", "src/hw_tests.rs", "src/hw_tests_*.rs"]
 test = true
 
 # Crate một zone

@@ -16,15 +16,22 @@ Các lệnh kiểm tra chuẩn (phải chạy `npm run build` trong `app/` trư�
 # Build frontend
 cd app && npm.cmd ci && npm.cmd run build && cd ..
 
-# Format, Lint, Test, License
+# Format, Lint, Test (gồm luật kiến trúc arch-guard), phụ thuộc
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo deny check licenses
+cargo test -p bitmusic-arch-guard --locked   # chạy riêng luật kiến trúc (local = CI Windows + Linux)
+cargo deny check                              # licenses + bans (asio-sys, cpal) + sources
 
 # Test phần cứng (chỉ chạy khi task có nhãn [HW], luôn đơn luồng)
 cargo test --workspace --features hw-tests -- --test-threads=1
+
+# Gate phạm vi worker (PM chạy, luôn lấy script từ base ref, không lấy từ cây đang kiểm)
+git show "${Base}:tools/check-worker-scope.ps1" > $env:TEMP\scope.ps1
+pwsh -File $env:TEMP\scope.ps1 -Phase <phase.md> -Base <ref> -Baseline <untracked-snapshot.txt>
 ```
+
+Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/arch-guard/architecture.toml`; mỗi vi phạm in `[arch-guard:<rule>] <file>:<line>: … Sửa: … Luật: …`.
 
 ## 2. Bất biến xuyên suốt (Non-Negotiable Constraints)
 
@@ -59,5 +66,36 @@ cargo test --workspace --features hw-tests -- --test-threads=1
 ## 5. Quy tắc điều phối Worker Orca
 
 - **Git:** Worker **không** chạy `git commit` hay `git push` trên nhánh `main` (PM sẽ audit rồi mới commit/push). Ngoại lệ duy nhất: task chạy trên worktree con riêng (như Phase 8) được commit trên nhánh của worktree đó.
-- **Phạm vi file (Ownership):** Chỉ tạo/sửa các file liệt kê trong mục `File Inventory` của phase hiện tại. Cần chạm file ngoài phạm vi hoặc cần thay đổi chữ ký hợp đồng đã chốt ở Phase 2 (`AudioOutput`, `OutputShared`, `TapReport`/`SessionReport`, máy trạng thái RT) thì phải hỏi PM qua `orca orchestration ask` và chờ `reply` chấp thuận.
-- **Tổ chức mã nguồn & Báo cáo:** Mỗi file `.rs` không vượt quá 200 dòng (nếu lớn hơn phải tách module). Ghi báo cáo thực thi/kiểm chứng đầy đủ bằng chứng (lệnh + tóm tắt output thật) vào `plans/reports/`.
+- **Phạm vi file (Ownership):** Chỉ tạo/sửa các file liệt kê trong block `` ```inventory `` của phase hiện tại (mỗi dòng một đường đầy đủ từ root, glob `*`/`**`). PM chạy gate `tools/check-worker-scope.ps1` (bản lấy từ base ref) trước mỗi commit; đỏ khi chạm protected path (`tools/policy/protected-paths.txt`), file ngoài inventory, xóa/rename guard.
+- **Protected path & trailer:** Commit chạm protected path phải có trailer `Policy-Change: tighten: <lý do>` hoặc `Policy-Change: loosen: <lý do>; approved-by: user YYYY-MM-DD` (CI job `policy`). Chỉ PM thêm trailer; worker không bao giờ thêm. Nới luật luôn cần user duyệt. Cần chạm file ngoài phạm vi hoặc cần thay đổi chữ ký hợp đồng đã chốt ở Phase 2 (`AudioOutput`, `OutputShared`, `TapReport`/`SessionReport`, máy trạng thái RT) thì phải hỏi PM qua `orca orchestration ask` và chờ `reply` chấp thuận.
+- **Tổ chức mã nguồn & Báo cáo:** Mỗi file `.rs` không vượt quá 200 dòng (nếu lớn hơn phải tách module) và thuộc đúng một zone (thư mục zone quyết định luật áp lên file). Ghi báo cáo thực thi/kiểm chứng đầy đủ bằng chứng (lệnh + tóm tắt output thật) vào `plans/reports/`.
+
+## 6. Luật ↔ Enforcer ↔ Lệnh
+
+"Cứng" = vi phạm làm đỏ lệnh ở cột thứ ba (local và CI giống nhau). "Mềm — PM audit" = chưa có enforcer tất định.
+
+| Luật | Enforcer | Lệnh | Mức |
+|---|---|---|---|
+| §2 SPDX dòng 1, GPL-3.0-or-later | arch-guard `spdx_header`; cargo-deny licenses | `cargo test -p bitmusic-arch-guard`; `cargo deny check` | Cứng |
+| §2 Tên sản phẩm không chứa "ASIO" | arch-guard `product_name`; CI bundle kiểm `ProductName` | `cargo test -p bitmusic-arch-guard` | Cứng |
+| §2 Không shared mode ngầm, không `AUTOCONVERTPCM`/`SRC_DEFAULT_QUALITY` | arch-guard `shared_mode_confined` (token chỉ trong 2 file `output-wasapi/src/shared/`) | `cargo test -p bitmusic-arch-guard` | Cứng (token); hành vi "không fallback âm thầm": mềm — PM audit |
+| §2 Lossless không qua `f32`/`f64` | clippy `float_arithmetic` ở `codec/ decode/ session/ rt/`; arch-guard `lossless_no_float` (token, literal, alias; chỉ `decode/symphonia_buffer_pack.rs` gọi `lossy/`); test hash `bit_perfect_matrix`, `odd_bit_depth_matrix` | `cargo clippy …`; `cargo test --workspace` | Cứng |
+| §2 Nguồn float/lossy lượng tử sang nguyên, huy hiệu không báo bit-perfect | test `lossy_and_float_paths`, `bit_perfect_status_paths` | `cargo test --workspace` | Cứng |
+| §2 RT: không cấp phát, khóa, I/O, `unwrap`/`expect`/`panic`, index | khối `cfg_attr(not(test), deny(...))` ở mỗi `rt/mod.rs` + disallowed_* trong `clippy.toml`; `[[rt_function]]` ngoài `rt/`; arch-guard `zone_lint_attributes`, `rt_functions_marked`; allocator đếm `rt_no_alloc*.rs` | `cargo clippy …`; `cargo test --workspace` | Cứng |
+| §2 RT: tràn số không panic | `overflow-checks = true` ở release (tràn vẫn panic) | — | Mềm — PM audit |
+| §2 Giao tiếp RT chỉ qua `rtrb` + atomics | disallowed-types `Mutex`, `RwLock`, `Condvar`, `mpsc::*` trong `rt/` | `cargo clippy …` | Cứng |
+| §2 `engine-core` không phụ thuộc Windows | arch-guard `crate_layering` (dep ⊆ `md-5`, `rtrb`, `symphonia`, mọi target); CI `core-portability` (Linux) | `cargo test -p bitmusic-arch-guard`; CI | Cứng |
+| §2 Không `asio-sys` (và `cpal`) | cargo-deny `[bans]` | `cargo deny check` | Cứng |
+| §2 Mọi `unsafe` có `// SAFETY:`; `unsafe_op_in_unsafe_fn` | clippy `undocumented_unsafe_blocks`; lint rustc của workspace; arch-guard `forbid_unsafe` (crate không phải adapter có `#![forbid(unsafe_code)]`) | `cargo clippy …`; `cargo test -p bitmusic-arch-guard` | Cứng |
+| §2 DoP chỉ gửi tới thiết bị opt-in | — | — | Mềm — PM audit |
+| §3 DSD chỉ phát sau khi `sampleType == 33` | test fake driver; `[HW]` `hw_asio_native_dsd64_to_dsd512_*` | `cargo test -p bitmusic-output-asio --features hw-tests -- --test-threads=1` | Mềm — PM audit (chỉ cứng khi chạy `[HW]`) |
+| §3 Volume XI1 khóa 100% (0 dB) | `[HW]` `xi1_rejects_24_in_32_and_float32_and_locks_narrow_hw_volume` | `cargo test -p bitmusic-output-wasapi --features hw-tests -- --test-threads=1` | Mềm — PM audit (chỉ cứng khi chạy `[HW]`) |
+| §4 Fixture phát ra phần cứng ≤ -40 dBFS | assert trong `hw_safe_signal`/`hw_safe_dsd_stream`; arch-guard `hearing_threshold_pinned` (đo độc lập) và `hearing_safety` (allowlist import mặc định cấm, gồm module gate bằng cfg `hw-tests`) | `cargo test --workspace` | Cứng |
+| §4 `hw-probe play` từ chối tệp > -40 dBFS | `crates/hw-probe/src/loudness_guard.rs` + test | `cargo test --workspace` | Cứng |
+| §4 Một tiến trình mở XI1 | `--test-threads=1` trong lệnh `[HW]` | lệnh `[HW]` | Mềm — PM audit (ngoài lệnh test) |
+| §5 Phạm vi file theo inventory, không chạm protected | `tools/check-worker-scope.ps1` (bản từ base); CI `policy` (trailer cho protected) | gate PM; CI | Cứng |
+| §5 Trailer `Policy-Change` trung thực | CI chỉ kiểm có trailer đúng dạng | — | Mềm — PM audit |
+| §5 Worker không commit/push `main`; chặn force-push | ruleset GitHub chờ repo public | — | Mềm — PM audit |
+| §5 `.rs` ≤ 200 dòng, thuộc đúng một zone, không đi ngược rank | arch-guard `file_length`, `zone_membership`, `module_layering` (cấm `super::super`, cấm đường qua facade cũ), `crate_layering`, `no_path_or_include` | `cargo test -p bitmusic-arch-guard` | Cứng |
+| Ranh giới app / library / frontend | arch-guard `app_output_import_confined` (chỉ `bridge/`), `ddl_confined` (chỉ `store/`), `decode_catch_unwind`, `tauri_command_registration` (5 nơi); ESLint `no-restricted-imports`/`no-restricted-syntax` (api → stores → components), kiểm lại bằng `lint_config_intact` | `cargo test -p bitmusic-arch-guard`; `npm run lint` | Cứng |
+| Không nới lint lặng lẽ | clippy `allow_attributes`, `allow_attributes_without_reason`, `unfulfilled_lint_expectations`; arch-guard `no_allow_attributes`, `lint_config_intact`, `exception_still_needed` | `cargo clippy …`; `cargo test -p bitmusic-arch-guard` | Cứng |

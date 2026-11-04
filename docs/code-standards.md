@@ -65,4 +65,5 @@ Trong các hàm chạy trên luồng callback/render âm thanh (`rt_ring_reader`
   - `cargo fmt --all --check`
   - `cargo clippy --workspace --all-targets --locked -- -D warnings`
   - `cargo test --workspace --locked`
-  - `cargo deny check licenses`
+  - `cargo deny check`
+  - `cargo test -p bitmusic-arch-guard --locked` (luật kiến trúc; nằm sẵn trong `cargo test --workspace`)

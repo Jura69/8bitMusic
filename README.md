@@ -63,8 +63,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 
-# 3. Kiểm tra giấy phép phụ thuộc
-cargo deny check licenses
+# 3. Kiểm tra phụ thuộc (giấy phép, crate bị cấm, nguồn) và luật kiến trúc
+cargo deny check
+cargo test -p bitmusic-arch-guard --locked
 
 # 4. Công cụ dò phần cứng WASAPI Exclusive & ASIO (bitmusic-hw-probe)
 cargo run -p bitmusic-hw-probe -- list

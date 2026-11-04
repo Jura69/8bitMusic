@@ -32,7 +32,32 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 | `bitmusic-library` | `lib` | Mọi OS | Quét thư mục (`walkdir`), đọc thẻ siêu dữ liệu (`lofty` + parser DSF/DFF + `id3`), lưu trữ SQLite + tìm kiếm FTS5 (`rusqlite`), quản lý và xuất nhập playlist M3U8. |
 | `bitmusic-test-fixtures` | `lib` | Mọi OS | Bộ sinh PRNG xác định (`SplitMix64`), ghi WAV/AIFF, gọi `flac` CLI chính thức, cache fixture nguyên tử, bộ tạo tín hiệu an toàn phần cứng `hw_safe_signal()` (đỉnh ≤ -40 dBFS). |
 | `bitmusic-hw-probe` | `bin` | Mọi OS (backend thực tế theo OS) | Công cụ CLI dò khả năng phần cứng (`list`, `wasapi-formats`, `play`), đo thông số thật (`analyze_source`) và bảo vệ thính giác (`loudness_guard` chặn đỉnh > -40 dBFS). |
+| `bitmusic-arch-guard` | `lib` (test-only) | Mọi OS | Luật kiến trúc tất định: zone, tầng crate, token cấm, an toàn thính giác, đăng ký command, cấu hình lint (`architecture.toml`). |
 | `bitmusic-app` | `bin` | Desktop (Tauri 2) | Quản lý trạng thái ứng dụng, cầu nối IPC (`Channel` cho tiến độ 10 Hz, `Command`/`Event` cho điều khiển) và giao diện Svelte 5. |
+
+
+### Tầng crate và zone (luật cứng, kiểm bởi arch-guard)
+
+Nguồn chân lý máy đọc: [`crates/arch-guard/architecture.toml`](../crates/arch-guard/architecture.toml), kiểm bằng `cargo test -p bitmusic-arch-guard --locked` (CI Windows + Linux). Crate chỉ phụ thuộc tầng thấp hơn; crate `dev` chỉ là dev-dependency; `engine-core` chỉ dùng `md-5`, `rtrb`, `symphonia`.
+
+```text
+L2   bitmusic-app, bitmusic-hw-probe              composition root, forbid(unsafe)
+L1   bitmusic-output-wasapi, bitmusic-output-asio adapter Windows, unsafe có // SAFETY:
+L1   bitmusic-library (+ bitmusic-spectral)       portable, forbid(unsafe)
+L0   bitmusic-engine-core                         portable, forbid(unsafe)
+dev  bitmusic-test-fixtures, bitmusic-arch-guard  chỉ dev-dependency
+```
+
+Trong mỗi crate, **thư mục = zone**; một file chỉ được dùng zone có rank thấp hơn hoặc chính zone của nó (`module_layering`). Crate root chỉ là facade giữ đường module công khai cũ (`pub use <zone>::<module>`), code nội bộ phải dùng đường zone.
+
+| Crate | Zone (rank tăng dần) | Luật riêng |
+|---|---|---|
+| `engine-core` | `contract` < `codec` < `lossy` < `rt` < `decode` (+`decode/dsd`) < `session` < `playback` | `contract` protected; `codec`/`rt`/`decode`/`session` cấm float (`float_arithmetic` + `lossless_no_float`); `rt` deny alloc/lock/I-O/panic/index; chỉ `decode/symphonia_buffer_pack.rs` gọi `lossy`; `decode` bọc mỗi packet trong `catch_unwind` |
+| `output-wasapi` | `rt` < `control` < `shared` | `rt` = vòng render; shared mode chỉ trong `shared/shared_output.rs`, `shared/shared_render_loop.rs` |
+| `output-asio` | `ffi` < `rt` < `control` < `testing` | `rt` = callback + slot RT (static chỉ thấy trong `rt/`); `testing` (fake driver) sau feature `fake-driver` |
+| `library` | `store` < {`cover`, `query`} < `scan` < `playlist` | DDL/migration chỉ trong `store` |
+| `app/src-tauri` | `settings` < `wire` < {`bridge`, `protocol`} < `commands` | chỉ `bridge` import `bitmusic_output_*`; mỗi command có đủ 5 nơi đăng ký |
+| `app/src` (frontend) | `lib/api` → `lib/stores` → `lib/components` | ESLint: chỉ `lib/api` gọi Tauri; không import ngược chiều |
 
 ---
 
@@ -64,7 +89,7 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 
 ## 3. Hợp đồng `bitmusic-engine-core` (Chốt tại Phase 2)
 
-### 3.1. Kiểu định dạng và Thương lượng (`format.rs`, `negotiate.rs`)
+### 3.1. Kiểu định dạng và Thương lượng (`contract/format.rs`, `contract/negotiate.rs`)
 
 - `SourceKind`: `Pcm { bits }` (`bits` = độ rộng mẫu thật do decoder phát ra, hợp lệ `1..=32`), `Float { bits }`, `Lossy`, `Dsd { dsd_rate_hz }`.
 - `SourceFormat::lossless()` chỉ trả `true` cho `Pcm` và `Dsd`.
@@ -81,18 +106,18 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
   - `Encoding::Dop`: `2 * channels` (luồng RT tự đóng gói marker `0x05`/`0xFA` và byte đệm `0x00` cho `4B/32`)
   - `Encoding::NativeDsd`: `1 * channels`
 
-### 3.2. Trait `AudioOutput`, `OpenOptions`, `TapReport` và `OutputShared` (`output.rs`, `output_shared.rs`)
+### 3.2. Trait `AudioOutput`, `OpenOptions`, `TapReport` và `OutputShared` (`contract/output.rs`, `contract/output_shared.rs`)
 
 - Mỗi lần gọi `AudioOutput::open` bắt buộc cấp phát một `rtrb::RingBuffer<u8>` mới ở luồng non-RT (dung lượng ≈ 1 giây, làm tròn xuống bội số `ring_frame_bytes`). Nếu `open` thất bại (ví dụ lỗi thiết bị hoặc không mở được file dump ở `FileOutput`), trả lại `Consumer<u8>` qua `OpenFailure`.
 - `OpenOptions { pub hash_tap: bool, pub native_bits: Option<u8> }`: truyền tường minh bit-depth gốc của nguồn PCM (`1..=32`) vào `HashTap` khi mở phiên (không dùng biến toàn cục); nếu `None` thì mặc định dùng `DeviceFormat::valid_bits`.
-- `HashTap` (`hash_tap.rs`):
+- `HashTap` (`rt/hash_tap.rs`):
   - `md5_native`: băm theo đúng quy ước `STREAMINFO` của FLAC — mỗi mẫu có dấu, căn phải bằng dịch phải số học `container_bits - bits`, trích `ceil(bits / 8)` byte little-endian interleaved (xử lý theo lô trên mảng tĩnh stack, không cấp phát heap).
   - `padding_violations`: đếm mọi mẫu có bất kỳ bit đệm thấp nào (`container_bits - bits` bit thấp) khác `0`, áp dụng cho cả container `2B/16`, `3B/24` và `4B/32` khi `bits` không chia hết cho 8 (như `12-in-16`, `8-in-16`, `20-in-24`, `20-in-32`).
   - `md5_device_raw`: MD5 đúng byte **dữ liệu** đã ghi vào driver (gồm marker DoP và byte đệm), không gồm im lặng do engine chèn. Chỉ commit period vào `HashTap` sau khi ghi ra driver/file thành công; nếu ghi lỗi thì tăng `OutputShared::write_failures` và bỏ qua commit period đó.
 - `OutputShared` chỉ chứa đúng 15 trường nguyên tử:
   `session_generation`, `frames_played`, `data_frames`, `priming_frames`, `underruns`, `underrun_last_stream_frame`, `padding_violations`, `marker_violations`, `write_failures`, `flush_epoch_req`, `flush_epoch_ack`, `eos`, `drained`, `dsd_pause_silence`, và `error_code` (`DeviceInvalidated`, `DriverResetRequest`, `DriverOverload`, `RtStalled`).
 
-### 3.3. Đo Thông số Kỹ thuật từ Luồng Thật (`source_spec.rs`, `pcm_decoder.rs`)
+### 3.3. Đo Thông số Kỹ thuật từ Luồng Thật (`decode/source_spec.rs`, `decode/pcm_decoder.rs`)
 
 - Không bao giờ dùng giá trị mặc định đoán mò (`unwrap_or(16)` / `unwrap_or(32)`) khi phân loại codec: nếu `AudioCodecParameters` thiếu thông số thì đọc từ buffer giải mã đầu tiên; vẫn thiếu thì trả `Err(OutputError::DecodeError)`.
 - `MeasuredSpec { format: SourceFormat, effective_bits: Option<u8>, total_frames: u64, mismatches: Vec<SpecMismatch> }`:
@@ -100,7 +125,7 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
   - `PcmDecoder::measured(&self) -> MeasuredSpec`: đo tăng dần trong lúc phát và hoàn chỉnh khi giải mã tới EOF.
   - Với codec PCM số nguyên word cố định (WAV/AIFF, mọi `CODEC_ID_PCM_*`), `SourceKind::Pcm.bits` dùng để phát và băm **luôn** bằng độ rộng word (`codec_word_bits`), không phụ thuộc `wValidBitsPerSample`/`COMM.sampleSize` khai báo hay nội dung packet; FLAC/ALAC giữ `bps` mã hóa của luồng. Trường "valid bits" khai báo chỉ dùng để đối chiếu: khi `effective_bits` đo trên toàn bộ tệp lớn hơn số khai báo thì ghi nhận `SpecMismatch { field: SpecField::BitsPerSample, declared, measured: effective }`.
 
-### 3.4. Máy trạng thái Luồng Thời gian thực (`rt_ring_reader.rs`)
+### 3.4. Máy trạng thái Luồng Thời gian thực (`rt/rt_ring_reader.rs`)
 
 Luồng RT vận hành máy trạng thái 3 pha không cấp phát bộ nhớ, không khóa:
 
@@ -118,19 +143,19 @@ Luồng RT vận hành máy trạng thái 3 pha không cấp phát bộ nhớ, k
   - `Encoding::Dop`: payload DSD `0x69` mỗi byte kèm marker luân phiên `0x05` / `0xFA` theo từng frame
   - `Encoding::NativeDsd`: `0x69`
 
-### 3.5. Giao thức Seek / Flush / Drain (`pipeline_session.rs`, `rt_ring_reader.rs`)
+### 3.5. Giao thức Seek / Flush / Drain (`session/pipeline_session.rs`, `rt/rt_ring_reader.rs`)
 
 1. Luồng điều khiển đặt cờ dừng và yêu cầu luồng decode tạm dừng tại ranh giới packet gần nhất (không đẩy frame dở dang vào ring) rồi chờ xác nhận từ luồng decode.
 2. Luồng điều khiển xóa `eos`/`drained` và tăng `flush_epoch_req = e`.
 3. Luồng RT (kể cả khi backend đang ở trạng thái `stop`, thức dậy định kỳ) phát hiện `flush_epoch_req != last_flush_epoch`, xả toàn bộ byte còn trong ring, gọi `tap.reset()` để mở phân đoạn băm mới, đưa máy trạng thái về `Priming`, và ghi `flush_epoch_ack = e` trong `≤ 100 ms`.
 4. Nếu quá `500 ms` không nhận được `flush_epoch_ack == e`, luồng điều khiển bật cờ `OutputErrorFlags::RtStalled` trong `error_code` và trả `Err(OutputError::RtStalled)`. Khi nhận được ack, luồng decode thực hiện seek chính xác tới mẫu (`required_ts - actual_ts` frame đầu của packet sau seek bị bỏ qua) rồi tiếp tục đẩy dữ liệu mới vào ring.
 
-### 3.6. Hai Oracle MD5 Độc lập (`test-fixtures`, `hash_tap.rs`)
+### 3.6. Hai Oracle MD5 Độc lập (`test-fixtures`, `rt/hash_tap.rs`)
 
 Để chứng minh đường dữ liệu lossless là bit-perfect mà không rơi vào lỗi tự kiểm chứng chéo giữa packer và tap:
 1. **Oracle 1 (PRNG trực tiếp):** `compute_native_pcm_md5` băm trực tiếp mảng mẫu số nguyên sinh từ `SplitMix64` theo độ sâu bit gốc (16/24/32-bit little-endian), hoàn toàn độc lập với `sample_packing` và `HashTap`.
 2. **Oracle 2 (libFLAC chính thức):** Tệp WAV được mã hóa bằng nhị phân `flac` 1.5.0 chính thức (`--lax --verify -8`); chữ ký MD5 16 byte trong khối `STREAMINFO` do libFLAC ghi được đọc trực tiếp từ header tệp `.flac` và kiểm tra chéo với `AudioDecoderOptions::verify = true` của Symphonia.
-3. **Golden Byte Vectors:** Các bài test đơn vị trong `sample_packing.rs` đối chiếu trực tiếp đầu ra của packer với các mảng byte viết tay cho từng container (`2B/16`, `3B/24`, `4B/32`).
+3. **Golden Byte Vectors:** Các bài test đơn vị trong `codec/sample_packing.rs` đối chiếu trực tiếp đầu ra của packer với các mảng byte viết tay cho từng container (`2B/16`, `3B/24`, `4B/32`).
 
 ---
 
@@ -151,7 +176,7 @@ Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClien
 
 ## 5. Điều khiển Vận chuyển (Transport), Prefetch và Phát Nối liền (Gapless — Phase 4)
 
-### 5.1. Kiến trúc `Player` (`player.rs`, `player_control.rs`, `player_session.rs`, `player_actions.rs`, `player_worker.rs`)
+### 5.1. Kiến trúc `Player` (`playback/player.rs`, `playback/player_control.rs`, `playback/player_session.rs`, `playback/player_actions.rs`, `playback/player_worker.rs`)
 
 - **Vòng lặp điều khiển (`bitmusic-player-ctrl`):** Chạy độc lập với luồng RT và luồng decode (`bitmusic-player-decode`), chờ thông điệp qua `recv_timeout(20 ms)` để vừa phản hồi tức thì các lệnh `PlayerCommand` (`Load`, `Play`, `Pause`, `Resume`, `Stop`, `Seek`, `Next`, `Previous`, `SetOutput`, `SetHardwareVolume`) vừa thăm dò (poll) trạng thái `OutputShared`:
   - `DeviceInvalidated`: đóng phiên hiện tại, giữ nguyên `PlayQueue`, chuyển sang `PlayerState::Error` và phát `PlayerEvent::OutputError { kind: OutputError::DeviceInvalidated }`.
@@ -161,7 +186,7 @@ Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClien
   - `Encoding::Pcm`: gọi `output.stop()` / `output.start()`, bảo toàn dữ liệu đang nằm trong ring.
   - `Encoding::Dop` / `Encoding::NativeDsd`: **không** gọi `output.stop()` để tránh tiếng nổ "pop" khi DAC rớt khóa DSD; đặt `OutputShared::dsd_pause_silence = true` khi Pause (luồng RT phát im lặng DSD `0x69` / DoP `0x69` kèm marker luân phiên và không rút ring) và `false` khi Resume.
 
-### 5.2. Hàng đợi, Mở trước Decoder và Ranh giới Track (`play_queue.rs`, `decoder_prefetch.rs`, `track_boundaries.rs`)
+### 5.2. Hàng đợi, Mở trước Decoder và Ranh giới Track (`playback/play_queue.rs`, `playback/decoder_prefetch.rs`, `playback/track_boundaries.rs`)
 
 - **`PlayQueue`:** Quản lý danh sách `TrackRef { id: TrackId, path: PathBuf }`; các thao tác `Next` / `Previous` ở đầu/cuối hàng đợi hoặc hàng đợi rỗng luôn an toàn, không bao giờ panic.
 - **`DecoderPrefetch`:** Khi luồng decode báo thời lượng còn lại của track đang phát `<= 5 giây` (`PREFETCH_THRESHOLD`), `DecoderPrefetch` mở trước `PcmDecoder` của track kế tiếp trên luồng nền `bitmusic-prefetch` (hỗ trợ `DecoderOpenHook` để kiểm thử độ trễ mở file).
@@ -175,10 +200,10 @@ Trong crate `wasapi` 0.26.0 (dựa trên `windows` 0.62.2), `wasapi::IAudioClien
 - **Cùng `DeviceFormat` và cùng `native_bits` (Gapless thật):** Khi luồng decode chạm EOF của track hiện tại, `Player` lấy `PcmDecoder` đã prefetch của track kế tiếp, ghi mốc `stream_frame_start` nối tiếp vào `TrackBoundaries`, phát `TrackChanged` + `BitPerfectChanged`, và gửi `WorkerCmd::ContinueGapless` để luồng decode ghi nối trực tiếp vào **cùng ring buffer** đang mở. **Tuyệt đối không đặt `OutputShared::eos`** ở ranh giới gapless (`reopen_count == 0`, `silence_inside_data == 0`).
 - **Khác `DeviceFormat` (Format Reopen):** Khi track kế tiếp thương lượng ra `DeviceFormat` khác, `Player` đặt `eos = true`, chờ `drained == true` (timeout `max(2 * ring_duration, 2s)` để không cắt đuôi track trước), đóng phiên cũ (thu `SessionReport`), tăng `reopen_count`, tạo ring mới, mở và khởi động phiên mới, đo thời gian đóng–mở thực tế và phát `PlayerEvent::FormatReopened { gap_ms, format }`.
 
-### 5.4. Cắt mẫu Gapless cho MP3 LAME và AAC M4A (`aac_gapless_trim.rs`, `flac_stream_source.rs`, `pcm_decoder.rs`)
+### 5.4. Cắt mẫu Gapless cho MP3 LAME và AAC M4A (`codec/aac_gapless_trim.rs`, `decode/flac_stream_source.rs`, `decode/pcm_decoder.rs`)
 
 - **MP3 LAME:** Symphonia (`MpaReader` + `MpaDecoder` với `AudioDecoderOptions::gapless = true`) tự động đọc `enc_delay` và `enc_padding` từ header Xing/LAME và cắt chính xác mẫu đầu/cuối.
-- **AAC trong MP4/M4A (`iTunSMPB`):** Symphonia `IsoMp4Reader` không tự cắt priming/padding từ atom `iTunSMPB`. Module `aac_gapless_trim.rs` tự duyệt cây atom MP4 (`moov -> udta -> meta -> ilst -> ----` có `mean = "com.apple.iTunes"` và `name = "iTunSMPB"`) một cách phòng thủ (kiểm tra biên từng box, bỏ qua tuple 32-bit đầu, đọc hex `encoder_delay`, `padding_frames`, `original_sample_count`). `PcmDecoder` bỏ qua đúng `encoder_delay` frame đầu (và cộng bù khi `seek_to_frame`) và dừng xuất đúng tại `original_sample_count` frame. Nếu tệp không có `iTunSMPB` hoặc chuỗi hex hỏng, bộ đọc trả `None` an toàn mà không cắt và không panic.
+- **AAC trong MP4/M4A (`iTunSMPB`):** Symphonia `IsoMp4Reader` không tự cắt priming/padding từ atom `iTunSMPB`. Module `codec/aac_gapless_trim.rs` tự duyệt cây atom MP4 (`moov -> udta -> meta -> ilst -> ----` có `mean = "com.apple.iTunes"` và `name = "iTunSMPB"`) một cách phòng thủ (kiểm tra biên từng box, bỏ qua tuple 32-bit đầu, đọc hex `encoder_delay`, `padding_frames`, `original_sample_count`). `PcmDecoder` bỏ qua đúng `encoder_delay` frame đầu (và cộng bù khi `seek_to_frame`) và dừng xuất đúng tại `original_sample_count` frame. Nếu tệp không có `iTunSMPB` hoặc chuỗi hex hỏng, bộ đọc trả `None` an toàn mà không cắt và không panic.
 
 ---
 
@@ -194,13 +219,13 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ### 6.2. Chống COM Hijack Per-User (HKCU) và Guard Toàn Tiến trình
 
-- **Liệt kê & Chặn HKCU (`driver_registry.rs`):** Chỉ liệt kê các driver đăng ký hợp lệ tại `HKLM\SOFTWARE\ASIO\<tên>\CLSID` kèm đường dẫn DLL tại `HKLM\SOFTWARE\Classes\CLSID\{clsid}\InprocServer32`. Trước khi gọi `CoCreateInstance` (với `IID == CLSID`), `verify_clsid_not_overridden` kiểm tra sự tồn tại của `HKCU\Software\Classes\CLSID\{clsid}`; nếu khóa HKCU tồn tại thì lập tức từ chối nạp với lỗi có kiểu `AsioSpecificError::DriverRegistrationOverridden`.
+- **Liệt kê & Chặn HKCU (`control/driver_registry.rs`):** Chỉ liệt kê các driver đăng ký hợp lệ tại `HKLM\SOFTWARE\ASIO\<tên>\CLSID` kèm đường dẫn DLL tại `HKLM\SOFTWARE\Classes\CLSID\{clsid}\InprocServer32`. Trước khi gọi `CoCreateInstance` (với `IID == CLSID`), `verify_clsid_not_overridden` kiểm tra sự tồn tại của `HKCU\Software\Classes\CLSID\{clsid}`; nếu khóa HKCU tồn tại thì lập tức từ chối nạp với lỗi có kiểu `AsioSpecificError::DriverRegistrationOverridden`.
 - **Singleton Guard (`ASIO_INSTANCE_BUSY`):** Giao thức ASIO dùng các hàm callback C tĩnh không mang con trỏ ngữ cảnh (`user_data`), nên `AsioInstanceGuard` khóa `ASIO_INSTANCE_BUSY: AtomicBool` cho toàn tiến trình. Mọi nỗ lực mở phiên `AsioOutput` thứ hai khi phiên thứ nhất chưa đóng đều bị từ chối ngay với `AsioSpecificError::AsioBusy` và bảo toàn nguyên vẹn `rtrb::Consumer<u8>` trong `OpenFailure`.
 
 ### 6.3. Vòng Bơm Thông điệp STA, Tách/Ghép Kênh và Teardown Chống UAF
 
-- **Luồng STA (`driver_thread.rs`):** Mọi lời gọi điều khiển COM `IASIO` (`init`, `setSampleRate`, `getSampleRate`, `createBuffers`, `start`, `stop`, `disposeBuffers`, `Release`) đều thực thi trên duy nhất một luồng `bitmusic-asio-sta` (`CoInitializeEx(COINIT_APARTMENTTHREADED)`). Luồng này chạy vòng lặp `MsgWaitForMultipleObjects` + `PeekMessageW`/`DispatchMessageW`, thức dậy tức thì khi nhận thông điệp `WM_NULL` hoặc mỗi `10 ms` để xử lý `check_flush_stopped()` trong `≤ 100 ms` ngay cả khi callback đang dừng.
-- **Tách kênh & Kiểm chứng Băm (`sample_type_mapping.rs`, `rt_callbacks.rs`):**
+- **Luồng STA (`control/driver_thread.rs`):** Mọi lời gọi điều khiển COM `IASIO` (`init`, `setSampleRate`, `getSampleRate`, `createBuffers`, `start`, `stop`, `disposeBuffers`, `Release`) đều thực thi trên duy nhất một luồng `bitmusic-asio-sta` (`CoInitializeEx(COINIT_APARTMENTTHREADED)`). Luồng này chạy vòng lặp `MsgWaitForMultipleObjects` + `PeekMessageW`/`DispatchMessageW`, thức dậy tức thì khi nhận thông điệp `WM_NULL` hoặc mỗi `10 ms` để xử lý `check_flush_stopped()` trong `≤ 100 ms` ngay cả khi callback đang dừng.
+- **Tách kênh & Kiểm chứng Băm (`ffi/sample_type_mapping.rs`, `rt/rt_callbacks.rs`):**
   - Chỉ chấp nhận `ASIOSTInt16LSB (16)` (`2B/16`), `ASIOSTInt24LSB (17)` (`3B/24`), và `ASIOSTInt32LSB (18)` (`4B/32`). Các kiểu căn phải `ASIOSTInt32LSB16..24 (24..=27)`, Float, MSB bị từ chối với `AsioSpecificError::UnsupportedAsioSampleType(st)`.
   - Trong `rt_buffer_switch`, sau khi `RtRingReader::pull_period` điền dữ liệu interleaved vào `interleaved_scratch` (cấp phát sẵn lúc `open`), `deinterleave_stereo_to_asio_buffers` tách kênh Left/Right ghi vào `buffers[0][index]` và `buffers[1][index]`. Tiếp theo, `reinterleave_asio_buffers_to_scratch` đọc ngược trực tiếp từ chính 2 con trỏ bộ đệm driver `buffers[0][index]` và `buffers[1][index]` vào `verify_scratch` rồi mới gọi `reader.commit_period` để `HashTap` băm đúng những byte đã nằm trong bộ đệm ASIO của driver.
 - **Rào chắn Teardown Chống Use-After-Free (`reclaim_rt_context`):**
@@ -213,21 +238,21 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ## 7. Giải mã DSD (DSF/DFF), Đóng gói DoP 1.1 và Native DSD qua ASIO (Phase 6)
 
-### 7.1. Parser Phòng thủ DSF / DFF và Chuẩn hóa MSB-First (`dsf_parser.rs`, `dff_parser.rs`, `dsd_decoder.rs`)
+### 7.1. Parser Phòng thủ DSF / DFF và Chuẩn hóa MSB-First (`decode/dsd/dsf_parser.rs`, `decode/dsd/dff_parser.rs`, `decode/dsd/dsd_decoder.rs`)
 
-- **DSF (Sony v1.01, `dsf_parser.rs`):** Kiểm tra chặt chẽ kích thước chunk `'DSD '` (`28` byte), `'fmt '` (`52` byte, `format_version == 1`, `format_id == 0`, `block_size_per_channel == 4096`), và `'data'` bằng `checked_add`/`checked_mul` so với độ dài tệp thật. Khi `bits_per_sample == 1` (LSB-first), đảo bit từng byte (`u8::reverse_bits`) về chuẩn nội bộ **MSB-first** (`bits_per_sample == 8` giữ nguyên). Nhóm block `channel_num × 4096` byte được giải đan xen sang DSD byte-frame chuẩn (`1 byte/kênh`, `[L0, R0, L1, R1, ...]`) và cắt chính xác phần đệm ở block cuối theo `sample_count / 8` byte mỗi kênh.
-- **DFF / DSDIFF 1.5 (`dff_parser.rs`):** Duyệt container `'FRM8'` (`'DSD '`), đọc các subchunk trong `'PROP'` (`'SND '`): `'FS  '`, `'CHNL'`, `'CMPR'`. Nếu `'CMPR'` là `'DST '` (Direct Stream Transfer nén), trả lỗi định kiểu rõ ràng `OutputError::UnsupportedDst` thay vì báo lỗi I/O mơ hồ. Ghi nhận vị trí metadata (`'ID3 '`, `'DIIN'`/`'DITI'`/`'DIAR'`) trong `DsdSourceInfo` để phục vụ bộ quét thư viện.
+- **DSF (Sony v1.01, `decode/dsd/dsf_parser.rs`):** Kiểm tra chặt chẽ kích thước chunk `'DSD '` (`28` byte), `'fmt '` (`52` byte, `format_version == 1`, `format_id == 0`, `block_size_per_channel == 4096`), và `'data'` bằng `checked_add`/`checked_mul` so với độ dài tệp thật. Khi `bits_per_sample == 1` (LSB-first), đảo bit từng byte (`u8::reverse_bits`) về chuẩn nội bộ **MSB-first** (`bits_per_sample == 8` giữ nguyên). Nhóm block `channel_num × 4096` byte được giải đan xen sang DSD byte-frame chuẩn (`1 byte/kênh`, `[L0, R0, L1, R1, ...]`) và cắt chính xác phần đệm ở block cuối theo `sample_count / 8` byte mỗi kênh.
+- **DFF / DSDIFF 1.5 (`decode/dsd/dff_parser.rs`):** Duyệt container `'FRM8'` (`'DSD '`), đọc các subchunk trong `'PROP'` (`'SND '`): `'FS  '`, `'CHNL'`, `'CMPR'`. Nếu `'CMPR'` là `'DST '` (Direct Stream Transfer nén), trả lỗi định kiểu rõ ràng `OutputError::UnsupportedDst` thay vì báo lỗi I/O mơ hồ. Ghi nhận vị trí metadata (`'ID3 '`, `'DIIN'`/`'DITI'`/`'DIAR'`) trong `DsdSourceInfo` để phục vụ bộ quét thư viện.
 
-### 7.2. Nguồn Chân lý Duy nhất cho DoP 1.1 (`dop_packing.rs`, `rt_silence.rs`, `hash_tap.rs`)
+### 7.2. Nguồn Chân lý Duy nhất cho DoP 1.1 (`codec/dop_packing.rs`, `codec/dop_frame_packing.rs`, `rt/rt_silence.rs`, `rt/hash_tap.rs`)
 
-- **Đối xứng Pack / Unpack (`dop_packing.rs`):**
+- **Đối xứng Pack / Unpack (`codec/dop_frame_packing.rs`):**
   - Mỗi khung DoP ở tần số PCM `dsd_rate_hz / 16` mang 16 bit DSD (2 byte) trên mỗi kênh: byte DSD cũ hơn (`t0 = b_older`) nằm ở bits `15..8` (`mid`), byte DSD mới hơn (`t1 = b_newer`) nằm ở bits `7..0` (`lsb`), và byte cao nhất (`msb`, bits `23..16`) mang marker `0x05` / `0xFA` luân phiên mỗi khung (đồng nhất trên mọi kênh trong cùng một khung). Với container `4B/32`, byte thấp nhất (`bits 7..0` của từ 32-bit LE) luôn bằng `0x00`.
-  - Trong SPSC ring buffer ở chế độ `Encoding::Dop` (`ring_frame_bytes = 2 * channels`), mỗi kênh ghi `[b_older, b_newer]` (stereo: `[L0, L1, R0, R1]`). Khi `HashTap` (`hash_tap.rs`) bóc tách khung DoP (`3B/24` hoặc `4B/32`), `unpack_dop_frame_to_dsd` kiểm tra marker `0x05`/`0xFA` và byte đệm `0x00`, đồng thời khôi phục đúng thứ tự DSD byte-frame interleaved theo thời gian (`[L0, R0, L1, R1]`, tức toàn bộ kênh ở `t0` trước rồi toàn bộ kênh ở `t1` sau). Nhờ đó, `md5_native` thu được qua DoP `3B/24`, DoP `4B/32`, và Native DSD **khớp tuyệt đối cùng một mã MD5** của luồng DSD gốc.
-- **DoP Opt-in theo Thiết bị (`negotiate.rs`, `player_session.rs`):** Engine từ chối phát DoP với `NegotiateError::DopNotEnabledForDevice` trừ khi thiết bị đã bật opt-in (`is_known_dop_device` bật sẵn cho SHANLING ONIX Alpha XI1 trên cả WASAPI Exclusive và ASIO, hoặc bật qua `PlayerCommand::SetDopEnabled`). Với DSD512+ (`dsd_rate_hz / 16 > 768_000`), nếu không có ứng viên ASIO Native DSD thì trả `NegotiateError::DsdRateRequiresNativeAsio`.
+  - Trong SPSC ring buffer ở chế độ `Encoding::Dop` (`ring_frame_bytes = 2 * channels`), mỗi kênh ghi `[b_older, b_newer]` (stereo: `[L0, L1, R0, R1]`). Khi `HashTap` (`rt/hash_tap.rs`) bóc tách khung DoP (`3B/24` hoặc `4B/32`), `unpack_dop_frame_to_dsd` kiểm tra marker `0x05`/`0xFA` và byte đệm `0x00`, đồng thời khôi phục đúng thứ tự DSD byte-frame interleaved theo thời gian (`[L0, R0, L1, R1]`, tức toàn bộ kênh ở `t0` trước rồi toàn bộ kênh ở `t1` sau). Nhờ đó, `md5_native` thu được qua DoP `3B/24`, DoP `4B/32`, và Native DSD **khớp tuyệt đối cùng một mã MD5** của luồng DSD gốc.
+- **DoP Opt-in theo Thiết bị (`contract/negotiate.rs`, `playback/player_session.rs`):** Engine từ chối phát DoP với `NegotiateError::DopNotEnabledForDevice` trừ khi thiết bị đã bật opt-in (`is_known_dop_device` bật sẵn cho SHANLING ONIX Alpha XI1 trên cả WASAPI Exclusive và ASIO, hoặc bật qua `PlayerCommand::SetDopEnabled`). Với DSD512+ (`dsd_rate_hz / 16 > 768_000`), nếu không có ứng viên ASIO Native DSD thì trả `NegotiateError::DsdRateRequiresNativeAsio`.
 
 ### 7.3. Giao thức Native DSD trên `ONIX_XI1 ASIO` và Ranh giới Kiểm chứng
 
-- **Trình tự bắt buộc trên `ONIX_XI1 ASIO` (`driver_thread.rs`, `asio_probe.rs`):**
+- **Trình tự bắt buộc trên `ONIX_XI1 ASIO` (`control/driver_thread.rs`, `control/asio_probe.rs`):**
   1. Gọi `IASIO::future(kAsioCanDoIoFormat = 0x23112004, &mut ASIOIoFormat { format_type: 1 })` → trả `ASE_SUCCESS (0x3f4847a0)`.
   2. Gọi `IASIO::future(kAsioSetIoFormat = 0x23111961, &mut ASIOIoFormat { format_type: 1 })` **trước** `createBuffers` → trả `ASE_SUCCESS`.
   3. Vì `kAsioGetIoFormat (0x23111983)` trên `ONIX_XI1 ASIO` trả `ASE_NotPresent (-1000)`, sau khi gọi `setSampleRate(dsd_rate_hz)` và `createBuffers`, engine **bắt buộc** gọi `getChannelInfo` trên mọi kênh đầu ra và kiểm tra `sample_type == 33` (`ASIOSTDSDInt8MSB1`). Nếu `sample_type != 33`, engine hủy bộ đệm ngay lập tức và trả `AsioSpecificError::DsdModeNotActive` để tuyệt đối không gửi byte DSD vào kênh PCM.
@@ -238,7 +263,7 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ## 8. Điều khiển Volume Phần cứng và Huy hiệu `BitPerfectStatus` Trung thực (Phase 7)
 
-### 8.1. Quy tắc `VolumeCaps` và `IAudioEndpointVolume` (`volume_caps_rules.rs`, `endpoint_hardware_volume.rs`)
+### 8.1. Quy tắc `VolumeCaps` và `IAudioEndpointVolume` (`contract/volume_caps_rules.rs`, `control/endpoint_hardware_volume.rs`)
 
 - **Không có volume phần mềm:** `8bitMusic` tuyệt đối không nhân mẫu với hệ số khuếch đại hay dither trong không gian phần mềm (`software_volume_untouched == true`, `dsp_bypassed == true` theo bất biến kiến trúc).
 - **Hàm thuần `decide_volume_caps(support_flags, min_db, max_db, step_db) -> VolumeCaps`:**
@@ -246,12 +271,12 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
   - Nếu thiếu cờ phần cứng hoặc bước nhảy không hợp lệ → `VolumeCaps::Locked { reason: VolumeLockReason::NoHardwareVolume }`.
   - Nếu có cờ phần cứng nhưng `max_db - min_db < 20.0` dB (như **SHANLING ONIX Alpha XI1**: `support_flags = 0x3`, `min_db = -0.248`, `max_db = 0.0`, `span_db = 0.248 dB`) → `VolumeCaps::Locked { reason: VolumeLockReason::RangeTooSmall { min_db, max_db, span_db } }`.
   - Với backend ASIO (`AsioOutput`) → luôn trả `VolumeCaps::Locked { reason: VolumeLockReason::AsioNoVolume }`.
-- **Thực thi trên WASAPI Exclusive (`endpoint_hardware_volume.rs`):**
+- **Thực thi trên WASAPI Exclusive (`control/endpoint_hardware_volume.rs`):**
   - Đọc `IAudioEndpointVolume::QueryHardwareSupport` và `GetVolumeRange` từ `IMMDevice::Activate`.
   - Khi `VolumeCaps::Locked`: **tuyệt đối không gọi `SetMasterVolumeLevel`** (không tự ý ghi đè mức volume phần cứng đang đặt trên DAC), và `set_hardware_volume` trả `Err(OutputError::VolumeLocked)`.
   - Khi `VolumeCaps::Hardware`: kẹp (`clamp_hardware_volume`) giá trị dB trong `[min_db, max_db]` và gọi `IAudioEndpointVolume::SetMasterVolumeLevel(clamped_db, std::ptr::null())`.
 
-### 8.2. Đánh giá `BitPerfectStatus` và `NotBitPerfectReason` (`bit_perfect_status.rs`, `track_boundaries.rs`)
+### 8.2. Đánh giá `BitPerfectStatus` và `NotBitPerfectReason` (`decode/bit_perfect_status.rs`, `playback/track_boundaries.rs`)
 
 - **Cấu trúc `BitPerfectStatus { ok: bool, reasons: Vec<NotBitPerfectReason>, software_volume_untouched: bool, dsp_bypassed: bool }`:**
   - Được tính toán hoàn toàn trên luồng điều khiển non-RT (`evaluate_bit_perfect_status`) từ dữ liệu thật của phiên phát (`BackendKind`, `SourceFormat`, `DeviceFormat`, `track_underruns` quy kết theo `TrackBoundaries`, và các bộ đếm nguyên tử từ `OutputShared` / `TapReport`).
@@ -272,19 +297,19 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ## 9. Thư viện Nhạc, Tìm kiếm FTS5 và Playlist (`bitmusic-library`, Phase 8)
 
-### 9.1. SQLite WAL, Migration có Sao lưu Tự động và Chống Hạ cấp (`schema_migrations.rs`)
+### 9.1. SQLite WAL, Migration có Sao lưu Tự động và Chống Hạ cấp (`store/schema_migrations.rs`)
 
 - **Kết nối và Pragmas:** Trước khi bật `PRAGMA journal_mode = WAL`, `open_and_migrate` đọc `PRAGMA user_version` ở chế độ chỉ đọc để nếu tệp DB được tạo bởi phiên bản ứng dụng mới hơn (`db_version > LATEST_VERSION`), hàm trả về `Err(LibraryError::DatabaseFromNewerVersion { db_version, supported_version })` ngay lập tức mà **không sửa đổi bất kỳ byte nào** trên đĩa. Khi phiên bản hợp lệ, kết nối bật `journal_mode = WAL`, `busy_timeout = 5000`, `synchronous = NORMAL`, `foreign_keys = ON`.
 - **Sao lưu trước khi nâng cấp Schema:** Khi `0 < user_version < target_version` và tệp DB đã có bảng người dùng, `migrate_with_list` thực thi `VACUUM INTO '<db_path>.bak-v{old_version}'` trước khi mở transaction chạy tuần tự các bước trong `MIGRATIONS` và cập nhật `PRAGMA user_version`.
 - **Schema v1:** Gồm `library_folders`, `tracks` (lưu cả `bit_depth`, `effective_bits`, `spec_mismatch`, `dsd_rate`, `lossless`, `missing`, `quarantined`), bảng ảo `tracks_fts` (`fts5` external-content đồng bộ tự động qua 3 trigger `AFTER INSERT/DELETE/UPDATE`), `playlists`, `playlist_items` (`track_id REFERENCES tracks(id) ON DELETE SET NULL` kèm cột `path` lưu bản sao đường dẫn và index `(playlist_id, position)` không đặt `UNIQUE` để tái sắp xếp không bao giờ đụng độ), và `scan_journal(path PRIMARY KEY, started_at)`.
-- **Schema v2 (`schema_v2_covers_queue.rs`, v0.2 Phase 1):** Nâng cấp một bước (`user_version` 1 → 2, tự động tạo bản sao lưu `<db_path>.bak-v1`):
+- **Schema v2 (`store/schema_v2_covers_queue.rs`, v0.2 Phase 1):** Nâng cấp một bước (`user_version` 1 → 2, tự động tạo bản sao lưu `<db_path>.bak-v1`):
   - Bảng `covers(id TEXT PRIMARY KEY, dominant_color TEXT NOT NULL, source_width INTEGER NOT NULL, source_height INTEGER NOT NULL, created_at INTEGER NOT NULL)` lưu siêu dữ liệu ảnh bìa định danh theo mã băm MD5 32 ký tự hex thường của bytes ảnh gốc.
   - Bảng `tracks` bổ sung `cover_id TEXT REFERENCES covers(id) ON DELETE SET NULL`, `cover_scanned INTEGER NOT NULL DEFAULT 0`, `external INTEGER NOT NULL DEFAULT 0` kèm chỉ mục `idx_tracks_cover`.
   - Tạo lại trigger `tracks_au AFTER UPDATE OF title, artist, album, album_artist, genre ON tracks` để các thao tác cập nhật cột kỹ thuật (`cover_id`, `cover_scanned`, `missing`, `external`) không kích hoạt ghi thừa vào chỉ mục FTS5.
   - Bảng `queue_items(position INTEGER PRIMARY KEY, track_id INTEGER REFERENCES tracks(id) ON DELETE SET NULL, path TEXT NOT NULL)` và `playback_state(id INTEGER PRIMARY KEY CHECK (id = 1), current_index INTEGER, position_ms INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)` phục vụ khôi phục hàng đợi (Phase 8).
   - *Quy ước hậu RC:* Sau bản Release Candidate đầu tiên của v0.2, mọi thay đổi lược đồ phát sinh bắt buộc tách thành `SCHEMA_V3`, tuyệt đối không sửa đổi `SCHEMA_V2`.
 
-### 9.2. Đọc Tag, Đo Thông số Luồng Thật và Cơ chế Cách ly File Độc (`tag_reader.rs`, `folder_scanner.rs`)
+### 9.2. Đọc Tag, Đo Thông số Luồng Thật và Cơ chế Cách ly File Độc (`scan/tag_reader.rs`, `scan/folder_scanner.rs`)
 
 - **Tách biệt Tag văn bản và Thông số kỹ thuật:** Mọi thông số kỹ thuật của luồng âm thanh (`sample_rate`, `bit_depth`, `effective_bits`, `spec_mismatch`, `channels`, `duration_ms`, `dsd_rate`, `lossless`) **bắt buộc** lấy từ `bitmusic_engine_core::analyze_source(path)`. `lofty` (gọi với `ParseOptions::new().read_properties(false)`) chỉ đọc tag văn bản của FLAC/ALAC/WAV/AIFF/MP3/AAC; với DSF/DFF, `tag_reader` dùng `parse_dsf_header` / `parse_dff_header` của `engine-core` kết hợp crate `id3` (`Tag::read_from2`) và fallback sang chunk `DIIN` (`DITI`/`DIAR`).
 - **Quét song song, Cache `(mtime, size)` và `scan_journal`:**
@@ -292,12 +317,12 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
   - Trước khi phân tích tệp mới/thay đổi, nếu `path` đã tồn tại trong `scan_journal` (tức lần quét trước tiến trình bị sập ngay tại tệp này), tệp được đánh dấu `quarantined = 1` và loại khỏi kết quả duyệt/tìm kiếm. Lời gọi `read_track_metadata` chạy song song qua `std::thread::scope` (`min(4, available_parallelism)`) và được bọc trong `std::panic::catch_unwind`; dữ liệu được ghi vào SQLite trên kết nối WAL riêng theo lô tối đa `500` dòng mỗi transaction để không chặn các kết nối đọc của UI.
   - Các tệp biến mất trên đĩa được đánh dấu `missing = 1` (không xóa dòng). Khi xóa rồi thêm lại thư mục, scanner tự động nối lại `playlist_items.track_id` từ cột `playlist_items.path`.
 
-### 9.3. Khử độc Truy vấn FTS5, Playlist và Xuất M3U8 (`fts_search.rs`, `playlists.rs`, `m3u8_export.rs`)
+### 9.3. Khử độc Truy vấn FTS5, Playlist và Xuất M3U8 (`query/fts_search.rs`, `playlist/playlists.rs`, `playlist/m3u8_export.rs`)
 
 - **FTS5 Sanitizer (`sanitize_fts5_query`):** Tách từ theo khoảng trắng, lọc bỏ ký tự điều khiển, nhân đôi mọi dấu ngoặc kép `"` bên trong từ (`"` → `""`), và bọc mỗi token thành `"..."*` nối bằng khoảng trắng (AND ngầm định), biến mọi toán tử đặc biệt của FTS5 (`" * - NEAR( OR AND NOT ^ :`) thành chuỗi tìm kiếm tiền tố an toàn.
 - **Xuất M3U8 (`export_playlist_m3u8`):** Chỉ chấp nhận đuôi `.m3u8`, ghi UTF-8 **không BOM** mở đầu bằng `#EXTM3U\n`, lọc bỏ ký tự điều khiển và `\r`/`\n` khỏi siêu dữ liệu `#EXTINF` để chống chèn dòng giả mạo, chuẩn hóa dấu phân cách đường dẫn sang `\`, dùng đường dẫn tương đối khi cùng ổ đĩa (hoặc cùng gốc) và đường dẫn tuyệt đối khi khác ổ đĩa Windows.
 
-### 9.4. Cover Art Pipeline (`cover_picture_select.rs`, `cover_source_resolver.rs`, `cover_image_processing.rs`, `cover_cache_store.rs`, `cover_backfill.rs`)
+### 9.4. Cover Art Pipeline (`cover/cover_picture_select.rs`, `cover/cover_source_resolver.rs`, `cover/cover_image_processing.rs`, `cover/cover_cache_store.rs`, `scan/cover_backfill.rs`)
 
 - **Nguồn ảnh và Thứ tự ưu tiên:**
   1. **Ảnh nhúng trong thẻ:** Duyệt toàn bộ `TaggedFile::tags()` của `lofty` (FLAC/MP3/M4A/ALAC/WAV/AIFF/AAC) hoặc `id3::Tag::pictures()` tại `metadata_pointer` / chunk `ID3 ` (DSF/DFF). Ưu tiên `CoverFront` > `Other` (do `lofty` gán mọi ảnh MP4 `covr` thành `PictureType::Other`) > ảnh hợp lệ đầu tiên.
@@ -307,7 +332,7 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
   - Giải mã bằng `image` (`default-features = false, features = ["jpeg", "png"]`) với `image::Limits` (`max_image_width = 6000`, `max_image_height = 6000`, `max_alloc = 128 MiB`), bọc trong `std::panic::catch_unwind` và giới hạn tối đa **2 luồng giải mã đồng thời** qua semaphore. Ảnh hỏng hoặc vượt ngưỡng chỉ làm track có `cover_id = None`, **không** đánh dấu `quarantined`.
   - Worker trong `parse_chunk_parallel` tự băm → khử trùng lặp qua `CoverInFlight` (`id -> OnceLock<Option<CoverRecord>>` sống toàn vòng đời tiến trình, xóa entry lỗi để cho phép thử lại) → giải mã & ghi 3 file JPEG chất lượng 85 (`xs = 96px`, `s = 320px`, `l = 800px`, giữ tỉ lệ, không phóng to ảnh nhỏ) qua file tạm tên duy nhất `<id>-<size>.<pid>-<tid>-<nonce>.tmp` (`create_new` + `rename`), rồi giải phóng ngay bytes ảnh trong worker và chỉ trả `CoverRecord` nhỏ (~100 byte) về luồng gom.
 - **Màu nền chủ đạo (`extract_dominant_color`):** Thu ảnh về `16×16`, gom vào các bucket RGB 4-bit/kênh có trọng số theo độ bão hòa, lấy trung bình có trọng số của bucket lớn nhất và làm tối dần tới khi đạt tỷ lệ tương phản WCAG 2.x `>= 4,5:1` so với chữ sáng `#EEF1F6`; ảnh xám trả về màu chuẩn `#181D27`.
-- **Quét bù (`cover_backfill.rs`) & Tự phục hồi Cache:** Với các track nâng cấp từ v0.1 (`cover_scanned = 0 AND quarantined = 0 AND missing = 0`, file không đổi) hoặc track có `cover_id` bị thiếu bất kỳ file nào trong bộ 3 file (`-xs.jpg`, `-s.jpg`, `-l.jpg`), trình quét ghi `scan_journal`, chạy worker song song chỉ đọc tag/ảnh (không gọi `analyze_source`), commit theo lô `BATCH_SIZE = 500` và đặt `cover_scanned = 1`.
+- **Quét bù (`scan/cover_backfill.rs`) & Tự phục hồi Cache:** Với các track nâng cấp từ v0.1 (`cover_scanned = 0 AND quarantined = 0 AND missing = 0`, file không đổi) hoặc track có `cover_id` bị thiếu bất kỳ file nào trong bộ 3 file (`-xs.jpg`, `-s.jpg`, `-l.jpg`), trình quét ghi `scan_journal`, chạy worker song song chỉ đọc tag/ảnh (không gọi `analyze_source`), commit theo lô `BATCH_SIZE = 500` và đặt `cover_scanned = 1`.
 - **Track `external` & Chính sách Dọn dẹp (Hoãn sang v0.3):**
   - Các truy vấn duyệt và đếm thư viện (`list_tracks`, `list_tracks_by_album`, `list_tracks_by_artist`, `list_albums`, `list_artists`, `count_tracks`, `fts_search::search_tracks`) lọc `external = 0`; riêng `get_track_by_id` và `get_track_by_path` giữ nguyên không lọc `external` để phục vụ phát nhạc và hiển thị metadata khi mở tệp ngoài thư viện. Khi thư mục chứa track `external = 1` được thêm và quét, nhánh `to_rest` và `upsert_analyzed_track` tự động đặt lại `external = 0, folder_id = <folder_id>`.
   - Trong phạm vi v0.2, ứng dụng **không** tự động xóa các tệp ảnh cache mồ côi trong `<app_data_dir>/covers` và **không** tự động dọn các dòng `tracks` có `external = 1`; cơ chế thu gom rác (garbage collection) cho cache ảnh mồ côi và track `external` được hoãn sang **v0.3**.
@@ -333,20 +358,20 @@ Kết quả đo thực tế ở chế độ `--release` (`cargo test -p bitmusic
 
 ### 10.1. Kiến trúc Cầu nối `EngineHandle`, `AppAudioOutput` và `PlaybackTicker`
 
-- **`AppAudioOutput` (`dynamic_output.rs`):** Thực thi `AudioOutput` bằng cách ủy quyền động tới `WasapiExclusiveOutput`, `Box<AsioOutput>` hoặc `NullOutput` dựa trên cấu hình `(BackendKind, Option<String>)` được bảo vệ bởi `Arc<Mutex<SelectedDeviceConfig>>`. Nhờ đó, một thực thể `Player` duy nhất (cùng `Arc<OutputShared>` duy nhất) tồn tại xuyên suốt vòng đời ứng dụng mà không tạo ra con trỏ `Arc` cũ khi đổi thiết bị hoặc chuyển giữa WASAPI Exclusive và ASIO. Luồng điều khiển `bitmusic-player-ctrl` khởi tạo COM MTA qua `thread_init_hook = ensure_mta()`.
-- **`PlaybackTicker` (`playback_ticker.rs`):** Chạy trên luồng nền riêng `"bitmusic-ui-ticker"` ở tần số `10 Hz` (`100 ms`), hoàn toàn tách biệt khỏi luồng audio RT. Ở mỗi nhịp, luồng đọc `Player::snapshot()` để đẩy `PlaybackTick` qua `tauri::ipc::Channel<PlaybackTick>` (nếu `send` lỗi do reload webview thì tự động hủy channel cũ và chờ `subscribe_playback` đăng ký lại) đồng thời rút `Player::drain_events()` để phát các sự kiện rời rạc (`track-changed`, `player-state`, `output-error`, `bitperfect-changed`, `volume-caps-changed`, `format-reopened`, cộng `scan-progress` từ trình quét).
-- **`LibraryHandle` (`library_handle.rs`):** Giữ đường dẫn SQLite DB và kết nối đọc phục vụ các truy vấn phân trang/FTS5 bất đồng bộ (`spawn_blocking`), trong khi quá trình quét thư mục mở kết nối ghi WAL độc lập.
+- **`AppAudioOutput` (`bridge/dynamic_output.rs`):** Thực thi `AudioOutput` bằng cách ủy quyền động tới `WasapiExclusiveOutput`, `Box<AsioOutput>` hoặc `NullOutput` dựa trên cấu hình `(BackendKind, Option<String>)` được bảo vệ bởi `Arc<Mutex<SelectedDeviceConfig>>`. Nhờ đó, một thực thể `Player` duy nhất (cùng `Arc<OutputShared>` duy nhất) tồn tại xuyên suốt vòng đời ứng dụng mà không tạo ra con trỏ `Arc` cũ khi đổi thiết bị hoặc chuyển giữa WASAPI Exclusive và ASIO. Luồng điều khiển `bitmusic-player-ctrl` khởi tạo COM MTA qua `thread_init_hook = ensure_mta()`.
+- **`PlaybackTicker` (`bridge/playback_ticker.rs`):** Chạy trên luồng nền riêng `"bitmusic-ui-ticker"` ở tần số `10 Hz` (`100 ms`), hoàn toàn tách biệt khỏi luồng audio RT. Ở mỗi nhịp, luồng đọc `Player::snapshot()` để đẩy `PlaybackTick` qua `tauri::ipc::Channel<PlaybackTick>` (nếu `send` lỗi do reload webview thì tự động hủy channel cũ và chờ `subscribe_playback` đăng ký lại) đồng thời rút `Player::drain_events()` để phát các sự kiện rời rạc (`track-changed`, `player-state`, `output-error`, `bitperfect-changed`, `volume-caps-changed`, `format-reopened`, cộng `scan-progress` từ trình quét).
+- **`LibraryHandle` (`bridge/library_handle.rs`):** Giữ đường dẫn SQLite DB và kết nối đọc phục vụ các truy vấn phân trang/FTS5 bất đồng bộ (`spawn_blocking`), trong khi quá trình quét thư mục mở kết nối ghi WAL độc lập.
 
 ### 10.2. Hàng rào Bảo mật Tauri & WebView
 
 - **Allowlist Command Tường minh (`app/src-tauri/build.rs`):** Toàn bộ 33 command được khai báo tường minh qua `tauri_build::AppManifest::new().commands(ALLOWED_COMMANDS)`. `capabilities/default.json` chỉ giữ quyền tối thiểu `"core:default"`.
 - **Không nhận đường dẫn tùy ý từ JS:** `library_add_folder` và `playlist_export_m3u8` mở hộp thoại hệ điều hành trực tiếp từ phía Rust (`tauri-plugin-dialog`), tự động ép đuôi `.m3u8`. `output_select` đối chiếu `device_id` với danh sách `enumerated_devices` vừa liệt kê của `backend` trước khi cho phép mở thiết bị.
 - **Chống XSS & CSP chặt:** `tauri.conf.json` áp dụng CSP `"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://cover.localhost"`, tắt `withGlobalTauri`. Frontend Svelte 5 được kiểm tra bởi ESLint với quy tắc `'svelte/no-at-html-tags': 'error'` cấm tuyệt đối `{@html}`.
-- **Giao thức Custom URI Scheme `"cover"` (`cover_protocol.rs`, v0.2 Phase 2):**
+- **Giao thức Custom URI Scheme `"cover"` (`protocol/cover_protocol.rs`, v0.2 Phase 2):**
   - Đăng ký qua `Builder::register_asynchronous_uri_scheme_protocol("cover", handle_cover_uri_scheme)` (trên Windows/WebView2 ánh xạ tới `http://cover.localhost/<32-hex>/<xs|s|l>`). Không bật `protocol-asset` và không thêm capability.
   - Chỉ chấp nhận phương thức `GET`, không có query string, kiểm tra chặt đường dẫn `/<32 hex thường>/<xs|s|l>` rồi tra cứu qua `bitmusic_library::cover_file_path` với `covers_dir` lấy từ `CoverContext` state (được resolve duy nhất một lần ở `main.rs`).
   - Việc đọc tệp ảnh JPEG được thực thi trên `tauri::async_runtime::spawn_blocking`; phản hồi `200 OK` gắn `Content-Type: image/jpeg`, `Cache-Control: public, max-age=31536000, immutable` và `X-Content-Type-Options: nosniff`. Mọi yêu cầu sai phương thức/đường dẫn/id/size hoặc thiếu tệp trên đĩa đều trả về `404 Not Found` với thân rỗng (không lộ đường dẫn hệ thống tệp).
-- **Xử lý Lỗi Khởi động / Migration DB (`main.rs`, `library_handle.rs`):** Nếu `LibraryHandle::open` thất bại (ví dụ gặp DB có `PRAGMA user_version` cao hơn phiên bản hỗ trợ `DatabaseFromNewerVersion`), ứng dụng ẩn cửa sổ chính, hiển thị hộp thoại lỗi native tiếng Việt qua `tauri-plugin-dialog` (*"Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục..."*) rồi thoát sạch với mã thoát `1` thay vì panic im lặng dưới `windows_subsystem = "windows"`.
+- **Xử lý Lỗi Khởi động / Migration DB (`main.rs`, `bridge/library_handle.rs`):** Nếu `LibraryHandle::open` thất bại (ví dụ gặp DB có `PRAGMA user_version` cao hơn phiên bản hỗ trợ `DatabaseFromNewerVersion`), ứng dụng ẩn cửa sổ chính, hiển thị hộp thoại lỗi native tiếng Việt qua `tauri-plugin-dialog` (*"Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục..."*) rồi thoát sạch với mã thoát `1` thay vì panic im lặng dưới `windows_subsystem = "windows"`.
 
 ### 10.3. Hiệu năng Giao diện & Ngân sách CPU trên SHANLING ONIX Alpha XI1
 

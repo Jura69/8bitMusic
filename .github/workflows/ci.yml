@@ -70,9 +70,15 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Run Clippy
+        env:
+          RUSTFLAGS: ""
+          CARGO_ENCODED_RUSTFLAGS: ""
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: Run workspace tests
+      - name: Run workspace tests (incl. arch-guard rules)
+        env:
+          RUSTFLAGS: ""
+          CARGO_ENCODED_RUSTFLAGS: ""
         run: cargo test --workspace --locked
 
   bundle:
@@ -150,6 +156,36 @@ jobs:
 
       - name: Test portable crates and architecture rules on Linux
         run: cargo test -p bitmusic-engine-core -p bitmusic-library -p bitmusic-test-fixtures -p bitmusic-arch-guard --locked
+
+  policy:
+    name: Policy (protected paths need a Policy-Change trailer)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Check Policy-Change trailers with the script and list from the base ref
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          $base = if ($env:EVENT_NAME -eq 'pull_request') { $env:PR_BASE } else { $env:PUSH_BEFORE }
+          $known = $base -and $base -notmatch '^0+$' -and (git cat-file -t $base 2>$null) -eq 'commit'
+          if ($known) { git merge-base --is-ancestor $base $head; $known = $LASTEXITCODE -eq 0 }
+          if (-not $known) { $base = (git rev-parse "$head~1").Trim() }
+          $script = Join-Path $env:RUNNER_TEMP 'check-policy-trailers.ps1'
+          git show "${base}:tools/policy/check-policy-trailers.ps1" > $script 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::base $base has no trailer script yet; using the HEAD copy once"
+            Copy-Item tools/policy/check-policy-trailers.ps1 $script
+          }
+          pwsh -NoProfile -File $script -SelfTest
+          pwsh -NoProfile -File $script -Base $base -Head $head
 
   deny:
     name: Cargo Deny (Licenses, Bans, Sources)
