@@ -193,4 +193,4 @@ export function formatSignalChain(sourceLabel: string | null, deviceLabel: strin
   if (sourceLabel && deviceLabel) return `${sourceLabel} → ${deviceLabel}`
   return sourceLabel ?? deviceLabel ?? 'Chưa có tín hiệu phát'
 }
-export { buildSignalPathNodes, reasonCodeToNodeId, type SignalNodeId, type SignalNodeStatus, type SignalPathInput, type SignalPathNode } from '../components/signal-path/signal-path-model'
+export { buildSignalPathNodes, reasonCodeToNodeId, type SignalNodeId, type SignalNodeStatus, type SignalPathInput, type SignalPathNode } from './signal-path-model'

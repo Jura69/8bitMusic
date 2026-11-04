@@ -16,6 +16,7 @@ pub mod rules_config;
 pub mod rules_config_files;
 pub mod rules_crates;
 pub mod rules_ddl;
+pub mod rules_eslint;
 pub mod rules_hearing;
 pub mod rules_layering;
 pub mod rules_tauri;

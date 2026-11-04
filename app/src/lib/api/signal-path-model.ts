@@ -1,4 +1,4 @@
-import type { BackendChoice, BitPerfectDto } from '../../api/types'
+import type { BackendChoice, BitPerfectDto } from './types'
 
 export type SignalNodeId = 'source' | 'decoder' | 'engine' | 'backend' | 'device'
 export type SignalNodeStatus = 'ok' | 'warn'

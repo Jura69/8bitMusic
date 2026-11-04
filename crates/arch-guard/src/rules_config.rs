@@ -87,6 +87,7 @@ pub fn lint_config_intact(repo: &Repo) -> Vec<Violation> {
     }
     out.extend(stray_config_files(repo));
     out.extend(protected_list(repo));
+    out.extend(crate::rules_eslint::eslint_config(repo));
     out
 }
 

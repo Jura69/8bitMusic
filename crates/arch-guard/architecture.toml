@@ -345,6 +345,34 @@ items = [
 forbidden = ["spectral_fixtures", "dsd_modulator_order5", "spectral_fixture_"]
 scope = ["crates/hw-probe/src/**", "crates/output-*/tests/**"]
 
+# ---------------------------------------------------------------- frontend (ESLint)
+# Luồng import một chiều lib/api -> lib/stores -> lib/components; Tauri chỉ trong lib/api.
+# lint_config_intact hỏi `eslint --print-config <sample>` rule nào thực sự có hiệu lực.
+[[eslint_expect]]
+sample = "src/lib/api/commands.ts"
+rule = "no-restricted-imports"
+contains = ["**/stores/**", "**/components/**"]
+
+[[eslint_expect]]
+sample = "src/lib/stores/library.svelte.ts"
+rule = "no-restricted-imports"
+contains = ["@tauri-apps/api", "@tauri-apps/api/*", "**/components/**"]
+
+[[eslint_expect]]
+sample = "src/lib/stores/library.svelte.ts"
+rule = "no-restricted-syntax"
+contains = ["__TAURI_INTERNALS__", "ImportExpression"]
+
+[[eslint_expect]]
+sample = "src/lib/components/SignalPathDiagram.svelte"
+rule = "no-restricted-imports"
+contains = ["@tauri-apps/api", "@tauri-apps/api/*"]
+
+[[eslint_expect]]
+sample = "src/lib/components/SignalPathDiagram.svelte"
+rule = "no-restricted-syntax"
+contains = ["__TAURI_INTERNALS__", "ImportExpression"]
+
 # ---------------------------------------------------------------- exceptions
 [[exception]]
 rule = "no_allow_attributes"

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { playerStore } from '../stores/player.svelte'
-  import { buildSignalPathNodes } from './signal-path/signal-path-model'
+  import { buildSignalPathNodes } from '../api/signal-path-model'
 
   const activeDeviceName = $derived.by(() => {
     const devId = playerStore.deviceId

@@ -28,6 +28,19 @@ pub struct Manifest {
     pub rt_functions: Vec<RtFunction>,
     #[serde(rename = "exception", default)]
     pub exceptions: Vec<Exception>,
+    #[serde(rename = "eslint_expect", default)]
+    pub eslint_expects: Vec<EslintExpect>,
+}
+
+/// One rule that `eslint --print-config <sample>` must report as an error, with fragments its
+/// options must contain (the frontend import boundary is enforced by ESLint, checked here).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EslintExpect {
+    /// Sample file relative to `app/`, e.g. `src/lib/stores/library.svelte.ts`.
+    pub sample: String,
+    pub rule: String,
+    pub contains: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
