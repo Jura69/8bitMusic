@@ -148,8 +148,8 @@ jobs:
       - name: Install FLAC CLI (Ubuntu)
         run: sudo apt-get update && sudo apt-get install -y flac
 
-      - name: Test portable crates on Linux
-        run: cargo test -p bitmusic-engine-core -p bitmusic-library -p bitmusic-test-fixtures --locked
+      - name: Test portable crates and architecture rules on Linux
+        run: cargo test -p bitmusic-engine-core -p bitmusic-library -p bitmusic-test-fixtures -p bitmusic-arch-guard --locked
 
   deny:
     name: Cargo Deny (Licenses, Bans, Sources)

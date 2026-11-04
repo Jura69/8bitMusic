@@ -1,0 +1,393 @@
+# Luật kiến trúc máy đọc của 8bitMusic — nguồn duy nhất cho zone, rank, token, registry hàm RT
+# và ngoại lệ. Kiểm bằng `cargo test -p bitmusic-arch-guard --locked` (local = CI).
+# File này protected (tools/policy/protected-paths.txt): sửa cần trailer `Policy-Change:`;
+# nới luật cần user duyệt. Ngoại lệ luôn ghi rule + path + item (+ lint) + reason, không có
+# ngoại lệ cả file; ngoại lệ hết khớp → đỏ (`exception_still_needed`).
+
+[meta]
+spdx = "// SPDX-License-Identifier: GPL-3.0-or-later"
+max_lines = 200
+expect_controlled_zones = ["rt", "codec"]
+token_scan_exclude = ["crates/arch-guard/**"]
+
+# ---------------------------------------------------------------- crate tiers
+# tier: 0 < 1 < 2; "dev" chỉ được là dev-dependency. Crate chỉ phụ thuộc tier thấp hơn.
+
+[[crate]]
+name = "bitmusic-engine-core"
+path = "crates/engine-core"
+tier = "0"
+unsafe = "forbid"
+external_deps = ["md-5", "rtrb", "symphonia"]
+
+[[crate]]
+name = "bitmusic-output-wasapi"
+path = "crates/output-wasapi"
+tier = "1"
+unsafe = "allowed"
+
+[[crate]]
+name = "bitmusic-output-asio"
+path = "crates/output-asio"
+tier = "1"
+unsafe = "allowed"
+
+[[crate]]
+name = "bitmusic-library"
+path = "crates/library"
+tier = "1"
+unsafe = "forbid"
+
+[[crate]]
+name = "bitmusic-app"
+path = "app/src-tauri"
+tier = "2"
+unsafe = "forbid"
+
+[[crate]]
+name = "bitmusic-hw-probe"
+path = "crates/hw-probe"
+tier = "2"
+unsafe = "forbid"
+
+[[crate]]
+name = "bitmusic-test-fixtures"
+path = "crates/test-fixtures"
+tier = "dev"
+unsafe = "forbid"
+
+[[crate]]
+name = "bitmusic-arch-guard"
+path = "crates/arch-guard"
+tier = "dev"
+unsafe = "forbid"
+
+[[transitive_ban]]
+from = ["bitmusic-engine-core", "bitmusic-output-wasapi", "bitmusic-output-asio"]
+to = ["bitmusic-spectral", "realfft"]
+reason = "đường phát không phụ thuộc phân tích spectral"
+
+[[transitive_ban]]
+from = ["bitmusic-library", "bitmusic-spectral"]
+to = ["bitmusic-output-*"]
+reason = "library/spectral portable, không kéo backend output"
+
+# ---------------------------------------------------------------- zones
+# globs tương đối thư mục crate. Rank thấp hơn = tầng dưới; chỉ dùng zone rank thấp hơn
+# hoặc chính zone mình. Zone ngầm định: tests/**, examples/**, benches/**, build.rs, crate root.
+
+# engine-core: contract < codec < lossy < rt < decode < session < playback
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "contract"
+rank = 0
+globs = ["src/format.rs", "src/output.rs", "src/output_shared.rs", "src/negotiate.rs", "src/volume_caps_rules.rs"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "codec"
+rank = 1
+globs = ["src/sample_packing.rs", "src/dop_packing.rs", "src/pcm_buffer_pack.rs", "src/aac_gapless_trim.rs"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "lossy"
+rank = 2
+globs = ["src/lossy/**"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "rt"
+rank = 3
+globs = ["src/rt_ring_reader.rs", "src/rt_silence.rs", "src/hash_tap.rs"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "decode"
+rank = 4
+globs = ["src/pcm_decoder.rs", "src/flac_stream_source.rs", "src/source_spec.rs", "src/bit_perfect_status.rs", "src/dsd_decoder.rs", "src/dsf_parser.rs", "src/dff_parser.rs"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "session"
+rank = 5
+globs = ["src/pipeline.rs", "src/pipeline_session.rs", "src/null_output.rs", "src/file_output.rs"]
+
+[[zone]]
+crate = "bitmusic-engine-core"
+name = "playback"
+rank = 6
+globs = ["src/player.rs", "src/player_control.rs", "src/player_session.rs", "src/player_actions.rs", "src/player_worker.rs", "src/player_snapshot.rs", "src/play_queue.rs", "src/decoder_prefetch.rs", "src/track_boundaries.rs"]
+
+[[forbidden_edge]]
+crate = "bitmusic-engine-core"
+from = "rt"
+to = "lossy"
+
+[[forbidden_edge]]
+crate = "bitmusic-engine-core"
+from = "codec"
+to = "lossy"
+
+# output-wasapi: rt < control < shared (render_thread.rs tách RT ở Phase 4)
+[[zone]]
+crate = "bitmusic-output-wasapi"
+name = "rt"
+rank = 0
+globs = ["src/rt/**"]
+
+[[zone]]
+crate = "bitmusic-output-wasapi"
+name = "control"
+rank = 1
+globs = ["src/device_enumeration.rs", "src/endpoint_hardware_volume.rs", "src/exclusive_format.rs", "src/exclusive_output.rs", "src/render_thread.rs"]
+
+[[zone]]
+crate = "bitmusic-output-wasapi"
+name = "shared"
+rank = 2
+globs = ["src/shared/**"]
+
+# output-asio: ffi < rt < control < testing
+[[zone]]
+crate = "bitmusic-output-asio"
+name = "ffi"
+rank = 0
+globs = ["src/ffi_iasio_vtable.rs", "src/sample_type_mapping.rs"]
+
+[[zone]]
+crate = "bitmusic-output-asio"
+name = "rt"
+rank = 1
+globs = ["src/rt_callbacks.rs", "src/rt_context.rs"]
+
+[[zone]]
+crate = "bitmusic-output-asio"
+name = "control"
+rank = 2
+globs = ["src/asio_output.rs", "src/asio_probe.rs", "src/driver_registry.rs", "src/driver_thread.rs"]
+
+[[zone]]
+crate = "bitmusic-output-asio"
+name = "testing"
+rank = 3
+globs = ["src/fake_asio_driver.rs", "src/fake_asio_driver_vtable.rs", "src/fake_asio_driver_streaming.rs"]
+
+# library: store < {cover, query} < scan < playlist
+[[zone]]
+crate = "bitmusic-library"
+name = "store"
+rank = 0
+globs = ["src/schema_migrations.rs", "src/schema_v2_covers_queue.rs"]
+
+[[zone]]
+crate = "bitmusic-library"
+name = "cover"
+rank = 1
+globs = ["src/cover_cache_store.rs", "src/cover_image_processing.rs", "src/cover_picture_select.rs", "src/cover_source_resolver.rs"]
+
+[[zone]]
+crate = "bitmusic-library"
+name = "query"
+rank = 1
+globs = ["src/library_queries.rs", "src/library_album_queries.rs", "src/fts_search.rs"]
+
+[[zone]]
+crate = "bitmusic-library"
+name = "scan"
+rank = 2
+globs = ["src/folder_scanner.rs", "src/folder_scanner_db.rs", "src/scan_classification.rs", "src/tag_reader.rs", "src/dsd_tag_reader.rs", "src/cover_backfill.rs"]
+
+[[zone]]
+crate = "bitmusic-library"
+name = "playlist"
+rank = 3
+globs = ["src/playlists.rs", "src/m3u8_export.rs"]
+
+# app/src-tauri: settings < wire < {bridge, protocol} < commands
+[[zone]]
+crate = "bitmusic-app"
+name = "settings"
+rank = 0
+globs = ["src/app_settings.rs"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "wire"
+rank = 1
+globs = ["src/dto.rs", "src/dto_library.rs", "src/dto_snapshot.rs", "src/spec_formatting.rs", "src/bit_perfect_reason_translation.rs", "src/output_error_translation.rs"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "bridge"
+rank = 2
+globs = ["src/engine_bridge.rs", "src/dynamic_output.rs", "src/library_handle.rs", "src/playback_ticker.rs"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "protocol"
+rank = 2
+globs = ["src/cover_protocol.rs"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "commands"
+rank = 3
+globs = ["src/commands/**"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "app_tests"
+rank = 9
+globs = ["src/tests.rs", "src/hw_tests.rs"]
+test = true
+
+# Crate một zone
+[[zone]]
+crate = "bitmusic-hw-probe"
+name = "probe"
+rank = 0
+globs = ["src/**"]
+
+[[zone]]
+crate = "bitmusic-test-fixtures"
+name = "fixtures"
+rank = 0
+globs = ["src/**"]
+
+[[zone]]
+crate = "bitmusic-arch-guard"
+name = "guard"
+rank = 0
+globs = ["src/**"]
+
+# ---------------------------------------------------------------- lint/config tối thiểu
+[lint_config]
+rust = { unsafe_op_in_unsafe_fn = "deny", unfulfilled_lint_expectations = "deny" }
+clippy = { all = "deny", undocumented_unsafe_blocks = "deny", allow_attributes = "deny", allow_attributes_without_reason = "deny" }
+protected_paths_file = "tools/policy/protected-paths.txt"
+protected_minimum = [
+  ".github/**",
+  ".cargo/**",
+  "**/clippy.toml",
+  "**/.clippy.toml",
+  "deny.toml",
+  "rust-toolchain.toml",
+  "Cargo.toml",
+  "tools/**",
+  "app/package.json",
+  "app/package-lock.json",
+  "app/eslint.config.js",
+  "crates/arch-guard/**",
+  "crates/engine-core/src/contract/**",
+  "crates/engine-core/src/rt/rt_ring_reader.rs",
+  "crates/*/tests/rt_no_alloc*.rs",
+  "crates/*/tests/*_matrix.rs",
+  "crates/output-wasapi/tests/no_shared_mode.rs",
+  "crates/test-fixtures/src/signal.rs",
+  "crates/test-fixtures/src/sigma_delta_modulator.rs",
+  "AGENTS.md",
+  "plans/**",
+  "!plans/reports/**",
+]
+
+# ---------------------------------------------------------------- tokens
+# Shared mode tường minh chỉ trong đúng 2 file (v0.2 quyết định 3). So khớp không phân biệt
+# hoa thường, bỏ khoảng trắng, bỏ comment.
+[tokens.shared_mode]
+forbidden = ["AUDCLNT_SHAREMODE_SHARED", "ShareMode::Shared", "PollingShared", "EventsShared", "InitializeSharedAudioStream", "AUTOCONVERTPCM", "SRC_DEFAULT_QUALITY", "autoconvert"]
+allowed_files = ["crates/output-wasapi/src/shared/shared_output.rs", "crates/output-wasapi/src/shared/shared_render_loop.rs"]
+
+# Silence Native DSD hợp lệ ở ASIO (`rt_silence.rs`), cấm trong toàn bộ WASAPI src.
+[tokens.wasapi_raw_silence]
+forbidden = ["fill(0x69)"]
+scope = ["crates/output-wasapi/src/**"]
+
+[tokens.ddl]
+allowed_zones = ["bitmusic-library:store"]
+
+[tokens.decode_catch_unwind]
+zones = ["decode"]
+forbidden = [".next_packet("]
+required = ["catch_unwind"]
+
+[tokens.product_name]
+forbidden = ["asio"]
+
+[tokens.app_output]
+scope = ["app/src-tauri/src/**"]
+forbidden = ["bitmusic_output_"]
+allowed_zones = ["bridge"]
+
+# Mặc định cấm: test HW và hw-probe chỉ import các mục dưới đây từ bitmusic_test_fixtures.
+# Thêm mục = nới luật an toàn thính giác → cần user duyệt.
+[tokens.hearing_allowlist]
+modules = ["dff_writer", "dsf_writer", "wav_writer", "tagged_fixtures", "flac_cli", "fixture_cache"]
+items = [
+  "signal::hw_safe_signal",
+  "signal::assert_hw_safe_peak",
+  "signal::compute_pcm_md5",
+  "sigma_delta_modulator::hw_safe_dsd_stream",
+  "sigma_delta_modulator::assert_dsd_hw_safe",
+  "sigma_delta_modulator::measure_dsd_baseband_peak",
+  "dsd_reference::compute_dsd_md5",
+  "dsd_reference::compute_reference_dop_md5",
+  "prng::compute_native_pcm_md5",
+  "committed_hw_safe_fixture",
+]
+
+[tokens.hearing_forbidden]
+forbidden = ["spectral_fixtures", "dsd_modulator_order5", "spectral_fixture_"]
+scope = ["crates/hw-probe/src/**", "crates/output-*/tests/**"]
+
+# ---------------------------------------------------------------- exceptions
+[[exception]]
+rule = "module_layering"
+path = "crates/engine-core/src/pcm_buffer_pack.rs"
+item = "flac_stream_source"
+reason = "re-export OpenedTrack/open_symphonia_track từ decode; bỏ khi relayout engine-core"
+remove_in = "phase-03"
+
+[[exception]]
+rule = "module_layering"
+path = "app/src-tauri/src/engine_bridge.rs"
+item = "commands::output_commands"
+reason = "bridge gọi enumerate_backend_devices nằm ở commands; chuyển xuống bridge khi relayout app"
+remove_in = "phase-05"
+
+[[exception]]
+rule = "app_output_import_confined"
+path = "app/src-tauri/src/commands/output_commands.rs"
+item = "bitmusic_output_*"
+reason = "enumerate_backend_devices gọi thẳng backend; chuyển sang bridge/output_device_enumeration.rs"
+remove_in = "phase-05"
+
+[[exception]]
+rule = "no_path_or_include"
+path = "app/src-tauri/src/commands/library_commands.rs"
+item = "library_scan_commands.rs"
+reason = "#[path] nạp library_scan_commands; khai báo thường trong commands/mod.rs"
+remove_in = "phase-05"
+
+[[exception]]
+rule = "no_allow_attributes"
+path = "crates/output-asio/src/rt_callbacks.rs"
+item = "rt_asio_message"
+lint = "non_upper_case_globals"
+reason = "match theo tên selector ASIO SDK nguyên văn (kAsio*) trong callback RT"
+remove_in = "never"
+
+[[exception]]
+rule = "module_layering"
+path = "crates/output-asio/src/rt_context.rs"
+item = "driver_registry"
+reason = "AsioInstanceGuard (setup) dùng AsioSpecificError của control; chuyển sang control/rt_context_alloc.rs"
+remove_in = "phase-04"
+
+[[exception]]
+rule = "no_allow_attributes"
+path = "crates/output-asio/src/rt_context.rs"
+item = "AsioRtContext::new"
+lint = "clippy::too_many_arguments"
+reason = "constructor cấp phát của RT context; chuyển sang control/ khi relayout output-asio"
+remove_in = "phase-04"

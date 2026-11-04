@@ -1,0 +1,22 @@
+[package]
+name = "bitmusic-arch-guard"
+description = "Test-only structural architecture checks for the 8bitMusic workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+serde.workspace = true
+serde_json.workspace = true
+syn = { version = "2.0.119", features = ["full", "visit"] }
+toml = "1.1.8"
+
+[dev-dependencies]
+bitmusic-test-fixtures = { path = "../test-fixtures" }
+
+[lints]
+workspace = true

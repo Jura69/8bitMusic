@@ -45,6 +45,20 @@ pub fn committed_fixtures_dir() -> PathBuf {
         .join("committed")
 }
 
+/// Committed fixtures encoded from `hw_safe_signal` (≤ -40 dBFS): the only committed files a
+/// hardware test may play. The FLAC/ALAC ones are full-scale PRNG and must never reach a DAC.
+pub const COMMITTED_HW_SAFE_FIXTURES: &[&str] = &["mp3_lame_44100.mp3", "aac_lc_44100.m4a"];
+
+/// Path of a committed fixture that is safe to send to real hardware; panics for any other.
+#[must_use]
+pub fn committed_hw_safe_fixture(name: &str) -> PathBuf {
+    assert!(
+        COMMITTED_HW_SAFE_FIXTURES.contains(&name),
+        "hearing safety violation: committed fixture `{name}` is not generated from hw_safe_signal"
+    );
+    committed_fixtures_dir().join(name)
+}
+
 /// Writes deterministic source WAV files into `out_dir` for `tools/regenerate-committed-fixtures.ps1`.
 pub fn write_committed_wav_sources(out_dir: &Path) -> io::Result<()> {
     fs::create_dir_all(out_dir)?;
@@ -128,6 +142,12 @@ mod tests {
             let sig = hw_safe_signal(12345, 48_000, 4_800, 2, bits);
             assert_hw_safe_peak(&sig, bits);
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "hearing safety violation")]
+    fn committed_hw_safe_fixture_rejects_full_scale_files() {
+        let _ = super::committed_hw_safe_fixture("flac_16_44100.flac");
     }
 
     #[test]

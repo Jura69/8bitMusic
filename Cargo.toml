@@ -7,6 +7,7 @@ members = [
   "crates/library",
   "crates/test-fixtures",
   "crates/hw-probe",
+  "crates/arch-guard",
   "app/src-tauri",
 ]
 

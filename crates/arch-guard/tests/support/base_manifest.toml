@@ -1,0 +1,105 @@
+# Minimal manifest for arch-guard rule self-tests (see support/mod.rs).
+[meta]
+spdx = "// SPDX-License-Identifier: GPL-3.0-or-later"
+max_lines = 200
+expect_controlled_zones = ["rt", "codec"]
+token_scan_exclude = ["crates/arch-guard/**"]
+
+[[crate]]
+name = "demo"
+path = "crates/demo"
+tier = "1"
+unsafe = "forbid"
+
+[[crate]]
+name = "bitmusic-app"
+path = "app/src-tauri"
+tier = "2"
+unsafe = "forbid"
+
+[[zone]]
+crate = "demo"
+name = "store"
+rank = 0
+globs = ["src/store/**"]
+
+[[zone]]
+crate = "demo"
+name = "low"
+rank = 1
+globs = ["src/low/**", "src/shared/**"]
+
+[[zone]]
+crate = "demo"
+name = "rt"
+rank = 2
+globs = ["src/rt/**"]
+
+[[zone]]
+crate = "demo"
+name = "decode"
+rank = 3
+globs = ["src/decode/**"]
+
+[[zone]]
+crate = "demo"
+name = "high"
+rank = 4
+globs = ["src/high/**"]
+
+[[zone]]
+crate = "demo"
+name = "demo_tests"
+rank = 9
+globs = ["src/tests.rs"]
+test = true
+
+[[zone]]
+crate = "bitmusic-app"
+name = "bridge"
+rank = 0
+globs = ["src/bridge/**"]
+
+[[zone]]
+crate = "bitmusic-app"
+name = "commands"
+rank = 1
+globs = ["src/commands/**"]
+
+[lint_config]
+rust = { unsafe_op_in_unsafe_fn = "deny" }
+clippy = { allow_attributes = "deny" }
+protected_paths_file = "tools/policy/protected-paths.txt"
+protected_minimum = ["Cargo.toml", "crates/arch-guard/**"]
+
+[tokens.shared_mode]
+forbidden = ["EventsShared", "autoconvert"]
+allowed_files = ["crates/demo/src/shared/allowed.rs"]
+
+[tokens.wasapi_raw_silence]
+forbidden = ["fill(0x69)"]
+scope = ["crates/demo/src/low/**"]
+
+[tokens.ddl]
+allowed_zones = ["demo:store"]
+
+[tokens.decode_catch_unwind]
+zones = ["decode"]
+forbidden = [".next_packet("]
+required = ["catch_unwind"]
+
+[tokens.product_name]
+forbidden = ["asio"]
+
+[tokens.app_output]
+scope = ["app/src-tauri/src/**"]
+forbidden = ["bitmusic_output_"]
+allowed_zones = ["bridge"]
+
+[tokens.hearing_allowlist]
+modules = ["wav_writer"]
+items = ["signal::hw_safe_signal"]
+
+[tokens.hearing_forbidden]
+forbidden = ["spectral_fixtures"]
+scope = ["crates/output-*/tests/**"]

@@ -143,6 +143,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bitmusic-arch-guard"
+version = "0.1.0"
+dependencies = [
+ "bitmusic-test-fixtures",
+ "proc-macro2",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "toml 1.1.8+spec-1.1.0",
+]
+
+[[package]]
 name = "bitmusic-engine-core"
 version = "0.1.0"
 dependencies = [

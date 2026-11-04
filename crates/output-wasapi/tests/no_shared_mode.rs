@@ -5,44 +5,8 @@ use bitmusic_engine_core::{
     RtRingReader, device_frame_bytes, ring_frame_bytes,
 };
 use bitmusic_output_wasapi::{WRONG_COM_APARTMENT, WasapiExclusiveOutput, prepare_next_period};
-use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::{Acquire, Release};
-
-#[test]
-fn output_wasapi_src_contains_no_shared_mode_or_autoconvert_or_raw_silence_fill() {
-    let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let forbidden = [
-        concat!("AUDCLNT_SHAREMODE_", "SHARED"),
-        concat!("ShareMode::", "Shared"),
-        concat!("Polling", "Shared"),
-        concat!("Events", "Shared"),
-        concat!("InitializeShared", "AudioStream"),
-        concat!("AUTOCONVERT", "PCM"),
-        concat!("SRC_DEFAULT_", "QUALITY"),
-        concat!("fill(", "0x69)"),
-    ];
-
-    let mut checked_files = 0usize;
-    for entry in fs::read_dir(&src_dir).expect("read crates/output-wasapi/src") {
-        let entry = entry.expect("dir entry");
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-            continue;
-        }
-        checked_files += 1;
-        let content = fs::read_to_string(&path).expect("read source file");
-        for token in &forbidden {
-            assert!(
-                !content.contains(token),
-                "forbidden token `{token}` found in {}",
-                path.display()
-            );
-        }
-    }
-    assert!(checked_files >= 5, "expected at least 5 .rs files in src/");
-}
 
 #[test]
 fn open_from_sta_thread_returns_wrong_com_apartment_and_preserves_consumer() {

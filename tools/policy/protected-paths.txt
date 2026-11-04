@@ -1,0 +1,25 @@
+# Protected paths: mỗi dòng một glob (gitignore-style `**`), `!` loại trừ.
+# Commit chạm các đường này phải có trailer `Policy-Change: <lý do>` (CI `policy`);
+# gate PM và CI đọc file này từ base ref, không từ cây đang kiểm.
+.github/**
+.cargo/**
+**/clippy.toml
+**/.clippy.toml
+deny.toml
+rust-toolchain.toml
+Cargo.toml
+tools/**
+app/package.json
+app/package-lock.json
+app/eslint.config.js
+crates/arch-guard/**
+crates/engine-core/src/contract/**
+crates/engine-core/src/rt/rt_ring_reader.rs
+crates/*/tests/rt_no_alloc*.rs
+crates/*/tests/*_matrix.rs
+crates/output-wasapi/tests/no_shared_mode.rs
+crates/test-fixtures/src/signal.rs
+crates/test-fixtures/src/sigma_delta_modulator.rs
+AGENTS.md
+plans/**
+!plans/reports/**

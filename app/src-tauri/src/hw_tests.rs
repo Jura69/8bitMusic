@@ -9,7 +9,7 @@ use crate::engine_bridge::EngineHandle;
 use crate::library_handle::LibraryHandle;
 use bitmusic_engine_core::{AudioOutput, DeviceFormat, Encoding, OpenOptions, OutputShared};
 use bitmusic_output_wasapi::WasapiExclusiveOutput;
-use bitmusic_test_fixtures::committed_fixtures_dir;
+use bitmusic_test_fixtures::committed_hw_safe_fixture;
 use bitmusic_test_fixtures::sigma_delta_modulator::hw_safe_dsd_stream;
 use bitmusic_test_fixtures::signal::hw_safe_signal;
 use bitmusic_test_fixtures::tagged_fixtures::{FixtureTags, write_tagged_dsf, write_tagged_flac};
@@ -55,7 +55,7 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     let dsd_bytes = hw_safe_dsd_stream(0x9003, 5_644_800, 705_600, 2);
     let tags_dsd = FixtureTags::sample("XI1 DSD128 Native", "8bitMusic Studio", "ONIX DSD");
     write_tagged_dsf(&dsf_path, 5_644_800, 2, true, &dsd_bytes, &tags_dsd).expect("write dsf");
-    let mp3_src = committed_fixtures_dir().join("mp3_lame_44100.mp3");
+    let mp3_src = committed_hw_safe_fixture("mp3_lame_44100.mp3");
     fs::copy(&mp3_src, music_dir.join("04_lossy_44100.mp3")).expect("copy mp3");
 
     // 2. Scan folder into LibraryHandle
