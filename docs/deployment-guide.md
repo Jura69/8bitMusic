@@ -76,9 +76,87 @@ Khi tính năng `Containers-DisposableClientVM` (`WindowsSandbox.exe`) được 
 | **Windows Sandbox (`WindowsSandbox.exe`)** | Máy hiện tại chạy Windows 11 Pro nhưng chưa bật optional feature `WindowsSandbox.exe` (`False`); đã xác minh đầy đủ qua cài đặt/gỡ cài đặt cô lập và giải nén hành chính MSI |
 | **Phát nhạc Release trên SHANLING ONIX Alpha XI1** | `cargo test -p bitmusic-app --release --features hw-tests -- --test-threads=1` **PASS** (4/4 test): phát gapless 2 bài FLAC 24/96 qua WASAPI Exclusive với huy hiệu xanh `"Bit-perfect"` (`reopen_count = 0`, volume khóa `RANGE_TOO_SMALL`), phát Native DSD128 qua `"ONIX_XI1 ASIO"`, CPU 60s chỉ **`0,107%`** (< ngưỡng `2,0%`) |
 
-## 5. Quy trình Phát hành theo Tag `v*` & Lộ trình Ký số (Phase 10b)
+## 5. Cài bản ứng viên v0.2 trên máy đang dùng v0.1
 
-### 5.1. Phát hành Tự động (`.github/workflows/release.yml`)
+Trước khi cài bản ứng viên (`v0.2.0`) lên máy đang sử dụng `v0.1.0`, thực hiện đầy đủ các bước bảo vệ dữ liệu và kiểm tra môi trường dưới đây:
+
+### 5.1. Sao lưu nguyên thư mục dữ liệu ứng dụng (`%LOCALAPPDATA%\io.github.jura69.bitmusic`)
+Đóng hoàn toàn **8bitMusic** (kiểm tra không còn tiến trình `bitmusic-app`), sau đó sao lưu nguyên thư mục dữ liệu ứng dụng (bao gồm `library.sqlite3`, `library.sqlite3-wal`, `library.sqlite3-shm`, `settings.json`, và thư mục `covers\`) sang vị trí an toàn:
+
+```powershell
+# Đảm bảo ứng dụng đã đóng trước khi sao lưu
+if (Get-Process -Name "bitmusic-app" -ErrorAction SilentlyContinue) {
+    throw "Hay dong 8bitMusic truoc khi sao luu du lieu."
+}
+
+$srcDir = Join-Path $env:LOCALAPPDATA "io.github.jura69.bitmusic"
+$stamp  = Get-Date -Format "yyyyMMdd-HHmmss"
+$bakDir = Join-Path $env:USERPROFILE "8bitMusic-backup-v0.1-$stamp"
+
+if (Test-Path -LiteralPath $srcDir) {
+    Copy-Item -LiteralPath $srcDir -Destination $bakDir -Recurse -Force
+    Write-Host "Da sao luu nguyen thu muc du lieu sang: $bakDir"
+    Get-ChildItem -LiteralPath $bakDir -Force
+} else {
+    Write-Warning "Khong tim thay thu muc du lieu tai $srcDir"
+}
+```
+
+### 5.2. Kiểm tra bản v0.1 đã cài bằng MSI hay NSIS
+Tra cứu khóa Registry `Uninstall` (cả phạm vi máy `HKLM` và tài khoản `HKCU`) để xác định định dạng bộ cài hiện có (lệnh chỉ tra cứu, **không** tự động gỡ cài đặt):
+
+```powershell
+$uninstallPaths = @(
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+)
+Get-ItemProperty $uninstallPaths -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -like "*8bitMusic*" } |
+    Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString, WindowsInstaller |
+    Format-List
+```
+
+- Nếu `WindowsInstaller` là `1` (hoặc `UninstallString` gọi `MsiExec.exe`): bản `v0.1` được cài bằng **MSI**. **Bắt buộc gỡ bản MSI trước** (qua *Windows Settings → Apps → Installed apps* hoặc `msiexec /x`) rồi mới cài bản ứng viên NSIS (`8bitMusic_0.2.0_x64-setup.exe`), tránh tồn tại song song hai bản cài (`Program Files` và `%LOCALAPPDATA%\Programs\8bitMusic`) cùng truy cập chung thư mục dữ liệu `%LOCALAPPDATA%\io.github.jura69.bitmusic`.
+- Nếu `WindowsInstaller` trống/`0` và `UninstallString` trỏ tới `%LOCALAPPDATA%\Programs\8bitMusic\uninstall.exe`: bản `v0.1` được cài bằng **NSIS**, có thể chạy trực tiếp bộ cài NSIS `v0.2.0` để nâng cấp đè tại chỗ.
+
+### 5.3. Quy tắc bất biến lược đồ CSDL sau bản ứng viên đầu tiên
+- Khi mở lần đầu trên dữ liệu `v0.1` (`PRAGMA user_version = 1`), ứng dụng tự động tạo bản sao `library.sqlite3.bak-v1` bằng `VACUUM INTO` trước khi nâng cấp một chiều lên lược đồ V2 (`PRAGMA user_version = 2`).
+- **Quy tắc bắt buộc:** Sau khi bản ứng viên đầu tiên của `v0.2.0` đã được cài trên máy người dùng, `SCHEMA_V2` được khóa cứng. Mọi thay đổi lược đồ phát sinh sau thời điểm này bắt buộc phải viết thành bước migration mới lên **V3** (`PRAGMA user_version = 3`), tuyệt đối **không** sửa đổi `SCHEMA_V2` tại chỗ.
+
+### 5.4. Quy trình Rollback về v0.1
+Bản `v0.1.0` chặn mở cơ sở dữ liệu có `user_version > 1`. Nếu cần quay lại `v0.1.0`:
+1. **Đóng hoàn toàn ứng dụng** `8bitMusic` (`bitmusic-app.exe`).
+2. **Khôi phục dữ liệu v0.1** theo một trong hai cách:
+   - **Cách 1 (Khuyên dùng — khôi phục toàn bộ thư mục đã sao lưu ở Mục 5.1):**
+     ```powershell
+     # Điền đúng đường dẫn bản sao lưu đã in ra ở Mục 5.1 (cửa sổ PowerShell mới không còn biến $bakDir).
+     $bakDir  = "<đường dẫn bản sao lưu, ví dụ C:\Users\<tên>\8bitMusic-backup-v0.1-20261106-090000>"
+     $dataDir = Join-Path $env:LOCALAPPDATA "io.github.jura69.bitmusic"
+     if (-not (Test-Path -LiteralPath (Join-Path $bakDir "library.sqlite3"))) { throw "Sai duong dan ban sao luu: $bakDir" }
+     Remove-Item -LiteralPath $dataDir -Recurse -Force
+     Copy-Item -LiteralPath $bakDir -Destination $dataDir -Recurse -Force
+     ```
+   - **Cách 2 (Khôi phục riêng CSDL từ tệp `.bak-v1` do migration tự sinh):**
+     ```powershell
+     $dataDir = Join-Path $env:LOCALAPPDATA "io.github.jura69.bitmusic"
+     $bak     = Join-Path $dataDir "library.sqlite3.bak-v1"
+     if (-not (Test-Path -LiteralPath $bak)) { throw "Khong co library.sqlite3.bak-v1" }
+     # Xóa DB v2 KÈM -wal/-shm của nó: để lại -wal/-shm cũ sẽ áp nhật ký v2 lên DB v1 và làm hỏng dữ liệu.
+     foreach ($n in "library.sqlite3", "library.sqlite3-wal", "library.sqlite3-shm") {
+         Remove-Item -LiteralPath (Join-Path $dataDir $n) -Force -ErrorAction SilentlyContinue
+     }
+     Copy-Item -LiteralPath $bak -Destination (Join-Path $dataDir "library.sqlite3") -Force
+     ```
+     Thư mục `covers\` của v0.2 có thể để nguyên (v0.1 không đọc nó).
+3. **Cài đặt lại bản `v0.1.0`** (gỡ bản `v0.2.0` qua *Installed apps* rồi chạy bộ cài `8bitMusic_0.1.0_x64-setup.exe` hoặc `.msi`).
+
+### 5.5. Lưu ý về Liên kết Định dạng Tệp (`fileAssociations`) và `UserChoice`
+Đối chiếu chi tiết tại **Mục 1** (*Liên kết Định dạng Tệp (`bundle.fileAssociations`, v0.2 Phase 8)*): bộ cài NSIS đăng ký ProgID `8bitMusic.Audio` cho 13 phần mở rộng âm thanh dưới `HKCU\Software\Classes`, tôn trọng khóa bảo vệ `UserChoice` hiện hành của Windows 10/11 và hiển thị **8bitMusic** trong menu **Open with** (*Mở bằng*).
+
+## 6. Quy trình Phát hành theo Tag `v*` & Lộ trình Ký số (Phase 10b)
+
+### 6.1. Phát hành Tự động (`.github/workflows/release.yml`)
 1. Đảm bảo mọi kiểm tra trên nhánh `main` (`check`, `bundle`, `core-portability`, `deny`) đều xanh.
 2. Tạo và đẩy thẻ phiên bản khớp `Cargo.toml` (ví dụ `v0.1.0-rc.1` hoặc `v0.1.0`):
    ```powershell
@@ -89,7 +167,7 @@ Khi tính năng `Containers-DisposableClientVM` (`WindowsSandbox.exe`) được 
    - Job `deny` (`ubuntu-latest`): kiểm tra `advisories`, `bans`, `licenses`, `sources` bằng `cargo-deny`.
    - Job `release` (`windows-latest`): biên dịch sạch **không dùng cache**, chạy `tools/verify-release-tag.ps1`, `npm ci --ignore-scripts`, `npx tauri build --bundles msi,nsis -- --locked`, xác thực PE metadata, tạo `SHA256SUMS.txt`, tải lên workflow artifact và khởi tạo **Draft GitHub Release**.
 
-### 5.2. Kích hoạt Ký số SignPath Foundation (Phase 10b — Không chặn)
+### 6.2. Kích hoạt Ký số SignPath Foundation (Phase 10b — Không chặn)
 1. **Bước 1:** Chuyển repository sang `Public` và xuất bản (Publish) bản phát hành đầu tiên `v0.1.0` chưa ký số từ Draft Release (sau khi chủ sở hữu xác nhận).
 2. **Bước 2:** Nộp đơn đăng ký dự án mã nguồn mở tại [signpath.org/apply](https://signpath.org/apply.html) (dự án đã đáp ứng đủ điều kiện: giấy phép `GPL-3.0-or-later`, không dual-licensing thương mại, build tái lập trên GitHub-hosted runner, có mục *Code Signing Policy* và *Privacy Statement* trên `README.md`).
 3. **Bước 3:** Khi được duyệt, tạo GitHub Environment tên `release` (bật *Required reviewers*), cấu hình secret `SIGNPATH_API_TOKEN` cùng các biến `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, rồi gỡ `if: false` ở job `sign` trong `.github/workflows/release.yml` để ký sâu (deep-sign) gói MSI.

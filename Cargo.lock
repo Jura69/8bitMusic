@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-engine-core",
  "bitmusic-library",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-arch-guard"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-test-fixtures",
  "proc-macro2",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-engine-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-test-fixtures",
  "md-5",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-hw-probe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-engine-core",
  "bitmusic-output-asio",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-library"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-engine-core",
  "bitmusic-test-fixtures",
@@ -330,7 +330,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-output-asio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-engine-core",
  "bitmusic-output-asio",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-output-wasapi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitmusic-engine-core",
  "bitmusic-output-wasapi",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "bitmusic-test-fixtures"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "id3",
  "lofty",

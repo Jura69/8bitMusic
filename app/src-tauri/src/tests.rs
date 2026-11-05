@@ -192,6 +192,6 @@ fn newer_db_version_and_capabilities_allowlist_guard() {
         .as_ref()
         .expect("csp")
         .to_string();
-    let expected_csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://cover.localhost";
+    let expected_csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://cover.localhost; connect-src 'self' ipc: http://ipc.localhost";
     assert_eq!(csp, expected_csp);
 }
