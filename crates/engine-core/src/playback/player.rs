@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::contract::format::Encoding;
 use crate::contract::output::{AudioOutput, OutputError, SessionReport};
 use crate::contract::output_shared::OutputShared;
 use crate::playback::decoder_prefetch::DecoderPrefetch;
@@ -17,11 +16,11 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// High-level bit-perfect transport & gapless controller (`Player`).
 pub struct Player {
-    ctrl_tx: Sender<CtrlMsg>,
+    pub(crate) ctrl_tx: Sender<CtrlMsg>,
     shared: Arc<OutputShared>,
     state: Arc<PlayerSharedState>,
     handle: Option<JoinHandle<()>>,
@@ -69,6 +68,7 @@ impl Player {
             reset_limiter: DriverResetLimiter::new(),
             last_volume_caps: None,
             last_bit_perfect: None,
+            device_lost_emitted: false,
         };
         let handle = thread::Builder::new()
             .name("bitmusic-player-ctrl".into())
@@ -172,20 +172,6 @@ impl Player {
     #[must_use]
     pub fn shared(&self) -> Arc<OutputShared> {
         Arc::clone(&self.shared)
-    }
-    pub fn override_active_encoding_for_test(&self, enc: Encoding) {
-        let (tx, rx) = mpsc::sync_channel(1);
-        let _ = self.ctrl_tx.send(CtrlMsg::OverrideEncoding(enc, tx));
-        let _ = rx.recv();
-    }
-    pub fn wait_until_stopped(&self, timeout: Duration) -> bool {
-        use PlayerState::{Error, Stopped};
-        let deadline = Instant::now() + timeout;
-        let done = || matches!(self.snapshot().state, Stopped | Error);
-        while Instant::now() < deadline && !done() {
-            thread::sleep(Duration::from_millis(10));
-        }
-        done()
     }
 }
 impl Drop for Player {

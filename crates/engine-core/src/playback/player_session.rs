@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::codec::dop_packing::is_known_dop_device;
-use crate::contract::format::{
-    DeviceFormat, Encoding, SourceFormat, ring_capacity_one_second, ring_frame_bytes,
-};
+use crate::contract::format::{BackendKind, Encoding, SourceFormat};
 use crate::contract::negotiate::{Candidate, NegotiateCtx, negotiate};
 use crate::contract::output::{AudioOutput, OpenOptions, OutputError};
 use crate::decode::pcm_decoder::PcmDecoder;
@@ -26,19 +24,27 @@ impl<O: AudioOutput> PlayerCore<O> {
         let ctx = NegotiateCtx {
             backend: self.opts.backend,
             dsd_mode: self.opts.dsd_mode,
-            dop_enabled_for_device: self.opts.dop_enabled_for_device || dev_dop,
+            dop_enabled_for_device: self.opts.backend != BackendKind::WasapiShared
+                && (self.opts.dop_enabled_for_device || dev_dop),
             device_is_wrapper: self.output.device_is_wrapper(),
         };
-        let cands = negotiate(src, &ctx).map_err(|e| OutputError::BackendError(e.to_string()))?;
-        let mut last_err = None;
+        let cands = negotiate(src, &ctx).map_err(OutputError::NegotiationFailed)?;
+        let (mut last_err, mut first_fmt) = (None, None);
         for c in cands {
+            let fmt = *first_fmt.get_or_insert(c.format);
+            let _ = fmt;
             match self.output.supports(&c.format) {
                 Ok(true) => return Ok(c),
                 Ok(false) => {}
                 Err(e) => last_err = Some(e),
             }
         }
-        Err(last_err.unwrap_or_else(|| OutputError::BackendError("no candidate supported".into())))
+        Err(last_err.unwrap_or_else(|| {
+            first_fmt.map_or_else(
+                || OutputError::BackendError("no candidate supported".into()),
+                OutputError::FormatNotSupported,
+            )
+        }))
     }
     pub fn start_track_in_new_session(
         &mut self,
@@ -182,11 +188,5 @@ impl<O: AudioOutput> PlayerCore<O> {
         let reopen_t0 = self.drain_and_close_for_reopen();
         self.shared_state.reopen_count.fetch_add(1, Relaxed);
         self.start_track_in_new_session(next_idx, next_track, Some(next_dec), 0, Some(reopen_t0))
-    }
-    pub fn create_ring(&self, fmt: &DeviceFormat) -> (rtrb::Producer<u8>, rtrb::Consumer<u8>) {
-        let (one_sec, fb) = (ring_capacity_one_second(fmt), ring_frame_bytes(fmt).max(1));
-        let ms = self.opts.ring_duration.as_millis().max(20) as usize;
-        let frames = ((one_sec / fb) * ms / 1000).max(64);
-        rtrb::RingBuffer::new(frames * fb)
     }
 }

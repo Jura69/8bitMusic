@@ -28,6 +28,8 @@ tauri = { workspace = true }
 tauri-plugin-dialog = { workspace = true }
 
 [dev-dependencies]
+bitmusic-output-asio = { path = "../../crates/output-asio", features = ["fake-driver"] }
+bitmusic-output-wasapi = { path = "../../crates/output-wasapi", features = ["mock-endpoint"] }
 bitmusic-test-fixtures = { path = "../../crates/test-fixtures" }
 
 [lints]

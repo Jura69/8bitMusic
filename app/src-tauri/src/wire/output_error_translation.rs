@@ -2,11 +2,20 @@
 
 //! Vietnamese localization helper for `OutputError`.
 
-use bitmusic_engine_core::OutputError;
+use bitmusic_engine_core::{NegotiateError, OutputError};
 
 #[must_use]
 pub fn translate_output_error(err: &OutputError) -> String {
     match err {
+        OutputError::NegotiationFailed(NegotiateError::DsdRequiresExclusive) => {
+            "Nguồn DSD yêu cầu chế độ độc quyền (Exclusive) — không thể phát qua WASAPI Shared hoặc driver trung gian.".to_string()
+        }
+        OutputError::NegotiationFailed(NegotiateError::DopNotEnabledForDevice) => {
+            "Thiết bị chưa được bật tùy chọn DoP (DSD over PCM) trong cài đặt.".to_string()
+        }
+        OutputError::NegotiationFailed(e) => {
+            format!("Không thể thương lượng định dạng đầu ra: {e}")
+        }
         OutputError::DeviceInUse => {
             "Thiết bị đang bị ứng dụng khác giữ độc quyền (DeviceBusy / Exclusive). Không chuyển sang Shared mode.".to_string()
         }
@@ -43,6 +52,9 @@ pub fn translate_output_error(err: &OutputError) -> String {
         }
         OutputError::DriverOverload => "Driver báo quá tải luồng thời gian thực.".to_string(),
         OutputError::RtStalled => "Luồng thời gian thực (RT) không phản hồi.".to_string(),
+        OutputError::AsioFloatOnly => {
+            "Driver ASIO chỉ hỗ trợ mẫu số thực (float), vi phạm đường truyền số nguyên bit-perfect.".to_string()
+        }
         OutputError::DecodeError(m) => format!("Lỗi giải mã tệp âm thanh: {m}"),
         OutputError::DecodePanic(m) => format!("Bộ giải mã gặp lỗi nghiêm trọng: {m}"),
         OutputError::IoError(m) => format!("Lỗi đọc/ghi tệp âm thanh: {m}"),

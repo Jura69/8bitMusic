@@ -67,6 +67,8 @@ pub enum BackendKind {
     File,
     Null,
     WasapiExclusive,
+    /// Explicit WASAPI shared mode, chosen per device by the user; never bit-perfect, never DSD.
+    WasapiShared,
     Asio,
 }
 

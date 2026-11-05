@@ -5,8 +5,9 @@
 //! granularity-aligned ASIO buffer sizes; per-period de/re-interleaving lives in `rt`.
 
 use crate::ffi::ffi_iasio_vtable::{
-    ASIOSTDSDInt8MSB1, ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, ASIOSTInt32LSB16,
-    ASIOSTInt32LSB18, ASIOSTInt32LSB20, ASIOSTInt32LSB24, AsioSampleType,
+    ASIOSTDSDInt8MSB1, ASIOSTFloat32LSB, ASIOSTFloat64LSB, ASIOSTInt16LSB, ASIOSTInt24LSB,
+    ASIOSTInt32LSB, ASIOSTInt32LSB16, ASIOSTInt32LSB18, ASIOSTInt32LSB20, ASIOSTInt32LSB24,
+    AsioSampleType,
 };
 use bitmusic_engine_core::{DeviceFormat, Encoding, OutputError};
 use std::fmt;
@@ -53,7 +54,26 @@ impl std::error::Error for AsioSpecificError {}
 
 impl From<AsioSpecificError> for OutputError {
     fn from(err: AsioSpecificError) -> Self {
-        Self::BackendError(err.to_string())
+        match err {
+            AsioSpecificError::UnsupportedAsioSampleType(st)
+                if st == ASIOSTFloat32LSB || st == ASIOSTFloat64LSB =>
+            {
+                Self::AsioFloatOnly
+            }
+            other => Self::BackendError(other.to_string()),
+        }
+    }
+}
+
+#[must_use]
+pub fn map_sample_type_err(err: AsioSpecificError, fmt: &DeviceFormat) -> OutputError {
+    match err {
+        AsioSpecificError::UnsupportedAsioSampleType(st)
+            if st == ASIOSTFloat32LSB || st == ASIOSTFloat64LSB =>
+        {
+            OutputError::AsioFloatOnly
+        }
+        _ => OutputError::FormatNotSupported(*fmt),
     }
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BitPerfectDto } from '../api/types'
+  import { buildBitPerfectBadgeModel, compatStore } from '../stores/compat.svelte'
 
   interface Props {
     status: BitPerfectDto
@@ -8,6 +9,10 @@
 
   let { status, placement = 'up' }: Props = $props()
   let open = $state(false)
+
+  const badge = $derived(buildBitPerfectBadgeModel(status, compatStore.effectiveBackend))
+  const isIdle = $derived(badge.isIdle)
+  const badgeText = $derived(badge.badgeText)
 
   function togglePopover(): void {
     open = !open
@@ -26,14 +31,17 @@
     type="button"
     class="bp-badge"
     class:bp-ok={status.ok}
-    class:bp-warn={!status.ok}
+    class:bp-idle={isIdle}
+    class:bp-warn={!status.ok && !isIdle}
     aria-expanded={open}
     aria-haspopup="dialog"
     onclick={togglePopover}
     title="Nhấn để xem chi tiết trạng thái Bit-perfect"
   >
-    <span class="bp-dot" aria-hidden="true">{status.ok ? '●' : '▲'}</span>
-    <span class="bp-text">{status.ok ? 'Bit-perfect' : 'Không bit-perfect'}</span>
+    {#if !isIdle}
+      <span class="bp-dot" aria-hidden="true">{status.ok ? '●' : '▲'}</span>
+    {/if}
+    <span class="bp-text">{badgeText}</span>
   </button>
 
   {#if open}
@@ -46,7 +54,13 @@
       tabindex="-1"
     >
       <div class="bp-popover-header">
-        <strong>{status.ok ? 'Đường truyền Bit-perfect chuẩn xác' : 'Không đạt Bit-perfect'}</strong>
+        <strong>
+          {isIdle
+            ? 'Chưa có phiên phát đang hoạt động'
+            : status.ok
+              ? 'Đường truyền Bit-perfect chuẩn xác'
+              : 'Không đạt Bit-perfect'}
+        </strong>
         <button
           type="button"
           class="bp-close"
@@ -58,7 +72,7 @@
       </div>
 
       {#if status.reasons_vi.length > 0}
-        <ul class="bp-reasons">
+        <ul class="bp-reasons" class:bp-reasons-idle={isIdle}>
           {#each status.reasons_vi as reason (reason)}
             <li>{reason}</li>
           {/each}
@@ -106,6 +120,12 @@
     background: var(--badge-bp-bg);
     color: var(--badge-bp-fg);
     border-color: rgba(52, 211, 153, 0.45);
+  }
+
+  .bp-idle {
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    border-color: var(--border-hairline);
   }
 
   .bp-warn {
@@ -158,6 +178,10 @@
     margin: 0 0 10px;
     padding-left: 18px;
     color: var(--badge-warn-fg);
+  }
+
+  .bp-reasons-idle {
+    color: var(--text-secondary);
   }
 
   .bp-reasons li {

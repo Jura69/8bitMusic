@@ -107,7 +107,9 @@ fn row_23_float32_and_float64_asio_drivers_rejected_with_format_not_supported() 
     let fmt = dev_fmt(48_000, 4, 32, Encoding::Pcm);
     for st in [ASIOSTFloat32LSB, ASIOSTFloat64LSB] {
         assert!(asio_sample_type_to_pcm_container(st).is_err());
-        assert_rejects_format(&mut fake_asio(&FakeDriverConfig::float_only(st)), fmt);
+        let mut out = fake_asio(&FakeDriverConfig::float_only(st));
+        assert_eq!(out.supports(&fmt), Err(OutputError::AsioFloatOnly));
+        assert_eq!(open_err(&mut out, fmt, None), OutputError::AsioFloatOnly);
     }
 }
 

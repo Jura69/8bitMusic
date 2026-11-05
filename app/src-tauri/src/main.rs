@@ -10,16 +10,22 @@ mod settings;
 mod wire;
 
 // Facade: the old flat module paths stay public; code inside the crate uses zone paths.
-pub use bridge::{dynamic_output, engine_bridge, library_handle, playback_ticker};
+pub use bridge::{
+    compat_actions, device_watch_bridge, dynamic_output, effective_output, engine_bridge,
+    library_handle, playback_ticker,
+};
 pub use protocol::cover_protocol;
 pub use settings::app_settings;
 pub use wire::{
-    bit_perfect_reason_translation, dto, dto_library, dto_snapshot, output_error_translation,
-    spec_formatting,
+    bit_perfect_reason_translation, dto, dto_library, dto_snapshot, incompat_payload,
+    output_error_translation, spec_formatting,
 };
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tests_compat;
 
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
@@ -134,6 +140,7 @@ fn main() {
             output_select,
             output_set_dop_enabled,
             output_settings,
+            output_apply_compat_action,
             player_snapshot,
             player_load,
             player_play,

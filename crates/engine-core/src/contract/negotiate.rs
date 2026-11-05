@@ -73,6 +73,8 @@ const fn cand(rate: u32, ch: u16, cb: u8, vb: u8, enc: Encoding, bp: bool) -> Ca
 /// Produces the ordered list of `Candidate` device formats for `src` under `ctx`.
 /// `24-in-32` (`container_bytes = 4, valid_bits = 24`) is only ever the last candidate, and only
 /// for PCM sources of at most 24 bits and for DoP; 25..=32-bit sources never get it.
+/// DSD (DoP or native) is refused with `DsdRequiresExclusive` on ASIO wrappers and on
+/// `BackendKind::WasapiShared`, before any candidate is produced.
 pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate>, NegotiateError> {
     if let SourceKind::Pcm { bits } = src.kind
         && (bits == 0 || bits > 32)
@@ -103,7 +105,9 @@ pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate
             cand(r, ch, 4, 32, Encoding::Pcm, false),
             cand(r, ch, 3, 24, Encoding::Pcm, false),
         ]),
-        SourceKind::Dsd { .. } if ctx.device_is_wrapper => {
+        SourceKind::Dsd { .. }
+            if ctx.device_is_wrapper || ctx.backend == BackendKind::WasapiShared =>
+        {
             Err(NegotiateError::DsdRequiresExclusive)
         }
         SourceKind::Dsd { dsd_rate_hz } => {

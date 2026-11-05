@@ -4,11 +4,13 @@
   import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
   import DeviceSettings from './lib/components/DeviceSettings.svelte'
+  import IncompatibilityDialog from './lib/components/IncompatibilityDialog.svelte'
   import NowPlayingBar from './lib/components/NowPlayingBar.svelte'
   import NowPlayingView from './lib/components/NowPlayingView.svelte'
   import PlaylistEditor from './lib/components/PlaylistEditor.svelte'
   import SearchBox from './lib/components/SearchBox.svelte'
   import VirtualTrackTable from './lib/components/VirtualTrackTable.svelte'
+  import { compatStore, formatTopbarBackendLabel } from './lib/stores/compat.svelte'
   import { libraryStore } from './lib/stores/library.svelte'
   import { playerStore } from './lib/stores/player.svelte'
   import { playlistsStore } from './lib/stores/playlists.svelte'
@@ -28,6 +30,12 @@
     playerStore.errorBanner ?? libraryStore.errorBanner ?? playlistsStore.errorBanner,
   )
 
+  $effect(() => {
+    if (playerStore.errorBanner) {
+      void compatStore.refreshCompatState()
+    }
+  })
+
   function dismissAllErrors(): void {
     playerStore.clearError()
     libraryStore.errorBanner = null
@@ -45,6 +53,11 @@
 
   function handleGlobalKeydown(e: KeyboardEvent): void {
     if (e.defaultPrevented) return
+    if (compatStore.activeIncompat && e.key === 'Escape') {
+      e.preventDefault()
+      compatStore.dismissIncompat()
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       libraryStore.activeView = 'tracks'
@@ -89,6 +102,7 @@
 
   onMount(() => {
     void playerStore.init((progress) => libraryStore.handleScanProgress(progress))
+    void compatStore.init()
     void libraryStore.refreshCatalog()
     void playlistsStore.refreshPlaylists()
   })
@@ -107,11 +121,36 @@
     <SearchBox bind:inputEl={searchInputEl} />
 
     <div class="topbar-status">
-      <span class="backend-pill">
-        {playerStore.backend === 'asio' ? 'ASIO' : 'WASAPI Exclusive'}
+      <span
+        class="backend-pill"
+        class:backend-pill-shared={compatStore.effectiveBackend === 'wasapi_shared'}
+      >
+        {formatTopbarBackendLabel(playerStore.backend, compatStore.effectiveBackend)}
       </span>
     </div>
   </header>
+
+  {#if compatStore.reconnectPrompt}
+    <div class="reconnect-banner" role="status">
+      <span>🔌 Đã kết nối lại thiết bị: {compatStore.reconnectPrompt.device_name}</span>
+      <div class="reconnect-actions">
+        <button
+          type="button"
+          class="reconnect-btn"
+          onclick={() => void compatStore.acceptReconnectPrompt()}
+        >
+          [{compatStore.reconnectPrompt.label_vi}]
+        </button>
+        <button
+          type="button"
+          class="error-close"
+          onclick={() => compatStore.dismissReconnectPrompt()}
+        >
+          Đóng ✕
+        </button>
+      </div>
+    </div>
+  {/if}
 
   {#if activeError}
     <div class="error-banner" role="alert">
@@ -157,6 +196,10 @@
   </div>
 
   <NowPlayingBar />
+
+  {#if compatStore.activeIncompat}
+    <IncompatibilityDialog payload={compatStore.activeIncompat} />
+  {/if}
 </div>
 
 <style>
@@ -172,6 +215,13 @@
     font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary);
     background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 3px 9px; border-radius: 3px;
   }
+  .backend-pill-shared { color: var(--badge-warn-fg); background: var(--badge-warn-bg); border-color: rgba(251, 191, 36, 0.45); }
+  .reconnect-banner {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 18px;
+    background: var(--bg-surface); color: var(--accent-gold); border-bottom: 1px solid var(--border-hairline); font-size: 12.5px;
+  }
+  .reconnect-actions { display: flex; gap: 8px; align-items: center; }
+  .reconnect-btn { background: var(--accent-gold); color: #0b0d11; border: none; border-radius: 3px; padding: 3px 10px; font-weight: 700; cursor: pointer; font-size: 12px; }
   .error-banner {
     display: flex; justify-content: space-between; align-items: center; padding: 8px 18px;
     background: var(--badge-err-bg); color: var(--badge-err-fg);

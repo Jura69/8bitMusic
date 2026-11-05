@@ -40,9 +40,20 @@ pub fn dsd_tier_name(dsd_rate_hz: u32) -> String {
 pub const fn backend_display_name(backend: BackendKind) -> &'static str {
     match backend {
         BackendKind::WasapiExclusive => "WASAPI Exclusive",
+        BackendKind::WasapiShared => "WASAPI Shared — Không bit-perfect",
         BackendKind::Asio => "ASIO",
         BackendKind::File => "File",
         BackendKind::Null => "Null",
+    }
+}
+
+#[must_use]
+pub const fn backend_wire_key(backend: BackendKind) -> &'static str {
+    match backend {
+        BackendKind::WasapiExclusive => "wasapi_exclusive",
+        BackendKind::WasapiShared => "wasapi_shared",
+        BackendKind::Asio => "asio",
+        BackendKind::File | BackendKind::Null => "null",
     }
 }
 

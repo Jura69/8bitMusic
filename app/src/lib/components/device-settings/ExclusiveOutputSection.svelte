@@ -1,14 +1,20 @@
 <script lang="ts">
   import type { BackendChoice, DsdModeChoice, OutputDeviceDto } from '../../api/types'
+  import { compatStore } from '../../stores/compat.svelte'
   import { playerStore } from '../../stores/player.svelte'
   import DopConfirmModal from './DopConfirmModal.svelte'
 
   let pendingDopDevice = $state<OutputDeviceDto | null>(null)
 
   const selectedDeviceInfo = $derived(
-    playerStore.devices.find((d) => d.id === playerStore.deviceId) ??
+    playerStore.devices.find(
+      (d) => d.id === (playerStore.deviceId ?? compatStore.effectiveDeviceId),
+    ) ??
       playerStore.devices.find((d) => d.is_default) ??
       null,
+  )
+  const isSelectedDeviceShared = $derived(
+    Boolean(selectedDeviceInfo && compatStore.isSharedForDevice(selectedDeviceInfo.id)),
   )
 
   async function handleBackendChange(nextBackend: BackendChoice): Promise<void> {
@@ -16,16 +22,24 @@
     const defDev =
       playerStore.devices.find((d) => d.is_default) ?? playerStore.devices[0] ?? null
     await playerStore.selectOutput(nextBackend, defDev ? defDev.id : null, playerStore.dsdMode)
+    await compatStore.refreshCompatState()
   }
 
   async function handleDeviceSelect(e: Event): Promise<void> {
     const target = e.currentTarget as HTMLSelectElement
     const devId = target.value || null
     await playerStore.selectOutput(playerStore.backend, devId, playerStore.dsdMode)
+    await compatStore.refreshCompatState()
   }
 
   async function handleDsdModeChange(mode: DsdModeChoice): Promise<void> {
     await playerStore.selectOutput(playerStore.backend, playerStore.deviceId, mode)
+    await compatStore.refreshCompatState()
+  }
+
+  async function toggleSharedForSelectedDevice(): Promise<void> {
+    if (!selectedDeviceInfo) return
+    await compatStore.setSharedForDevice(selectedDeviceInfo.id, !isSelectedDeviceShared)
   }
 
   function requestDopToggle(dev: OutputDeviceDto): void {
@@ -42,13 +56,17 @@
     pendingDopDevice = null
     if (!dev || dev.is_wrapper) return
     await playerStore.setDopEnabled(dev.id, dacReportedDsd)
+    await compatStore.refreshCompatState()
   }
 </script>
 
 <div class="settings-card">
   <header class="card-header">
-    <h2>1. ĐẦU RA ÂM THANH ĐỘC QUYỀN (EXCLUSIVE OUTPUT)</h2>
-    <p>Chỉ sử dụng WASAPI Exclusive hoặc ASIO. Tuyệt đối không qua bộ trộn hệ điều hành.</p>
+    <h2>1. ĐẦU RA ÂM THANH (EXCLUSIVE &amp; SHARED TƯỜNG MINH THEO THIẾT BỊ)</h2>
+    <p>
+      Mặc định WASAPI Exclusive hoặc ASIO (Bit-perfect). Exclusive bỏ qua âm lượng Windows — kiểm
+      tra âm lượng trên DAC trước khi phát.
+    </p>
   </header>
 
   <div class="field-row">
@@ -106,6 +124,24 @@
     </div>
   {/if}
 
+  {#if playerStore.backend === 'wasapi_exclusive' && selectedDeviceInfo}
+    <div class="field-row">
+      <span class="field-label">Shared cho thiết bị này:</span>
+      <div class="dop-row">
+        <button
+          type="button"
+          class="btn-secondary"
+          data-testid="toggle-device-shared"
+          onclick={() => void toggleSharedForSelectedDevice()}
+        >
+          {isSelectedDeviceShared
+            ? 'Đang BẬT WASAPI Shared — Không bit-perfect (Nhấn để về Exclusive)'
+            : 'Đang TẮT Shared (Dùng WASAPI Exclusive Bit-perfect)'}
+        </button>
+      </div>
+    </div>
+  {/if}
+
   {#if playerStore.backend === 'asio' && !selectedDeviceInfo?.is_wrapper}
     <div class="field-row">
       <span class="field-label">Chế độ truyền DSD (ASIO):</span>
@@ -137,11 +173,13 @@
         <button
           type="button"
           class="btn-secondary"
-          disabled={Boolean(selectedDeviceInfo.is_wrapper)}
+          disabled={Boolean(selectedDeviceInfo.is_wrapper) || isSelectedDeviceShared}
           onclick={() => requestDopToggle(selectedDeviceInfo)}
         >
           {#if selectedDeviceInfo.is_wrapper}
             DoP bị khóa (ASIO Wrapper)
+          {:else if isSelectedDeviceShared}
+            DoP bị khóa khi bật WASAPI Shared
           {:else}
             {selectedDeviceInfo.dop_enabled ? 'Đang BẬT DoP (Nhấn để tắt)' : 'Đang TẮT DoP (Nhấn để bật)'}
           {/if}
@@ -164,22 +202,8 @@
 {/if}
 
 <style>
-  .settings-card {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: 6px;
-    padding: 16px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .card-header h2 {
-    margin: 0 0 4px;
-    font-family: var(--font-display);
-    font-size: 14px;
-    letter-spacing: 0.05em;
-    color: var(--accent-gold);
-  }
+  .settings-card { background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .card-header h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: 14px; letter-spacing: 0.05em; color: var(--accent-gold); }
   .card-header p { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
   .field-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
   .field-label { font-size: 13px; color: var(--text-primary); font-weight: 500; }

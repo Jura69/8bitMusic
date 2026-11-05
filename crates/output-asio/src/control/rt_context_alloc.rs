@@ -5,7 +5,8 @@
 
 use crate::ffi::ffi_iasio_vtable::*;
 use crate::ffi::sample_type_mapping::{
-    AsioSpecificError, device_format_matches_asio_sample_type, select_asio_buffer_size,
+    AsioSpecificError, device_format_matches_asio_sample_type, map_sample_type_err,
+    select_asio_buffer_size,
 };
 use crate::rt::rt_callbacks::asio_callbacks_table;
 use crate::rt::rt_context::AsioRtContext;
@@ -116,7 +117,7 @@ pub unsafe fn configure_asio_pcm_buffers(
             for ch in 0..2 {
                 let st = query_ch_sample_type(asio, ch)?;
                 let ok = device_format_matches_asio_sample_type(fmt, st)
-                    .map_err(|_| OutputError::FormatNotSupported(*fmt))?;
+                    .map_err(|e| map_sample_type_err(e, fmt))?;
                 if !ok {
                     return Err(OutputError::FormatNotSupported(*fmt));
                 }

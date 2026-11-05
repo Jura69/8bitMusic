@@ -4,6 +4,7 @@
 //! format negotiation, endpoint seam/mock, bounded open retry, `AudioOutput` and RT spawning.
 
 pub mod device_enumeration;
+pub mod device_watch;
 pub mod endpoint_hardware_volume;
 pub mod endpoint_transport_kind;
 pub mod exclusive_endpoint_seam;

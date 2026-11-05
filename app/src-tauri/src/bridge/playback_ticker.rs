@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! 10 Hz (`100 ms`) non-RT UI bridge thread streaming `PlaybackTick` over `tauri::ipc::Channel`
-//! and emitting discrete `PlayerEvent`s via `tauri::Emitter`.
+//! and emitting discrete `PlayerEvent`s and device/incompatibility events via `tauri::Emitter`.
 
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::wire::dto::{BitPerfectDto, PlaybackTick, VolumeCapsDto, player_state_str};
+use crate::wire::incompat_payload::map_incompat;
 use crate::wire::spec_formatting::{format_device_label, translate_output_error};
 use bitmusic_engine_core::PlayerEvent;
 use serde_json::json;
@@ -74,11 +75,25 @@ impl PlaybackSubscriberState {
 }
 
 pub fn emit_player_events<R: Runtime>(app: &AppHandle<R>, engine: &EngineHandle) {
+    let watch_rep = engine.poll_device_watch();
+    if watch_rep.devices_changed {
+        let _ = app.emit(
+            "devices-changed",
+            json!({ "default_label": watch_rep.default_label_updated }),
+        );
+    }
+    if let Some(prompt) = watch_rep.reconnected {
+        let _ = app.emit("device-reconnected", &prompt);
+    }
+    for inc in engine.drain_pending_incompat() {
+        let _ = app.emit("output-incompat", &inc);
+    }
     let evs = engine.drain_player_events();
     if evs.is_empty() {
         return;
     }
-    let backend = engine.player().snapshot().backend;
+    let backend = engine.effective_output().backend;
+    let dev_id = engine.effective_device_id();
     for ev in evs {
         match ev {
             PlayerEvent::TrackChanged { track_id, index } => {
@@ -93,6 +108,9 @@ pub fn emit_player_events<R: Runtime>(app: &AppHandle<R>, engine: &EngineHandle)
             PlayerEvent::OutputError { kind } => {
                 let msg = translate_output_error(&kind);
                 let _ = app.emit("output-error", json!({ "message": msg }));
+                if let Some(inc) = map_incompat(&kind, backend, dev_id.as_deref()) {
+                    let _ = app.emit("output-incompat", &inc);
+                }
             }
             PlayerEvent::BitPerfectChanged(bp) => {
                 let _ = app.emit("bitperfect-changed", BitPerfectDto::from(&bp));

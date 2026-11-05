@@ -9,6 +9,7 @@ pub use crate::wire::dto_library::{
 pub use crate::wire::dto_snapshot::{
     OutputDeviceDto, PlayerSnapshotDto, PlaylistDto, PlaylistItemDto, ScanReportDto,
 };
+pub use crate::wire::incompat_payload::{IncompatPayload, ReconnectPromptDto};
 use bitmusic_engine_core::{BitPerfectStatus, PlayerState, VolumeCaps, VolumeLockReason};
 use serde::{Deserialize, Serialize};
 

@@ -6,8 +6,10 @@ import type {
   ArtistDto,
   BackendChoice,
   BitPerfectDto,
+  CompatAction,
   DsdModeChoice,
   FolderDto,
+  IncompatPayload,
   OutputDeviceDto,
   PlaybackTick,
   PlayerSnapshotDto,
@@ -15,6 +17,7 @@ import type {
   PlaylistDto,
   PlaylistItemDto,
   QuarantinedTrackDto,
+  ReconnectPromptDto,
   ScanProgressPayload,
   ScanReportDto,
   TrackDto,
@@ -155,6 +158,13 @@ export async function apiOutputSetDopEnabled(
   return invoke<AppSettings>('output_set_dop_enabled', { deviceId, enabled })
 }
 
+export async function apiOutputApplyCompatAction(
+  action: CompatAction,
+  deviceId: string | null,
+): Promise<AppSettings> {
+  return invoke<AppSettings>('output_apply_compat_action', { action, deviceId })
+}
+
 export async function apiOutputSettings(): Promise<AppSettings> {
   if (!isTauriRuntime()) {
     return {
@@ -162,6 +172,7 @@ export async function apiOutputSettings(): Promise<AppSettings> {
       device_id: null,
       dsd_mode: 'dop',
       dop_enabled_devices: [],
+      shared_devices: [],
     }
   }
   return invoke<AppSettings>('output_settings')
@@ -221,6 +232,9 @@ export interface EngineEventCallbacks {
   onTrackChanged?: (payload: { track_id: number; index: number }) => void
   onStateChanged?: (payload: { state: PlayerTransportState }) => void
   onOutputError?: (payload: { message: string }) => void
+  onOutputIncompat?: (payload: IncompatPayload) => void
+  onDevicesChanged?: (payload: { default_label?: string | null }) => void
+  onDeviceReconnected?: (payload: ReconnectPromptDto) => void
   onBitPerfectChanged?: (payload: BitPerfectDto) => void
   onVolumeCapsChanged?: (payload: VolumeCapsDto) => void
   onFormatReopened?: (payload: { gap_ms: number; device_label: string }) => void
@@ -250,6 +264,27 @@ export async function subscribeEngineEvents(
     unlistens.push(
       await listen<{ message: string }>('output-error', (e) =>
         cbs.onOutputError?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onOutputIncompat) {
+    unlistens.push(
+      await listen<IncompatPayload>('output-incompat', (e) =>
+        cbs.onOutputIncompat?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onDevicesChanged) {
+    unlistens.push(
+      await listen<{ default_label?: string | null }>('devices-changed', (e) =>
+        cbs.onDevicesChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onDeviceReconnected) {
+    unlistens.push(
+      await listen<ReconnectPromptDto>('device-reconnected', (e) =>
+        cbs.onDeviceReconnected?.(e.payload),
       ),
     )
   }

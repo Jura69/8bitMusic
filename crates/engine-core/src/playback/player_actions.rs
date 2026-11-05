@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::codec::dop_packing::is_known_dop_device;
-use crate::contract::format::{BackendKind, Encoding, SourceKind};
+use crate::contract::format::{BackendKind, Encoding};
 use crate::contract::output::{AudioOutput, OutputError, VolumeCaps, VolumeLockReason};
-use crate::contract::output_shared::OutputErrorFlags;
 use crate::playback::player_control::PlayerCore;
 use crate::playback::player_snapshot::{BitPerfectStatus, PlayerCommand, PlayerEvent, PlayerState};
-use crate::playback::player_worker::WorkerCmd;
-use crate::playback::track_boundaries::{TrackBoundary, stream_frames_per_sec};
-use crate::session::pipeline_session::FLUSH_ACK_TIMEOUT;
-use std::sync::atomic::Ordering::{AcqRel, Acquire, Release};
-use std::time::{Duration, Instant};
+use std::sync::atomic::Ordering::Release;
 
 impl<O: AudioOutput> PlayerCore<O> {
     pub fn handle_user_cmd(&mut self, cmd: PlayerCommand) -> Result<(), OutputError> {
@@ -18,6 +13,7 @@ impl<O: AudioOutput> PlayerCore<O> {
             PlayerCommand::Load { queue, start_index } => {
                 self.handle_stop()?;
                 self.reset_limiter.clear();
+                self.device_lost_emitted = false;
                 self.boundaries.clear_all();
                 self.sync_shared_boundaries();
                 self.last_bit_perfect = None;
@@ -44,6 +40,7 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.shutdown_and_close();
                 self.consecutive_rt_stalls = 0;
                 self.reset_limiter.clear();
+                self.device_lost_emitted = false;
                 self.start_track_in_new_session(idx, track, None, 0, None)
             }
             PlayerCommand::Pause => self.set_paused(true),
@@ -58,8 +55,9 @@ impl<O: AudioOutput> PlayerCore<O> {
                 dsd_mode,
             } => {
                 self.reset_limiter.clear();
-                self.opts.dop_enabled_for_device =
-                    device_id.as_deref().is_some_and(is_known_dop_device);
+                self.device_lost_emitted = false;
+                self.opts.dop_enabled_for_device = backend != BackendKind::WasapiShared
+                    && device_id.as_deref().is_some_and(is_known_dop_device);
                 (self.opts.backend, self.opts.device_id, self.opts.dsd_mode) =
                     (backend, device_id, dsd_mode);
                 self.boundaries.set_backend(backend);
@@ -68,9 +66,11 @@ impl<O: AudioOutput> PlayerCore<O> {
                     BackendKind::Asio => VolumeCaps::Locked {
                         reason: VolumeLockReason::AsioNoVolume,
                     },
-                    BackendKind::File | BackendKind::Null => VolumeCaps::Locked {
-                        reason: VolumeLockReason::NonHardwareBackend,
-                    },
+                    BackendKind::File | BackendKind::Null | BackendKind::WasapiShared => {
+                        VolumeCaps::Locked {
+                            reason: VolumeLockReason::NonHardwareBackend,
+                        }
+                    }
                     BackendKind::WasapiExclusive => self.output.volume_caps(),
                 };
                 if let Ok(mut s) = self.shared_state.snapshot.lock() {
@@ -84,7 +84,8 @@ impl<O: AudioOutput> PlayerCore<O> {
                 if device_id.is_some() {
                     self.opts.device_id = device_id;
                 }
-                self.opts.dop_enabled_for_device = enabled;
+                self.opts.dop_enabled_for_device =
+                    self.opts.backend != BackendKind::WasapiShared && enabled;
                 Ok(())
             }
             PlayerCommand::SetHardwareVolume { db } => {
@@ -121,72 +122,12 @@ impl<O: AudioOutput> PlayerCore<O> {
     pub fn handle_stop(&mut self) -> Result<(), OutputError> {
         self.prefetch.cancel();
         self.draining_eof = false;
+        self.device_lost_emitted = false;
         self.shutdown_and_close();
         if let Ok(mut s) = self.shared_state.snapshot.lock() {
             s.position_ms = 0;
         }
         self.set_state(PlayerState::Stopped);
-        Ok(())
-    }
-    pub fn handle_seek(&mut self, pos: Duration) -> Result<(), OutputError> {
-        let Some(b) = self.boundaries.active_boundary(&self.shared).cloned() else {
-            return Ok(());
-        };
-        let fps = stream_frames_per_sec(&b.device_format).max(1);
-        let raw_f = ((pos.as_nanos() * u128::from(fps)) / 1_000_000_000) as u64;
-        let target_frame = b.duration_frames.map_or(raw_f, |df| raw_f.min(df));
-        let is_dop = b.device_format.encoding == Encoding::Dop;
-        let is_dsd = matches!(b.source_format.kind, SourceKind::Dsd { .. });
-        let dec_frame = if is_dop && is_dsd {
-            target_frame * 2
-        } else {
-            target_frame
-        };
-        let Some(w) = &self.worker else { return Ok(()) };
-        w.stop_flag.store(true, Release);
-        w.cmd_tx
-            .send(WorkerCmd::PauseForSeek)
-            .map_err(|_| OutputError::BackendError("decode exited".into()))?;
-        w.handle.thread().unpark();
-        w.ack_rx
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| OutputError::BackendError("seek pause timeout".into()))??;
-
-        self.shared.eos.store(false, Release);
-        self.shared.drained.store(false, Release);
-        self.draining_eof = false;
-        let req = self.shared.flush_epoch_req.fetch_add(1, AcqRel) + 1;
-        let deadline = Instant::now() + FLUSH_ACK_TIMEOUT;
-        while self.shared.flush_epoch_ack.load(Acquire) != req {
-            if Instant::now() >= deadline {
-                self.shared.set_error(OutputErrorFlags::RtStalled);
-                return Err(OutputError::RtStalled);
-            }
-            std::thread::sleep(Duration::from_micros(250));
-        }
-        w.stop_flag.store(false, Release);
-        let seek_cmd = WorkerCmd::SeekAndResume {
-            target_frame: dec_frame,
-            replacement: None,
-        };
-        w.cmd_tx
-            .send(seek_cmd)
-            .map_err(|_| OutputError::BackendError("decode exited".into()))?;
-        w.ack_rx
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| OutputError::BackendError("seek ack timeout".into()))??;
-        self.queue.set_current_index(b.queue_index);
-        let dfb = self.shared.data_frames.load(Acquire);
-        let u = self.shared.underruns.load(Acquire);
-        self.boundaries.reset_for_session(dfb, u);
-        self.boundaries.record_boundary(TrackBoundary {
-            stream_frame_start: 0,
-            track_frame_offset: target_frame,
-            ..b
-        });
-        self.session_frames_queued = b.duration_frames.unwrap_or(0).saturating_sub(target_frame);
-        self.sync_shared_boundaries();
-        self.sync_progress_and_eof();
         Ok(())
     }
 }

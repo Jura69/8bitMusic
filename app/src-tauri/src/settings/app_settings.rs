@@ -34,7 +34,7 @@ impl From<BackendKind> for BackendChoice {
         match value {
             BackendKind::Asio => Self::Asio,
             BackendKind::Null | BackendKind::File => Self::Null,
-            BackendKind::WasapiExclusive => Self::WasapiExclusive,
+            BackendKind::WasapiExclusive | BackendKind::WasapiShared => Self::WasapiExclusive,
         }
     }
 }
@@ -70,9 +70,12 @@ pub struct AppSettings {
     pub backend: BackendChoice,
     pub device_id: Option<String>,
     pub dsd_mode: DsdModeChoice,
+    #[serde(default)]
     pub dop_enabled_devices: Vec<String>,
     #[serde(default)]
     pub dop_disabled_devices: Vec<String>,
+    #[serde(default)]
+    pub shared_devices: Vec<String>,
 }
 
 impl Default for AppSettings {
@@ -83,6 +86,7 @@ impl Default for AppSettings {
             dsd_mode: DsdModeChoice::Dop,
             dop_enabled_devices: vec![XI1_WASAPI_ID.to_string(), XI1_ASIO_NAME.to_string()],
             dop_disabled_devices: Vec::new(),
+            shared_devices: Vec::new(),
         }
     }
 }
@@ -123,6 +127,28 @@ impl AppSettings {
             self.dop_enabled_devices.push(clean.to_string());
         } else {
             self.dop_disabled_devices.push(clean.to_string());
+        }
+    }
+
+    #[must_use]
+    pub fn is_shared_enabled_for(&self, device_id: Option<&str>) -> bool {
+        let Some(raw) = device_id.map(str::trim).filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        self.shared_devices
+            .iter()
+            .any(|d| d.eq_ignore_ascii_case(raw))
+    }
+
+    pub fn set_shared_enabled(&mut self, device_id: &str, enabled: bool) {
+        let clean = device_id.trim();
+        if clean.is_empty() {
+            return;
+        }
+        self.shared_devices
+            .retain(|d| !d.eq_ignore_ascii_case(clean));
+        if enabled {
+            self.shared_devices.push(clean.to_string());
         }
     }
 

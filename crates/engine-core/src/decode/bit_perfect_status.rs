@@ -157,7 +157,10 @@ pub fn evaluate_bit_perfect_status(input: &BitPerfectInput) -> BitPerfectStatus 
         return BitPerfectStatus::not_bit_perfect(NotBitPerfectReason::NoActiveSession);
     };
     let mut r = Vec::new();
-    if matches!(input.backend, BackendKind::File | BackendKind::Null) {
+    if matches!(
+        input.backend,
+        BackendKind::File | BackendKind::Null | BackendKind::WasapiShared
+    ) {
         r.push(NotBitPerfectReason::NonExclusiveBackend);
     }
     if input.lossy_transport {

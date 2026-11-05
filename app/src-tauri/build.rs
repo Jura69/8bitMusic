@@ -23,6 +23,7 @@ const ALLOWED_COMMANDS: &[&str] = &[
     "output_select",
     "output_set_dop_enabled",
     "output_settings",
+    "output_apply_compat_action",
     "player_snapshot",
     "player_load",
     "player_play",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::contract::format::{BackendKind, DeviceFormat};
+use crate::contract::negotiate::NegotiateError;
 use crate::contract::output_shared::OutputShared;
 pub use crate::contract::volume_caps_rules::{VolumeCaps, VolumeControlInfo, VolumeLockReason};
 use std::fmt;
@@ -69,6 +70,11 @@ pub enum OutputError {
     DriverResetLoop,
     DriverOverload,
     RtStalled,
+    /// The ASIO driver only offers float sample types (`Float32LSB`/`Float64LSB`); the engine
+    /// never converts to float, so the device cannot play.
+    AsioFloatOnly,
+    /// `negotiate` produced no candidate (typed, so the app can group it, e.g. DSD on shared).
+    NegotiationFailed(NegotiateError),
     DecodeError(String),
     DecodePanic(String),
     IoError(String),
@@ -94,6 +100,8 @@ impl fmt::Display for OutputError {
             Self::DriverResetLoop => write!(f, "driver keeps requesting resets"),
             Self::DriverOverload => write!(f, "driver reported realtime overload"),
             Self::RtStalled => write!(f, "realtime thread failed to acknowledge within timeout"),
+            Self::AsioFloatOnly => write!(f, "ASIO driver only offers float sample types"),
+            Self::NegotiationFailed(e) => write!(f, "format negotiation failed: {e}"),
             Self::DecodeError(msg) => write!(f, "decode error: {msg}"),
             Self::DecodePanic(msg) => write!(f, "decoder panic caught: {msg}"),
             Self::IoError(msg) => write!(f, "I/O error: {msg}"),

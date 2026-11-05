@@ -29,6 +29,7 @@
     "allow-output-select",
     "allow-output-set-dop-enabled",
     "allow-output-settings",
+    "allow-output-apply-compat-action",
     "allow-player-snapshot",
     "allow-player-load",
     "allow-player-play",

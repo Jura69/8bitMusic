@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { playerStore } from '../stores/player.svelte'
   import { buildSignalPathNodes } from '../api/signal-path-model'
+  import { compatStore } from '../stores/compat.svelte'
+  import { playerStore } from '../stores/player.svelte'
 
   const activeDeviceName = $derived.by(() => {
     const devId = playerStore.deviceId
@@ -10,11 +11,16 @@
     return found?.name ?? null
   })
 
+  const isIdle = $derived(
+    !playerStore.bitPerfect.ok &&
+      (playerStore.bitPerfect.reason_codes ?? []).includes('NO_ACTIVE_SESSION'),
+  )
+
   const nodes = $derived(
     buildSignalPathNodes({
       sourceLabel: playerStore.sourceLabel ?? playerStore.track?.format_label ?? null,
       codec: playerStore.track?.codec ?? null,
-      backend: playerStore.backend,
+      backend: compatStore.effectiveBackend,
       deviceLabel: playerStore.deviceLabel,
       deviceName: activeDeviceName,
       bitPerfect: playerStore.bitPerfect,
@@ -26,10 +32,16 @@
 <section class="signal-path-panel" aria-label="Sơ đồ đường truyền tín hiệu âm thanh">
   <header class="sp-header">
     <span class="sp-title">ĐƯỜNG TRUYỀN TÍN HIỆU (SIGNAL PATH)</span>
-    <span class="sp-summary" class:sp-summary-ok={playerStore.bitPerfect.ok}>
-      {playerStore.bitPerfect.ok
-        ? '● Toàn chuỗi bảo toàn từng bit (Bit-perfect)'
-        : '▲ Phát hiện mắt xích làm mất Bit-perfect'}
+    <span
+      class="sp-summary"
+      class:sp-summary-ok={playerStore.bitPerfect.ok}
+      class:sp-summary-idle={isIdle}
+    >
+      {isIdle
+        ? '— Chưa phát (chờ phiên âm thanh)'
+        : playerStore.bitPerfect.ok
+          ? '● Toàn chuỗi bảo toàn từng bit (Bit-perfect)'
+          : '▲ Phát hiện mắt xích làm mất Bit-perfect'}
     </span>
   </header>
 
@@ -104,6 +116,10 @@
 
   .sp-summary-ok {
     color: var(--badge-bp-fg);
+  }
+
+  .sp-summary-idle {
+    color: var(--text-secondary);
   }
 
   .sp-chain {

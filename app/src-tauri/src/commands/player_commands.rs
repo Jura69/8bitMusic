@@ -23,11 +23,13 @@ pub fn core_player_load(
     track_ids: &[i64],
     start_index: usize,
 ) -> Result<(), String> {
+    engine.ensure_playback_output_resolved();
     let refs = lib.resolve_track_refs(track_ids)?;
     engine.record_command_result(engine.player().load(refs, start_index))
 }
 
 pub fn core_player_play(engine: &EngineHandle) -> Result<(), String> {
+    engine.ensure_playback_output_resolved();
     engine.record_command_result(engine.player().play())
 }
 

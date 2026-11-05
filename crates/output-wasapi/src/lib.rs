@@ -12,10 +12,11 @@ mod shared;
 #[cfg(feature = "mock-endpoint")]
 pub use control::mock_exclusive_endpoint;
 pub use control::{
-    device_enumeration, endpoint_hardware_volume, endpoint_transport_kind, exclusive_endpoint_seam,
-    exclusive_format, exclusive_open_retry, exclusive_output,
+    device_enumeration, device_watch, endpoint_hardware_volume, endpoint_transport_kind,
+    exclusive_endpoint_seam, exclusive_format, exclusive_open_retry, exclusive_output,
 };
 pub use rt::events_watchdog;
+pub use shared::shared_output;
 
 /// Old `render_thread` path: the period pump shared with tests and the probe.
 pub mod render_thread {
@@ -27,6 +28,7 @@ pub use device_enumeration::{
     EXCLUSIVE_MODE_NOT_ALLOWED, WRONG_COM_APARTMENT, WasapiDeviceInfo, ensure_mta,
     list_render_devices, map_wasapi_error, open_render_device, wasapi_error_from_hresult,
 };
+pub use device_watch::{DeviceWatchHandle, EndpointState, WasapiDeviceEvent};
 pub use endpoint_hardware_volume::{
     EndpointVolumeInfo, query_endpoint_volume, query_endpoint_volume_caps,
     set_endpoint_hardware_volume,
@@ -51,4 +53,5 @@ pub use exclusive_output::WasapiExclusiveOutput;
 #[cfg(feature = "mock-endpoint")]
 pub use mock_exclusive_endpoint::MockExclusiveEndpoint;
 pub use render_thread::prepare_next_period;
+pub use shared_output::{DisconnectReason, WasapiSharedOutput, map_session_disconnect_reason};
 pub use wasapi::{SampleType, WaveFormat};

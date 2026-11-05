@@ -107,3 +107,31 @@ fn wrapper_device_refuses_dop_and_native_dsd_but_keeps_pcm() {
     let pcm_cands = negotiate(&pcm, &ctx(BackendKind::Asio, DsdMode::Native)).expect("pcm");
     assert!(pcm_cands.iter().all(|c| c.format.encoding == Encoding::Pcm));
 }
+
+#[test]
+fn shared_backend_refuses_dsd_even_for_known_dop_devices() {
+    let ctx = NegotiateCtx {
+        backend: BackendKind::WasapiShared,
+        dsd_mode: DsdMode::Dop,
+        dop_enabled_for_device: true,
+        device_is_wrapper: false,
+    };
+    let dsd64 = SourceFormat {
+        rate: 2_822_400,
+        channels: 2,
+        kind: SourceKind::Dsd {
+            dsd_rate_hz: 2_822_400,
+        },
+    };
+    assert_eq!(
+        negotiate(&dsd64, &ctx),
+        Err(NegotiateError::DsdRequiresExclusive)
+    );
+    let pcm = SourceFormat {
+        rate: 192_000,
+        channels: 2,
+        kind: SourceKind::Pcm { bits: 24 },
+    };
+    let cands = negotiate(&pcm, &ctx).expect("pcm on shared");
+    assert!(cands.iter().all(|c| c.format.encoding == Encoding::Pcm));
+}

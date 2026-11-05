@@ -11,7 +11,7 @@ use crate::playback::player_snapshot::{BitPerfectStatus, PlayerSharedState, Play
 use crate::playback::player_worker::{CtrlMsg, SessionDecodeWorker};
 use crate::playback::track_boundaries::TrackBoundaries;
 use std::sync::Arc;
-use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed};
+use std::sync::atomic::Ordering::{AcqRel, Acquire};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
@@ -37,6 +37,7 @@ pub(crate) struct PlayerCore<O: AudioOutput> {
     pub reset_limiter: DriverResetLimiter,
     pub last_volume_caps: Option<VolumeCaps>,
     pub last_bit_perfect: Option<BitPerfectStatus>,
+    pub device_lost_emitted: bool,
 }
 
 impl<O: AudioOutput> PlayerCore<O> {
@@ -97,6 +98,10 @@ impl<O: AudioOutput> PlayerCore<O> {
                 }
             }
             CtrlMsg::WorkerError(e) => self.enter_error_state(e),
+            CtrlMsg::DeviceRemoved(ack) => {
+                self.handle_device_invalidated_once();
+                let _ = ack.send(());
+            }
             CtrlMsg::OverrideEncoding(enc, ack) => {
                 if let Some(fmt) = &mut self.current_device_format {
                     fmt.encoding = enc;
@@ -120,8 +125,7 @@ impl<O: AudioOutput> PlayerCore<O> {
             return;
         }
         if (code & OutputErrorFlags::DeviceInvalidated) != 0 {
-            self.shutdown_and_close();
-            self.enter_error_state(OutputError::DeviceInvalidated);
+            self.handle_device_invalidated_once();
         } else if (code & OutputErrorFlags::EventsNotFiring) != 0 {
             self.shutdown_and_close();
             self.enter_error_state(OutputError::EventsNotFiring);
@@ -142,26 +146,6 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.enter_error_state(e);
             }
         }
-    }
-
-    pub fn recover_session(&mut self) -> Result<(), OutputError> {
-        let resume_frame = self.boundaries.current_track_frame(&self.shared);
-        let active = self.boundaries.active_boundary(&self.shared).and_then(|b| {
-            self.queue
-                .tracks()
-                .get(b.queue_index)
-                .cloned()
-                .map(|t| (b.queue_index, t))
-        });
-        let Some((idx, track)) =
-            active.or_else(|| self.queue.current().map(|(i, t)| (i, t.clone())))
-        else {
-            return Ok(());
-        };
-        self.queue.set_current_index(idx);
-        self.shutdown_and_close();
-        self.shared_state.reopen_count.fetch_add(1, Relaxed);
-        self.start_track_in_new_session(idx, track, None, resume_frame, None)
     }
 
     pub fn poll_underruns(&mut self) {

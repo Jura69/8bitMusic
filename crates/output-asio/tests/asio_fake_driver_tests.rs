@@ -29,12 +29,6 @@ const fn dev_fmt(rate: u32, cb: u8, vb: u8, encoding: Encoding) -> DeviceFormat 
         encoding,
     }
 }
-const fn cand(format: DeviceFormat) -> Candidate {
-    Candidate {
-        format,
-        bit_perfect_possible: true,
-    }
-}
 fn ring_and_shared(n: usize) -> (rtrb::Producer<u8>, rtrb::Consumer<u8>, Arc<OutputShared>) {
     let (p, c) = rtrb::RingBuffer::new(n);
     (p, c, Arc::new(OutputShared::new()))
@@ -104,7 +98,11 @@ fn verify_fake_driver_dsd_and_dop(dir: &std::path::Path) {
     let dsd_fmt = dev_fmt(2_822_400, 1, 8, Encoding::NativeDsd);
     let (mut out_dsd, cfg_dsd) = fake_out(|c| c.preferred_buffer_size = 512);
     assert!(out_dsd.supports(&dsd_fmt).unwrap());
-    let r_dsd = run_file_with_candidate(&dsf, cand(dsd_fmt), &mut out_dsd, true, None).unwrap();
+    let c_dsd = Candidate {
+        format: dsd_fmt,
+        bit_perfect_possible: true,
+    };
+    let r_dsd = run_file_with_candidate(&dsf, c_dsd, &mut out_dsd, true, None).unwrap();
     let tap_dsd = r_dsd.session.tap.unwrap();
     assert!(tap_dsd.md5_native == exp_nat && tap_dsd.md5_device_raw == exp_nat);
     let io_fmt = cfg_dsd.current_io_format.load(Ordering::Acquire);
@@ -142,10 +140,14 @@ fn verify_fake_driver_dsd_and_dop(dir: &std::path::Path) {
 fn fake_driver_pcm_dsd_dop_error_paths_and_1000x_teardown() {
     let fmt = dev_fmt(48_000, 4, 32, Encoding::Pcm);
     let opts = OpenOptions::default();
-    for st in [ASIOSTFloat32LSB, 99] {
+    let (e19, e99) = (
+        OutputError::AsioFloatOnly,
+        OutputError::FormatNotSupported(fmt),
+    );
+    for (st, exp) in [(ASIOSTFloat32LSB, e19), (99, e99)] {
         assert!(asio_sample_type_to_pcm_container(st).is_err());
         let (mut o, _) = fake_out(|c| c.sample_type = st);
-        assert_eq!(o.supports(&fmt), Err(OutputError::FormatNotSupported(fmt)));
+        assert_eq!(o.supports(&fmt), Err(exp));
     }
     let (_p, cons, sh0) = ring_and_shared(1024);
     let (mut out_sr, _) = fake_out(|c| c.sample_rate_mismatch_offset = 100.0);

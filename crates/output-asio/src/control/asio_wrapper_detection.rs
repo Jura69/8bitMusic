@@ -11,7 +11,7 @@
 use crate::control::asio_probe::AsioDriverDetails;
 use crate::control::driver_registry::resolve_registered_driver;
 use crate::ffi::sample_type_mapping::{
-    asio_sample_type_to_pcm_container, device_format_matches_asio_sample_type,
+    asio_sample_type_to_pcm_container, device_format_matches_asio_sample_type, map_sample_type_err,
 };
 use crate::rt::right_aligned_int32_packing::is_right_aligned_32bit_valid_bits;
 use bitmusic_engine_core::{DeviceFormat, Encoding, OpenOptions, OutputError};
@@ -87,7 +87,7 @@ pub(crate) fn check_asio_supports_format(
     match f.encoding {
         Encoding::Pcm | Encoding::Dop => {
             let (cb, vb) = asio_sample_type_to_pcm_container(details.output_sample_type)
-                .map_err(|_| OutputError::FormatNotSupported(*f))?;
+                .map_err(|e| map_sample_type_err(e, f))?;
             if f.encoding == Encoding::Pcm
                 && is_right_aligned_32bit_valid_bits(vb)
                 && f.container_bytes == cb
@@ -96,7 +96,7 @@ pub(crate) fn check_asio_supports_format(
                 return Err(OutputError::FormatNotSupported(*f));
             }
             let ok = device_format_matches_asio_sample_type(f, details.output_sample_type)
-                .map_err(|_| OutputError::FormatNotSupported(*f))?;
+                .map_err(|e| map_sample_type_err(e, f))?;
             Ok(ok && details.supported_pcm_rates.contains(&f.rate))
         }
         Encoding::NativeDsd => {

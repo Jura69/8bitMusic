@@ -7,6 +7,7 @@ use crate::wire::dto::{BitPerfectDto, VolumeCapsDto};
 pub use crate::wire::dto_library::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,
 };
+use crate::wire::incompat_payload::{IncompatPayload, ReconnectPromptDto};
 use bitmusic_library::{Playlist, PlaylistItemEntry, ScanReport};
 use serde::{Deserialize, Serialize};
 
@@ -113,4 +114,14 @@ pub struct PlayerSnapshotDto {
     pub volume_caps: VolumeCapsDto,
     pub volume_db: f32,
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub effective_backend: String,
+    #[serde(default)]
+    pub effective_device_id: Option<String>,
+    #[serde(default)]
+    pub shared_devices: Vec<String>,
+    #[serde(default)]
+    pub last_incompat: Option<IncompatPayload>,
+    #[serde(default)]
+    pub reconnect_prompt: Option<ReconnectPromptDto>,
 }

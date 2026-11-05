@@ -26,6 +26,7 @@ pub(crate) enum CtrlMsg {
         frames_decoded: u64,
     },
     WorkerError(OutputError),
+    DeviceRemoved(SyncSender<()>),
     OverrideEncoding(Encoding, SyncSender<()>),
     Shutdown,
 }
@@ -172,10 +173,9 @@ fn process_cmd(
     match cmd {
         WorkerCmd::PauseForSeek => {
             let _ = ack_tx.send(Ok(()));
-            let Ok(next) = cmd_rx.recv() else {
-                return false;
-            };
-            return process_cmd(next, st, enc, cmd_rx, ack_tx);
+            cmd_rx
+                .recv()
+                .is_ok_and(|next| process_cmd(next, st, enc, cmd_rx, ack_tx))
         }
         WorkerCmd::SeekAndResume {
             target_frame: tf,
@@ -188,12 +188,13 @@ fn process_cmd(
             let sf = if is_dop { tf / 2 } else { tf };
             (st.waiting_for_next, st.prefetch_sent, st.track_frames) = (false, false, sf);
             let _ = ack_tx.send(st.decoder.seek_to_frame(tf));
+            true
         }
         WorkerCmd::ContinueGapless { track_id, decoder } => {
             (st.track_id, st.decoder) = (track_id, decoder);
             (st.waiting_for_next, st.prefetch_sent, st.track_frames) = (false, false, 0);
+            true
         }
-        WorkerCmd::Shutdown => return false,
+        WorkerCmd::Shutdown => false,
     }
-    true
 }

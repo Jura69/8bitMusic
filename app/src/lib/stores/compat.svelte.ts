@@ -1,0 +1,257 @@
+import {
+  apiOutputApplyCompatAction,
+  apiOutputSettings,
+  apiPlayerPlay,
+  apiPlayerSnapshot,
+  subscribeEngineEvents,
+} from '../api/commands'
+import type {
+  AppSettings,
+  BackendChoice,
+  BitPerfectDto,
+  CompatAction,
+  EffectiveBackendKind,
+  IncompatPayload,
+  PlayerSnapshotDto,
+  ReconnectPromptDto,
+} from '../api/types'
+import { libraryStore } from './library.svelte'
+import { playerStore } from './player.svelte'
+
+const ACTION_LABELS_VI: Readonly<Record<CompatAction, string>> = {
+  use_shared: 'Dùng WASAPI Shared cho thiết bị này',
+  use_exclusive: 'Về chế độ WASAPI Exclusive',
+  retry: 'Thử lại',
+  skip_track: 'Bỏ qua bài này',
+  choose_device: 'Chọn thiết bị khác',
+  open_sound_settings: 'Mở Cài đặt Âm thanh Windows',
+}
+
+export function actionLabelVi(action: CompatAction): string {
+  return ACTION_LABELS_VI[action] ?? action
+}
+
+export function isModeSwitchAction(action: CompatAction): boolean {
+  return action === 'use_shared' || action === 'use_exclusive'
+}
+
+export interface IncompatActionButtonVm {
+  action: CompatAction
+  labelVi: string
+  isPrimary: boolean
+}
+
+export interface IncompatDialogViewModel {
+  showDetails: boolean
+  detailLines: string[]
+  showVolumeWarning: boolean
+  volumeWarningVi: string
+  actionButtons: IncompatActionButtonVm[]
+}
+
+export function buildIncompatDialogViewModel(payload: IncompatPayload): IncompatDialogViewModel {
+  const detailLines = Array.isArray(payload.details)
+    ? payload.details.filter((line) => line.trim().length > 0)
+    : []
+  const hasModeSwitch = payload.actions.some(isModeSwitchAction)
+  const volumeWarningVi = (payload.volume_warning_vi ?? '').trim()
+  return {
+    showDetails: detailLines.length > 0,
+    detailLines,
+    showVolumeWarning: hasModeSwitch && volumeWarningVi.length > 0,
+    volumeWarningVi,
+    actionButtons: payload.actions.map((action) => ({
+      action,
+      labelVi: actionLabelVi(action),
+      isPrimary: action === 'retry' || isModeSwitchAction(action),
+    })),
+  }
+}
+
+export interface BitPerfectBadgeModel {
+  isIdle: boolean
+  isSharedSession: boolean
+  badgeText: string
+  headerText: string
+  variant: 'idle' | 'ok' | 'warn'
+}
+
+export function buildBitPerfectBadgeModel(
+  status: BitPerfectDto,
+  effectiveBackend: EffectiveBackendKind,
+): BitPerfectBadgeModel {
+  const isIdle = !status.ok && (status.reason_codes ?? []).includes('NO_ACTIVE_SESSION')
+  const isSharedSession = !isIdle && !status.ok && effectiveBackend === 'wasapi_shared'
+  const badgeText = isIdle
+    ? '— Chưa phát'
+    : status.ok
+      ? 'Bit-perfect'
+      : isSharedSession
+        ? 'WASAPI Shared — Không bit-perfect'
+        : 'Không bit-perfect'
+  const headerText = isIdle
+    ? 'Chưa có phiên phát đang hoạt động'
+    : status.ok
+      ? 'Đường truyền Bit-perfect chuẩn xác'
+      : 'Không đạt Bit-perfect'
+  const variant = isIdle ? 'idle' : status.ok ? 'ok' : 'warn'
+  return { isIdle, isSharedSession, badgeText, headerText, variant }
+}
+
+export function formatTopbarBackendLabel(
+  backend: BackendChoice,
+  effectiveBackend: EffectiveBackendKind,
+): string {
+  if (effectiveBackend === 'wasapi_shared') {
+    return 'WASAPI Shared — Không bit-perfect'
+  }
+  if (backend === 'asio' || effectiveBackend === 'asio') {
+    return 'ASIO'
+  }
+  return 'WASAPI Exclusive'
+}
+
+export class CompatStore {
+  effectiveBackend = $state<EffectiveBackendKind>('wasapi_exclusive')
+  effectiveDeviceId = $state<string | null>(null)
+  sharedDevices = $state<string[]>([])
+  activeIncompat = $state<IncompatPayload | null>(null)
+  reconnectPrompt = $state<ReconnectPromptDto | null>(null)
+  defaultDeviceLabel = $state<string | null>(null)
+  busyAction = $state<CompatAction | null>(null)
+
+  syncFromSnapshot(snap: PlayerSnapshotDto | null): void {
+    if (!snap) return
+    const effDev = snap.effective_device_id !== undefined ? snap.effective_device_id : snap.device_id
+    this.effectiveDeviceId = effDev ?? null
+    if (snap.effective_backend) {
+      this.effectiveBackend = snap.effective_backend
+    } else if (snap.backend === 'wasapi_exclusive') {
+      const isShared = Boolean(
+        effDev && (snap.shared_devices ?? this.sharedDevices).includes(effDev),
+      )
+      this.effectiveBackend = isShared ? 'wasapi_shared' : 'wasapi_exclusive'
+    } else {
+      this.effectiveBackend = snap.backend
+    }
+    if (snap.shared_devices) {
+      this.sharedDevices = [...snap.shared_devices]
+    }
+    if (snap.last_incompat !== undefined) {
+      this.activeIncompat = snap.last_incompat
+    }
+    if (snap.reconnect_prompt !== undefined) {
+      this.reconnectPrompt = snap.reconnect_prompt
+    }
+  }
+
+  syncFromSettings(settings: AppSettings, currentDeviceId: string | null): void {
+    const shared = settings.shared_devices ?? []
+    this.sharedDevices = [...shared]
+    const lookupId = settings.device_id ?? currentDeviceId ?? this.effectiveDeviceId
+    this.effectiveDeviceId = lookupId ?? null
+    if (settings.backend === 'wasapi_exclusive') {
+      this.effectiveBackend =
+        lookupId && shared.includes(lookupId) ? 'wasapi_shared' : 'wasapi_exclusive'
+    } else {
+      this.effectiveBackend = settings.backend
+    }
+  }
+
+  isSharedForDevice(deviceId: string | null | undefined): boolean {
+    if (!deviceId) return false
+    return this.sharedDevices.includes(deviceId)
+  }
+
+  async refreshCompatState(): Promise<void> {
+    try {
+      const [snap, settings] = await Promise.all([apiPlayerSnapshot(), apiOutputSettings()])
+      if (snap) {
+        playerStore.applySnapshot(snap)
+        this.syncFromSnapshot(snap)
+      } else {
+        this.syncFromSettings(settings, playerStore.deviceId)
+      }
+    } catch {
+      // Ignore non-fatal snapshot refresh failure
+    }
+  }
+
+  async init(): Promise<void> {
+    await this.refreshCompatState()
+    await subscribeEngineEvents({
+      onOutputIncompat: (payload) => {
+        this.activeIncompat = payload
+      },
+      onOutputError: () => {
+        void this.refreshCompatState()
+      },
+      onStateChanged: () => {
+        void this.refreshCompatState()
+      },
+      onDevicesChanged: ({ default_label }) => {
+        if (default_label !== undefined) {
+          this.defaultDeviceLabel = default_label
+        }
+        void playerStore.loadDevices(playerStore.backend)
+      },
+      onDeviceReconnected: (prompt) => {
+        this.reconnectPrompt = prompt
+        void playerStore.loadDevices(playerStore.backend)
+      },
+    })
+  }
+
+  dismissIncompat(): void {
+    this.activeIncompat = null
+  }
+
+  dismissReconnectPrompt(): void {
+    this.reconnectPrompt = null
+  }
+
+  async acceptReconnectPrompt(): Promise<void> {
+    const prompt = this.reconnectPrompt
+    this.reconnectPrompt = null
+    if (!prompt) return
+    try {
+      this.activeIncompat = null
+      playerStore.clearError()
+      await apiPlayerPlay()
+      await this.refreshCompatState()
+    } catch (err) {
+      playerStore.errorBanner = String(err)
+      await this.refreshCompatState()
+    }
+  }
+
+  async applyAction(action: CompatAction, deviceId?: string | null): Promise<void> {
+    const targetDevice =
+      deviceId !== undefined
+        ? deviceId
+        : (this.activeIncompat?.device_id ?? playerStore.deviceId ?? this.effectiveDeviceId)
+    this.busyAction = action
+    try {
+      playerStore.clearError()
+      const updated = await apiOutputApplyCompatAction(action, targetDevice ?? null)
+      this.activeIncompat = null
+      this.syncFromSettings(updated, targetDevice ?? playerStore.deviceId)
+      if (action === 'choose_device') {
+        libraryStore.activeView = 'settings'
+      }
+      await playerStore.loadDevices(playerStore.backend)
+      await this.refreshCompatState()
+    } catch (err) {
+      playerStore.errorBanner = String(err)
+      await this.refreshCompatState()
+    } finally {
+      this.busyAction = null
+    }
+  }
+
+  async setSharedForDevice(deviceId: string, enabled: boolean): Promise<void> {
+    await this.applyAction(enabled ? 'use_shared' : 'use_exclusive', deviceId)
+  }
+}
+
+export const compatStore = new CompatStore()

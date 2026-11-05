@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The only place explicit WASAPI shared mode may live (`shared_output.rs`,
-//! `shared_render_loop.rs`); arch-guard confines shared-mode tokens to those two files.
+//! Explicit shared-mode fallback; the only module in the repository allowed to touch
+//! `AUDCLNT_SHAREMODE_SHARED`, `AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM` or `SRC_DEFAULT_QUALITY`.
+
+pub mod shared_output;
+pub(crate) mod shared_render_loop;

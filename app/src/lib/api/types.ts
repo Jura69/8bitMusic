@@ -1,7 +1,41 @@
 export type BackendChoice = 'wasapi_exclusive' | 'asio' | 'null'
+export type EffectiveBackendKind = 'wasapi_exclusive' | 'wasapi_shared' | 'asio' | 'null' | 'file'
 export type DsdModeChoice = 'dop' | 'native'
 export type PlayerTransportState = 'stopped' | 'playing' | 'paused' | 'error'
 export type ActiveView = 'tracks' | 'albums' | 'album_detail' | 'artists' | 'playlists' | 'now_playing' | 'settings'
+
+export type IncompatKind =
+  | 'format_unsupported'
+  | 'exclusive_disabled'
+  | 'device_busy'
+  | 'device_lost'
+  | 'driver_error'
+  | 'events_not_firing'
+  | 'asio_float_only'
+  | 'dsd_requires_exclusive'
+
+export type CompatAction =
+  | 'use_shared'
+  | 'use_exclusive'
+  | 'retry'
+  | 'skip_track'
+  | 'choose_device'
+  | 'open_sound_settings'
+
+export interface IncompatPayload {
+  kind: IncompatKind
+  message_vi: string
+  details: string[]
+  actions: CompatAction[]
+  device_id: string | null
+  volume_warning_vi: string
+}
+
+export interface ReconnectPromptDto {
+  device_id: string
+  device_name: string
+  label_vi: string
+}
 
 export interface AppSettings {
   backend: BackendChoice
@@ -9,6 +43,7 @@ export interface AppSettings {
   dsd_mode: DsdModeChoice
   dop_enabled_devices: string[]
   dop_disabled_devices?: string[]
+  shared_devices?: string[]
 }
 export interface PlaybackTick {
   position_ms: number
@@ -138,9 +173,12 @@ export interface PlayerSnapshotDto {
   duration_ms: number
   underruns_track: number
   backend: BackendChoice
+  effective_backend?: EffectiveBackendKind
+  effective_device_id?: string | null
   device_id: string | null
   dsd_mode: DsdModeChoice
   dop_enabled: boolean
+  shared_devices?: string[]
   track: TrackDto | null
   source_label: string | null
   spec_warnings: string[]
@@ -149,6 +187,8 @@ export interface PlayerSnapshotDto {
   volume_caps: VolumeCapsDto
   volume_db: number
   last_error: string | null
+  last_incompat?: IncompatPayload | null
+  reconnect_prompt?: ReconnectPromptDto | null
 }
 
 export function formatDurationMs(ms: number): string {

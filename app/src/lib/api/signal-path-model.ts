@@ -1,4 +1,4 @@
-import type { BackendChoice, BitPerfectDto } from './types'
+import type { BackendChoice, BitPerfectDto, EffectiveBackendKind } from './types'
 
 export type SignalNodeId = 'source' | 'decoder' | 'engine' | 'backend' | 'device'
 export type SignalNodeStatus = 'ok' | 'warn'
@@ -16,7 +16,7 @@ export interface SignalPathNode {
 export interface SignalPathInput {
   sourceLabel: string | null
   codec?: string | null
-  backend: BackendChoice | 'wasapi_shared'
+  backend: BackendChoice | EffectiveBackendKind
   deviceLabel: string | null
   deviceName?: string | null
   bitPerfect: BitPerfectDto
@@ -64,7 +64,7 @@ export function reasonCodeToNodeId(code: string): SignalNodeId | null {
   }
 }
 
-function formatBackendNodeDetail(backend: BackendChoice | 'wasapi_shared'): string {
+function formatBackendNodeDetail(backend: BackendChoice | EffectiveBackendKind): string {
   switch (backend) {
     case 'wasapi_exclusive':
       return 'WASAPI Exclusive'
@@ -73,6 +73,7 @@ function formatBackendNodeDetail(backend: BackendChoice | 'wasapi_shared'): stri
     case 'wasapi_shared':
       return 'WASAPI Shared'
     case 'null':
+    case 'file':
       return 'Shared / Null'
   }
 }
@@ -115,6 +116,11 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
     buckets[target].codes.push(code)
     buckets[target].reasons.push(textVi)
   })
+
+  if (input.backend === 'wasapi_shared' && !buckets.backend.codes.includes('NON_EXCLUSIVE_BACKEND')) {
+    buckets.backend.codes.push('NON_EXCLUSIVE_BACKEND')
+    buckets.backend.reasons.push(DEFAULT_REASON_VI.NON_EXCLUSIVE_BACKEND)
+  }
 
   if (!bitPerfect.software_volume_untouched) {
     buckets.engine.codes.push('SOFTWARE_VOLUME_MODIFIED')
