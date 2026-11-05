@@ -63,7 +63,8 @@ const fn cand(rate: u32, ch: u16, cb: u8, vb: u8, enc: Encoding, bp: bool) -> Ca
 }
 
 /// Produces the ordered list of `Candidate` device formats for `src` under `ctx`.
-/// Never produces `container_bytes = 4, valid_bits = 24` (`24-in-32`).
+/// `24-in-32` (`container_bytes = 4, valid_bits = 24`) is only ever the last candidate, and only
+/// for PCM sources of at most 24 bits and for DoP; 25..=32-bit sources never get it.
 pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate>, NegotiateError> {
     if let SourceKind::Pcm { bits } = src.kind
         && (bits == 0 || bits > 32)
@@ -80,10 +81,12 @@ pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate
             1..=16 => Ok(vec![
                 cand(r, ch, 2, 16, Encoding::Pcm, true),
                 cand(r, ch, 4, 32, Encoding::Pcm, true),
+                cand(r, ch, 4, 24, Encoding::Pcm, true),
             ]),
             17..=24 => Ok(vec![
                 cand(r, ch, 3, 24, Encoding::Pcm, true),
                 cand(r, ch, 4, 32, Encoding::Pcm, true),
+                cand(r, ch, 4, 24, Encoding::Pcm, true),
             ]),
             25..=32 => Ok(vec![cand(r, ch, 4, 32, Encoding::Pcm, true)]),
             bits => Err(NegotiateError::UnsupportedBitDepth { bits }),
@@ -108,6 +111,7 @@ pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate
             if ctx.dop_enabled_for_device {
                 out.push(cand(dop_rate, ch, 3, 24, Encoding::Dop, true));
                 out.push(cand(dop_rate, ch, 4, 32, Encoding::Dop, true));
+                out.push(cand(dop_rate, ch, 4, 24, Encoding::Dop, true));
             }
             if out.is_empty() {
                 Err(NegotiateError::DopNotEnabledForDevice)
@@ -138,13 +142,14 @@ mod tests {
 
         for bits in [4u8, 8, 12, 16] {
             let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("1..=16");
-            assert_eq!((cv(&cands[0]), cv(&cands[1])), ((2, 16), (4, 32)));
+            let got: Vec<_> = cands.iter().map(cv).collect();
+            assert_eq!(got, [(2, 16), (4, 32), (4, 24)]);
             assert!(cands.iter().all(|c| c.bit_perfect_possible));
         }
         for bits in [20u8, 24] {
             let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("17..=24");
-            assert_eq!((cv(&cands[0]), cv(&cands[1])), ((3, 24), (4, 32)));
-            assert!(cands.iter().all(|c| cv(c) != (4, 24)));
+            let got: Vec<_> = cands.iter().map(cv).collect();
+            assert_eq!(got, [(3, 24), (4, 32), (4, 24)]);
         }
         for bits in [28u8, 32] {
             let cands = negotiate(&pcm(bits), &wasapi_ctx).expect("25..=32");
@@ -180,8 +185,13 @@ mod tests {
             dop_enabled_for_device: true,
         };
         let dsd_cands = negotiate(&dsd(2_822_400), &asio_ctx).expect("asio dsd64");
-        assert_eq!(dsd_cands.len(), 3);
         assert_eq!(dsd_cands[0].format.encoding, Encoding::NativeDsd);
-        assert_eq!(dsd_cands[1].format.encoding, Encoding::Dop);
+        assert!(
+            dsd_cands[1..]
+                .iter()
+                .all(|c| c.format.encoding == Encoding::Dop)
+        );
+        let dop: Vec<_> = dsd_cands[1..].iter().map(cv).collect();
+        assert_eq!(dop, [(3, 24), (4, 32), (4, 24)]);
     }
 }

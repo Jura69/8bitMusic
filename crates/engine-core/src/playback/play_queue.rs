@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::contract::output::{AudioOutput, OutputError};
+use crate::decode::bit_perfect_status::NotBitPerfectReason;
 use crate::playback::player_control::PlayerCore;
 use crate::playback::player_snapshot::{PlayerEvent, PlayerState};
 use std::path::{Path, PathBuf};
@@ -16,7 +17,6 @@ impl From<u64> for TrackId {
         Self(value)
     }
 }
-
 /// Lightweight reference to an audio track managed by `PlayQueue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackRef {
@@ -36,14 +36,12 @@ impl TrackRef {
         &self.path
     }
 }
-
 /// Non-RT playback queue supporting safe boundary navigation and next-track prefetch lookup.
 #[derive(Debug, Clone, Default)]
 pub struct PlayQueue {
     tracks: Vec<TrackRef>,
     current_index: Option<usize>,
 }
-
 impl PlayQueue {
     #[must_use]
     pub const fn new() -> Self {
@@ -52,18 +50,17 @@ impl PlayQueue {
             current_index: None,
         }
     }
-    pub fn load(&mut self, queue: Vec<TrackRef>, start_index: usize) -> Option<(usize, &TrackRef)> {
-        if queue.is_empty() {
+    pub fn load(&mut self, q: Vec<TrackRef>, start: usize) -> Option<(usize, &TrackRef)> {
+        if q.is_empty() {
             self.clear();
             return None;
         }
-        let idx = start_index.min(queue.len() - 1);
-        (self.tracks, self.current_index) = (queue, Some(idx));
+        let idx = start.min(q.len() - 1);
+        (self.tracks, self.current_index) = (q, Some(idx));
         Some((idx, &self.tracks[idx]))
     }
     pub fn clear(&mut self) {
-        self.tracks.clear();
-        self.current_index = None;
+        *self = Self::new();
     }
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -120,10 +117,8 @@ impl<O: AudioOutput> PlayerCore<O> {
         } else {
             self.queue.retreat_previous()
         };
-        let Some((idx, track_ref)) = next else {
-            return Ok(());
-        };
-        let track = track_ref.clone();
+        let Some((idx, tr)) = next else { return Ok(()) };
+        let track = tr.clone();
         let snap = &self.shared_state.snapshot;
         if snap.lock().is_ok_and(|s| s.state != PlayerState::Stopped) {
             self.shutdown_and_close();
@@ -168,14 +163,12 @@ impl<O: AudioOutput> PlayerCore<O> {
             self.refresh_bit_perfect_status();
         }
     }
-
     pub fn drain_and_close_for_reopen(&mut self) -> Instant {
         if let Some(w) = self.worker.take() {
             w.shutdown();
         }
         self.shared.eos.store(true, Release);
-        let wait = (self.opts.ring_duration * 2).max(Duration::from_secs(2));
-        let deadline = Instant::now() + wait;
+        let deadline = Instant::now() + (self.opts.ring_duration * 2).max(Duration::from_secs(2));
         while !self.shared.drained.load(Acquire) && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(1));
         }
@@ -189,9 +182,14 @@ impl<O: AudioOutput> PlayerCore<O> {
             .map(|b| b.track_id)
             .or_else(|| self.shared_state.snapshot.lock().ok()?.track_id);
         let Some(tid) = tid else { return };
-        let Some(bp) = self.boundaries.track_bit_perfect(tid, &self.shared) else {
-            return;
-        };
+        let bp_opt = self.boundaries.track_bit_perfect(tid, &self.shared);
+        let Some(mut bp) = bp_opt else { return };
+        if self.output.lossy_transport() {
+            if !bp.reasons.contains(&NotBitPerfectReason::LossyTransport) {
+                bp.reasons.push(NotBitPerfectReason::LossyTransport);
+            }
+            bp.ok = false;
+        }
         if let Ok(mut s) = self.shared_state.snapshot.lock() {
             s.bit_perfect = bp.clone();
         }

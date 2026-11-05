@@ -17,7 +17,8 @@ impl HashTap {
         match self.format.encoding {
             Encoding::Pcm if matches!(cb, 2..=4) => {
                 let c_bits = (cb * 8) as u8;
-                let pad_bits = c_bits - self.native_bits.clamp(1, c_bits);
+                let max_valid = self.format.valid_bits.clamp(1, c_bits);
+                let pad_bits = c_bits - self.native_bits.clamp(1, max_valid);
                 if pad_bits == 0 {
                     if is_data {
                         self.md5_native.update(slice);

@@ -28,7 +28,7 @@ impl NullOutput {
 pub(crate) const fn is_supported_software_format(f: &DeviceFormat) -> bool {
     let valid = matches!(
         (f.container_bytes, f.valid_bits),
-        (1, 8) | (2, 16) | (3, 24) | (4, 32)
+        (1, 8) | (2, 16) | (3, 24) | (4, 32) | (4, 24)
     );
     valid && f.channels > 0 && f.rate > 0
 }

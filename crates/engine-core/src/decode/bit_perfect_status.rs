@@ -10,6 +10,7 @@ use crate::decode::dsd::dsd_decoder::is_valid_dsd_rate;
 pub enum NotBitPerfectReason {
     NoActiveSession,
     NonExclusiveBackend,
+    LossyTransport,
     LossySource,
     FloatSource,
     FormatMismatch,
@@ -30,6 +31,7 @@ impl NotBitPerfectReason {
         match self {
             Self::NoActiveSession => "NO_ACTIVE_SESSION",
             Self::NonExclusiveBackend => "NON_EXCLUSIVE_BACKEND",
+            Self::LossyTransport => "LOSSY_TRANSPORT",
             Self::LossySource => "LOSSY_SOURCE",
             Self::FloatSource => "FLOAT_SOURCE",
             Self::FormatMismatch => "FORMAT_MISMATCH",
@@ -117,8 +119,8 @@ pub fn is_format_bit_perfect_match(src: &SourceFormat, dev: &DeviceFormat) -> bo
                 return false;
             }
             match bits {
-                1..=16 => matches!(cv, (2, 16) | (4, 32)),
-                17..=24 => matches!(cv, (3, 24) | (4, 32)),
+                1..=16 => matches!(cv, (2, 16) | (4, 32) | (4, 24)),
+                17..=24 => matches!(cv, (3, 24) | (4, 32) | (4, 24)),
                 25..=32 => matches!(cv, (4, 32)),
                 _ => false,
             }
@@ -133,7 +135,7 @@ pub fn is_format_bit_perfect_match(src: &SourceFormat, dev: &DeviceFormat) -> bo
                     let dop_rate = dsd_rate_hz / 16;
                     dev.rate == dop_rate
                         && dop_rate <= MAX_DOP_PCM_RATE_HZ
-                        && matches!(cv, (3, 24) | (4, 32))
+                        && matches!(cv, (3, 24) | (4, 32) | (4, 24))
                 }
                 Encoding::Pcm => false,
             }

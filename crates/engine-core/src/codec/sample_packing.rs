@@ -108,12 +108,14 @@ mod tests {
         assert_eq!((b3, b4), ([0x50, 0x34, 0x12], [0x00, 0x50, 0x34, 0x12]));
         pack_left_aligned_i32(align_pcm_to_i32(-1, 20), 3, &mut b3);
         assert_eq!(b3, [0xF0, 0xFF, 0xFF]);
-        // 16/24/32-bit
+        // 16/24/32-bit and 24-in-32 (4B/24)
         pack_left_aligned_i32(align_i16_to_i32(-2), 2, &mut b2);
         pack_left_aligned_i32(align_i24_to_i32(0x0012_3456), 3, &mut b3);
         pack_left_aligned_i32(0x1234_5678, 4, &mut b4);
         assert_eq!(b2, [0xFE, 0xFF]);
         assert_eq!(b3, [0x56, 0x34, 0x12]);
         assert_eq!(b4, [0x78, 0x56, 0x34, 0x12]);
+        pack_left_aligned_i32(align_i24_to_i32(0x0012_3456), 4, &mut b4);
+        assert_eq!(b4, [0x00, 0x56, 0x34, 0x12]);
     }
 }

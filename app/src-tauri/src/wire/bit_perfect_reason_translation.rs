@@ -11,6 +11,9 @@ pub fn translate_bit_perfect_reason(reason: &NotBitPerfectReason) -> String {
         NotBitPerfectReason::NonExclusiveBackend => {
             "Backend đầu ra không ở chế độ độc quyền (Exclusive)".to_string()
         }
+        NotBitPerfectReason::LossyTransport => {
+            "Đường truyền Bluetooth mã hóa lại âm thanh bằng codec nén mất dữ liệu (SBC/AAC/LDAC/LC3)".to_string()
+        }
         NotBitPerfectReason::LossySource => "Nguồn lossy".to_string(),
         NotBitPerfectReason::FloatSource => "Nguồn PCM số thực (float)".to_string(),
         NotBitPerfectReason::FormatMismatch => {

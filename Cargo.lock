@@ -205,6 +205,7 @@ name = "bitmusic-output-wasapi"
 version = "0.1.0"
 dependencies = [
  "bitmusic-engine-core",
+ "bitmusic-output-wasapi",
  "bitmusic-test-fixtures",
  "rtrb",
  "wasapi",

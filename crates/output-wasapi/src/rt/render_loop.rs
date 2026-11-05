@@ -3,6 +3,7 @@
 //! Exclusive-mode render loop: pulls one period from the ring (data or encoding-correct
 //! silence), writes it to the device and commits it to the hash tap.
 
+use crate::rt::events_watchdog::{EventsWatchdog, WatchdogDecision};
 use crate::rt::render_session::{RtOpenRequest, RtSession, is_device_invalidated_error};
 use bitmusic_engine_core::{
     HashTap, OutputErrorFlags, OutputShared, PeriodSummary, RtRingReader, RtState, ring_frame_bytes,
@@ -54,11 +55,12 @@ impl RtCtx {
     }
 }
 
-fn stop_and_reset(c: &AudioClient, st: &mut bool, to: &mut u32) {
+fn stop_and_reset(c: &AudioClient, st: &mut bool, wd: &mut EventsWatchdog) {
     if *st {
         let _ = c.stop_stream();
         let _ = c.reset_stream();
-        (*st, *to) = (false, 0);
+        *st = false;
+        wd.reset(0);
     }
 }
 
@@ -81,14 +83,15 @@ pub(crate) fn run_rt_loop(
     };
     let period_ms = ((ses.pf as u64 * 1000) / u64::from(req.format.rate.max(1))).max(1) as u32;
     let wait_ms = (2 * period_ms).clamp(4, 100);
-    let (mut started, mut timeouts) = (false, 0u32);
+    let mut started = false;
+    let mut watchdog = EventsWatchdog::new(0);
 
     while !req.shutdown.load(Acquire) {
         if ctx.check_flush(req) {
-            stop_and_reset(&ses.client, &mut started, &mut timeouts);
+            stop_and_reset(&ses.client, &mut started, &mut watchdog);
         }
         if !req.running.load(Acquire) {
-            stop_and_reset(&ses.client, &mut started, &mut timeouts);
+            stop_and_reset(&ses.client, &mut started, &mut watchdog);
             let _ = ses.event.wait_for_event(wait_ms);
             continue;
         }
@@ -104,18 +107,26 @@ pub(crate) fn run_rt_loop(
                 });
                 break;
             }
-            (started, timeouts) = (true, 0);
+            started = true;
+            watchdog.reset(ses.clock_position().unwrap_or(0));
             continue;
         }
         match ses.event.wait_for_event(wait_ms) {
             Err(WasapiError::EventTimeout) => {
                 if ctx.check_flush(req) {
-                    stop_and_reset(&ses.client, &mut started, &mut timeouts);
+                    stop_and_reset(&ses.client, &mut started, &mut watchdog);
                 } else if req.running.load(Acquire) && !req.shutdown.load(Acquire) {
-                    timeouts += 1;
-                    if timeouts >= 3 {
-                        req.shared.set_error(OutputErrorFlags::RtStalled);
-                        break;
+                    match watchdog.on_timeout(wait_ms) {
+                        WatchdogDecision::ContinueWaiting => {}
+                        WatchdogDecision::QueryClockAfterGrace => {
+                            let flag = watchdog.classify_after_grace(ses.clock_position());
+                            req.shared.set_error(flag);
+                            break;
+                        }
+                        WatchdogDecision::SteadyStateStalled => {
+                            req.shared.set_error(OutputErrorFlags::RtStalled);
+                            break;
+                        }
                     }
                 }
             }
@@ -124,15 +135,15 @@ pub(crate) fn run_rt_loop(
                 break;
             }
             Ok(()) => {
-                timeouts = 0;
+                watchdog.on_event_fired();
                 if ctx.check_flush(req) {
-                    stop_and_reset(&ses.client, &mut started, &mut timeouts);
+                    stop_and_reset(&ses.client, &mut started, &mut watchdog);
                 } else if !ctx.write_one(&ses, req) {
                     break;
                 }
             }
         }
     }
-    stop_and_reset(&ses.client, &mut started, &mut timeouts);
+    stop_and_reset(&ses.client, &mut started, &mut watchdog);
     ctx.t
 }

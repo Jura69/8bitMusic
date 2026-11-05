@@ -185,4 +185,8 @@ impl AudioOutput for AppAudioOutput {
             ActiveBackend::Null(inner) => inner.set_hardware_volume(db),
         }
     }
+
+    fn lossy_transport(&self) -> bool {
+        matches!(&self.active, ActiveBackend::Wasapi(_, inner) if inner.lossy_transport())
+    }
 }

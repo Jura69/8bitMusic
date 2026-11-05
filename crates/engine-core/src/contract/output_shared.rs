@@ -16,6 +16,8 @@ impl OutputErrorFlags {
     pub const DriverResetRequest: u32 = 1 << 1;
     pub const DriverOverload: u32 = 1 << 2;
     pub const RtStalled: u32 = 1 << 3;
+    /// Device clock advanced after start but no buffer event arrived within the grace period.
+    pub const EventsNotFiring: u32 = 1 << 4;
 }
 
 /// Lock-free atomic state shared across the control thread, decode thread, RT thread, and UI bridge.

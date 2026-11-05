@@ -54,6 +54,16 @@ pub enum OutputError {
     InvalidState(&'static str),
     DeviceInUse,
     DeviceInvalidated,
+    /// Windows blocks exclusive mode for this endpoint (`AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED`).
+    ExclusiveDisabled,
+    /// Windows audio service is not running (`AUDCLNT_E_SERVICE_NOT_RUNNING`).
+    ServiceUnavailable,
+    /// Driver rejected the request with an HRESULT that maps to no other variant.
+    DriverRejected {
+        hresult: i32,
+    },
+    /// Device clock advances but the driver never signals buffer events.
+    EventsNotFiring,
     DriverResetRequest,
     DriverOverload,
     RtStalled,
@@ -72,6 +82,12 @@ impl fmt::Display for OutputError {
             Self::InvalidState(msg) => write!(f, "invalid output state: {msg}"),
             Self::DeviceInUse => write!(f, "audio device is already in exclusive use"),
             Self::DeviceInvalidated => write!(f, "audio device was invalidated or unplugged"),
+            Self::ExclusiveDisabled => write!(f, "exclusive mode is disabled for this device"),
+            Self::ServiceUnavailable => write!(f, "Windows audio service is not running"),
+            Self::DriverRejected { hresult } => {
+                write!(f, "driver rejected the request (HRESULT 0x{hresult:08X})")
+            }
+            Self::EventsNotFiring => write!(f, "driver does not signal buffer events"),
             Self::DriverResetRequest => write!(f, "driver requested a reset"),
             Self::DriverOverload => write!(f, "driver reported realtime overload"),
             Self::RtStalled => write!(f, "realtime thread failed to acknowledge within timeout"),
@@ -105,5 +121,10 @@ pub trait AudioOutput: Send {
     }
     fn set_hardware_volume(&mut self, _db: f32) -> Result<(), OutputError> {
         Err(OutputError::VolumeLocked)
+    }
+    /// `true` when the endpoint re-encodes audio with a lossy wireless codec (Bluetooth), so the
+    /// bit-perfect status must report `LossyTransport` even when the device opened exclusively.
+    fn lossy_transport(&self) -> bool {
+        false
     }
 }

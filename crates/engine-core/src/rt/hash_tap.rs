@@ -143,5 +143,10 @@ mod tests {
         let exp8: [u8; 16] = Md5::digest([0x80, 0x7F]).into();
         assert_eq!((r12.md5_native, r8.md5_native), (exp12, exp8));
         assert_eq!((r12.padding_violations, r8.padding_violations), (1, 1));
+        let mut t4_24 = HashTap::new(fmt(4, 24));
+        t4_24.record_data_frames(&[0x00, 0x56, 0x34, 0x12, 0x01, 0x56, 0x34, 0x12], 2);
+        let r4_24 = t4_24.report();
+        let exp24: [u8; 16] = Md5::digest([0x56, 0x34, 0x12, 0x56, 0x34, 0x12]).into();
+        assert_eq!((r4_24.md5_native, r4_24.padding_violations), (exp24, 1));
     }
 }

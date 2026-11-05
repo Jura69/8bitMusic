@@ -10,8 +10,9 @@ use bitmusic_engine_core::{DeviceFormat, OutputError};
 use wasapi::{Device, DeviceEnumerator, Direction, WasapiError};
 use windows::Win32::Foundation::{E_INVALIDARG, RPC_E_CHANGED_MODE, S_FALSE, S_OK};
 use windows::Win32::Media::Audio::{
-    AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
-    AUDCLNT_E_UNSUPPORTED_FORMAT,
+    AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_ENDPOINT_CREATE_FAILED,
+    AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED, AUDCLNT_E_RESOURCES_INVALIDATED,
+    AUDCLNT_E_SERVICE_NOT_RUNNING, AUDCLNT_E_UNSUPPORTED_FORMAT,
 };
 
 pub const WRONG_COM_APARTMENT: &str = "WrongComApartment";
@@ -110,6 +111,14 @@ pub fn open_render_device(
     ))
 }
 
+/// Constructs a `WasapiError::Windows` from a raw `HRESULT` (`i32`).
+#[must_use]
+pub fn wasapi_error_from_hresult(hresult: i32) -> WasapiError {
+    WasapiError::Windows(windows::core::Error::from_hresult(windows::core::HRESULT(
+        hresult,
+    )))
+}
+
 /// Maps a `WasapiError` into a typed `OutputError`.
 #[must_use]
 pub fn map_wasapi_error(err: WasapiError, fmt: Option<&DeviceFormat>) -> OutputError {
@@ -124,12 +133,13 @@ pub fn map_wasapi_error(err: WasapiError, fmt: Option<&DeviceFormat>) -> OutputE
                 .map_or(OutputError::Unsupported, |f| {
                     OutputError::FormatNotSupported(*f)
                 }),
-            AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED => {
-                OutputError::InvalidState(EXCLUSIVE_MODE_NOT_ALLOWED)
-            }
-            AUDCLNT_E_DEVICE_INVALIDATED => OutputError::DeviceInvalidated,
+            AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED => OutputError::ExclusiveDisabled,
+            AUDCLNT_E_SERVICE_NOT_RUNNING => OutputError::ServiceUnavailable,
+            AUDCLNT_E_DEVICE_INVALIDATED
+            | AUDCLNT_E_ENDPOINT_CREATE_FAILED
+            | AUDCLNT_E_RESOURCES_INVALIDATED => OutputError::DeviceInvalidated,
             RPC_E_CHANGED_MODE => OutputError::InvalidState(WRONG_COM_APARTMENT),
-            _ => OutputError::BackendError(err.to_string()),
+            other => OutputError::DriverRejected { hresult: other.0 },
         },
         _ => OutputError::BackendError(err.to_string()),
     }

@@ -2,11 +2,14 @@
 
 use crate::control::device_enumeration::{ensure_mta, map_wasapi_error};
 use crate::control::endpoint_hardware_volume::{
-    query_endpoint_volume, query_endpoint_volume_caps, set_endpoint_hardware_volume,
+    query_endpoint_volume_caps, set_endpoint_hardware_volume,
 };
-use crate::control::exclusive_format::{
-    device_format_to_wave_format, open_client, probe_exclusive_format,
+use crate::control::endpoint_transport_kind::{
+    EndpointTransportKind, query_endpoint_transport_kind,
 };
+use crate::control::exclusive_endpoint_seam::{ExclusiveEndpoint, WasapiExclusiveEndpoint};
+use crate::control::exclusive_format::{device_format_to_wave_format, probe_exclusive_format};
+use crate::control::exclusive_open_retry::open_exclusive_with_retry;
 use crate::control::render_thread_spawn::spawn_wasapi_rt_thread;
 use crate::rt::render_session::{RtOpenRequest, RtSession};
 use bitmusic_engine_core::{
@@ -16,50 +19,34 @@ use bitmusic_engine_core::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use wasapi::{Direction, StreamMode, WasapiError, WaveFormat, calculate_period_100ns};
-use windows::Win32::Media::Audio::AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED;
+use wasapi::WaveFormat;
 
 pub(crate) fn init_exclusive_session(
     id: Option<&str>,
     period_override: Option<i64>,
     fmt: &DeviceFormat,
-    wf: &WaveFormat,
+    _wf: &WaveFormat,
 ) -> Result<RtSession, OutputError> {
-    let (_device, mut client) = open_client(id, Some(fmt))?;
-    let reason = VolumeLockReason::NoHardwareVolume;
-    let vol_caps =
-        query_endpoint_volume(&_device).map_or(VolumeCaps::Locked { reason }, |v| v.caps);
+    let mut ep = WasapiExclusiveEndpoint::open(id)?;
+    let vol_caps = ep.volume_caps();
+    let init = open_exclusive_with_retry(&mut ep, fmt, period_override)?;
+    let (_device, client) = ep.into_device_and_client();
     let map_e = |e| map_wasapi_error(e, Some(fmt));
-    let wf = client
-        .is_supported_exclusive_with_quirks(wf)
-        .map_err(map_e)?;
-    let (def_p, min_p) = client.get_device_period().map_err(map_e)?;
-    let period_hns = period_override.unwrap_or(def_p).max(min_p);
-    let mode = StreamMode::EventsExclusive { period_hns };
-    if let Err(e) = client.initialize_client(&wf, &Direction::Render, &mode) {
-        if matches!(&e, WasapiError::Windows(w) if w.code() == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
-            let af = client.get_buffer_size().map_err(map_e)?;
-            let ahns = calculate_period_100ns(i64::from(af), i64::from(fmt.rate));
-            client = _device.get_iaudioclient().map_err(map_e)?;
-            let amode = StreamMode::EventsExclusive { period_hns: ahns };
-            let dir = &Direction::Render;
-            client.initialize_client(&wf, dir, &amode).map_err(map_e)?;
-        } else {
-            return Err(map_e(e));
-        }
-    }
-    let pf = (client.get_buffer_size().map_err(map_e)? as usize).max(1);
+    let pf = (init.buffer_frames as usize).max(1);
     let event = client.set_get_eventhandle().map_err(map_e)?;
     let render = client.get_audiorenderclient().map_err(map_e)?;
+    let clock = client.get_audioclock().ok();
     Ok(RtSession {
         _device,
         client,
         render,
+        clock,
         event,
         pf,
         vol_caps,
     })
 }
+
 /// Windows WASAPI Exclusive event-driven `AudioOutput` backend.
 #[derive(Default)]
 pub struct WasapiExclusiveOutput {
@@ -69,13 +56,17 @@ pub struct WasapiExclusiveOutput {
     shutdown: Arc<AtomicBool>,
     worker: Option<JoinHandle<Option<HashTap>>>,
     volume_caps: VolumeCaps,
+    transport_kind: EndpointTransportKind,
 }
+
 impl WasapiExclusiveOutput {
     #[must_use]
     pub fn new(device_id: Option<String>) -> Self {
         let reason = VolumeLockReason::NoHardwareVolume;
         let def_caps = VolumeCaps::Locked { reason };
         let volume_caps = query_endpoint_volume_caps(device_id.as_deref()).unwrap_or(def_caps);
+        let transport_kind =
+            query_endpoint_transport_kind(device_id.as_deref()).unwrap_or_default();
         Self {
             device_id,
             desired_period_hns: None,
@@ -83,6 +74,7 @@ impl WasapiExclusiveOutput {
             shutdown: Arc::new(AtomicBool::new(false)),
             worker: None,
             volume_caps,
+            transport_kind,
         }
     }
     #[must_use]
@@ -99,6 +91,10 @@ impl WasapiExclusiveOutput {
         self
     }
     #[must_use]
+    pub const fn transport_kind(&self) -> EndpointTransportKind {
+        self.transport_kind
+    }
+    #[must_use]
     pub fn is_known_dop_endpoint(&self) -> bool {
         self.device_id.as_deref().is_some_and(is_known_dop_device)
     }
@@ -111,6 +107,7 @@ impl WasapiExclusiveOutput {
             .ok_or(OutputError::InvalidState("not open"))
     }
 }
+
 impl AudioOutput for WasapiExclusiveOutput {
     fn backend(&self) -> BackendKind {
         BackendKind::WasapiExclusive
@@ -178,6 +175,9 @@ impl AudioOutput for WasapiExclusiveOutput {
     fn set_hardware_volume(&mut self, db: f32) -> Result<(), OutputError> {
         let id = self.device_id.as_deref();
         set_endpoint_hardware_volume(id, &mut self.volume_caps, db).map(|_| ())
+    }
+    fn lossy_transport(&self) -> bool {
+        self.transport_kind.is_lossy_transport()
     }
 }
 

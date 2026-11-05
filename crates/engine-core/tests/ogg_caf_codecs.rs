@@ -69,7 +69,7 @@ fn verify_caf_lossless_bit_perfect(
         dop_enabled_for_device: false,
     };
     let cands = negotiate(&spec.format, &ctx).expect("negotiate caf lossless");
-    assert_eq!(cands.len(), 2);
+    assert_eq!(cands.len(), 3, "(2|3,x) then (4,32) then (4,24)");
     for cand in cands {
         assert!(cand.bit_perfect_possible);
         let mut out = FileOutput::lockstep();

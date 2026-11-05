@@ -72,6 +72,8 @@ impl Default for VolumeCaps {
 ///
 /// Hardware volume is enabled ONLY when `(support_flags & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0`,
 /// all parameters are finite with `step_db > 0.0`, and `(max_db - min_db) >= 20.0`.
+/// `max_db` is clamped to `0.0` first, so the app never boosts above unity gain and the span
+/// counts only the usable attenuation range.
 #[must_use]
 pub fn decide_volume_caps(
     support_flags: u32,
@@ -84,6 +86,7 @@ pub fn decide_volume_caps(
             reason: VolumeLockReason::NoHardwareVolume,
         };
     }
+    let max_db = max_db.min(0.0);
     if !min_db.is_finite() || !max_db.is_finite() || max_db < min_db {
         return VolumeCaps::Locked {
             reason: VolumeLockReason::NoHardwareVolume,
@@ -167,6 +170,10 @@ mod tests {
         assert_eq!(clamp_hardware_volume(&caps, -12.5), Ok(-12.5));
         assert_eq!(clamp_hardware_volume(&caps, -99.0), Ok(-60.0));
         assert_eq!(clamp_hardware_volume(&caps, 6.0), Ok(0.0));
+        let boost = decide_volume_caps(ENDPOINT_HARDWARE_SUPPORT_VOLUME, -60.0, 12.0, 0.5);
+        assert!(matches!(boost, VolumeCaps::Hardware { max_db, .. } if max_db == 0.0));
+        let narrow = decide_volume_caps(ENDPOINT_HARDWARE_SUPPORT_VOLUME, -10.0, 12.0, 0.5);
+        assert!(narrow.is_locked());
     }
 
     #[test]

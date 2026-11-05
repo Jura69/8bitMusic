@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use bitmusic_engine_core::{
-    BackendKind, DsdMode, FileOutput, NegotiateCtx, PcmDecoder, SourceFormat, SourceKind,
-    negotiate, run_file_with_candidate,
+    BackendKind, Candidate, DsdMode, FileOutput, NegotiateCtx, PcmDecoder, SourceFormat,
+    SourceKind, negotiate, run_file_with_candidate,
 };
 use bitmusic_test_fixtures::matrix::{FixtureContainer, odd_bit_lossless_matrix};
 use std::sync::atomic::Ordering;
@@ -30,13 +30,19 @@ fn odd_and_8bit_lossless_matrix_all_valid_containers_match_dual_oracles() {
         assert_eq!(dec.source_format(), src_fmt);
         let candidates = negotiate(&src_fmt, &ctx).expect("negotiate odd-bit lossless");
         assert!(!candidates.is_empty());
+        let is_24_in_32 =
+            |c: &Candidate| c.format.container_bytes == 4 && c.format.valid_bits == 24;
+        let last = candidates.len() - 1;
+        for (i, c) in candidates.iter().enumerate() {
+            let allowed = i == last && fix.spec.stream_bits() <= 24;
+            assert!(
+                !is_24_in_32(c) || allowed,
+                "24-in-32 only last and only for <= 24-bit"
+            );
+        }
 
         for cand in candidates {
             assert!(cand.bit_perfect_possible);
-            assert!(
-                !(cand.format.container_bytes == 4 && cand.format.valid_bits == 24),
-                "24-in-32 must never be negotiated"
-            );
 
             let mut out = FileOutput::lockstep();
             let rep = run_file_with_candidate(&fix.path, cand, &mut out, true, None)

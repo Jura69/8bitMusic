@@ -120,6 +120,9 @@ impl<O: AudioOutput> PlayerCore<O> {
         if (code & OutputErrorFlags::DeviceInvalidated) != 0 {
             self.shutdown_and_close();
             self.enter_error_state(OutputError::DeviceInvalidated);
+        } else if (code & OutputErrorFlags::EventsNotFiring) != 0 {
+            self.shutdown_and_close();
+            self.enter_error_state(OutputError::EventsNotFiring);
         } else if (code & OutputErrorFlags::RtStalled) != 0 {
             self.consecutive_rt_stalls += 1;
             if self.consecutive_rt_stalls >= MAX_CONSECUTIVE_RT_STALLS {
@@ -169,7 +172,6 @@ impl<O: AudioOutput> PlayerCore<O> {
             .boundaries
             .active_boundary(&self.shared)
             .map(|b| (b.track_id, b.source_format));
-        let bp = active.and_then(|(tid, _)| self.boundaries.track_bit_perfect(tid, &self.shared));
         if let Ok(mut s) = self.shared_state.snapshot.lock()
             && matches!(s.state, PlayerState::Playing | PlayerState::Paused)
         {
@@ -177,10 +179,8 @@ impl<O: AudioOutput> PlayerCore<O> {
             if let Some((tid, sfmt)) = active {
                 (s.track_id, s.source_format) = (Some(tid), Some(sfmt));
             }
-            if let Some(st) = bp {
-                s.bit_perfect = st;
-            }
         }
+        self.refresh_bit_perfect_status();
         if self.draining_eof && self.shared.drained.load(Acquire) {
             self.poll_underruns();
             self.shutdown_and_close();

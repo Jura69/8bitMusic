@@ -10,6 +10,19 @@ pub fn translate_output_error(err: &OutputError) -> String {
         OutputError::DeviceInUse => {
             "Thiết bị đang bị ứng dụng khác giữ độc quyền (DeviceBusy / Exclusive). Không chuyển sang Shared mode.".to_string()
         }
+        OutputError::ExclusiveDisabled => {
+            "Chế độ độc quyền (Exclusive Mode) bị tắt trong cài đặt Sound của Windows cho thiết bị này.".to_string()
+        }
+        OutputError::ServiceUnavailable => {
+            "Dịch vụ Windows Audio (Audiosrv) hiện không hoạt động.".to_string()
+        }
+        OutputError::DriverRejected { hresult } => {
+            let u = u32::from_ne_bytes(hresult.to_ne_bytes());
+            format!("Driver âm thanh từ chối mở luồng độc quyền (HRESULT 0x{u:08X}).")
+        }
+        OutputError::EventsNotFiring => {
+            "Thiết bị không phát tín hiệu sự kiện bộ đệm (event-driven buffer events not firing).".to_string()
+        }
         OutputError::DeviceInvalidated => {
             "Thiết bị âm thanh (DAC) đã bị rút hoặc ngắt kết nối.".to_string()
         }

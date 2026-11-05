@@ -48,7 +48,7 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
 - **Định danh thiết bị:**
   - WASAPI Endpoint ID: `{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d5030359e99}`
   - ASIO Driver Name: `"ONIX_XI1 ASIO"` (phiên bản driver đã kiểm: `6.0.1.4031`; nếu đổi bản driver phải chạy lại các script trong `tools/probes/`).
-- **Quirk WASAPI Exclusive:** Từ chối định dạng 24-in-32 (`container=32, valid=24`). Nguồn 24-bit bắt buộc đóng gói 3 byte (`3B/24`) hoặc mở rộng sang 32-in-32 đệm 0 ở byte thấp (`4B/32`, `valid=32`).
+- **Quirk WASAPI Exclusive:** XI1 từ chối 24-in-32 (`container=32, valid=24`); nguồn 24-bit trên XI1 đóng gói 3 byte (`3B/24`) hoặc 32-in-32 đệm 0 ở byte thấp (`4B/32`, `valid=32`). App vẫn thử `(4,24)` (căn trái, byte thấp = 0) ở **cuối** danh sách candidate, chỉ cho nguồn ≤ 24-bit và DoP, để dùng với thiết bị khác chỉ nhận 24-in-32; nguồn 25–32 bit không bao giờ dùng `(4,24)`. XI1 vẫn chọn `(3,24)` (hồi quy bắt buộc).
 - **Quirk ASIO & Native DSD:**
   - Hỗ trợ PCM 44.1–768 kHz (`ASIOSTInt32LSB = 18`) và Native DSD64–DSD512 với kiểu mẫu `33` (`ASIOSTDSDInt8MSB1`); DSD1024 bị từ chối.
   - `IASIO::future`: `kAsioCanDoIoFormat = 0x23112004` trả `ASE_SUCCESS` (`0x3f4847a0`), nhưng `kAsioGetIoFormat = 0x23111983` trả `ASE_NotPresent`.

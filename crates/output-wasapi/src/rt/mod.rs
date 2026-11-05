@@ -19,5 +19,6 @@
 //! Real-time render path. Runs on the WASAPI RT thread: no allocation in the period loop,
 //! no locks, I/O or panics; depends on no other zone of this crate.
 
+pub mod events_watchdog;
 pub mod render_loop;
 pub(crate) mod render_session;
