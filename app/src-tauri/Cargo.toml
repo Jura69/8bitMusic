@@ -26,6 +26,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tauri = { workspace = true }
 tauri-plugin-dialog = { workspace = true }
+tauri-plugin-single-instance = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+souvlaki = { workspace = true }
 
 [dev-dependencies]
 bitmusic-output-asio = { path = "../../crates/output-asio", features = ["fake-driver"] }
