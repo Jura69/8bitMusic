@@ -84,13 +84,7 @@ impl PcmDecoder {
         if let Some((_, sp)) = &self.sym {
             return sp.snapshot();
         }
-        let (format, total_frames) = (self.source_format, self.decoded_frames());
-        MeasuredSpec {
-            format,
-            effective_bits: None,
-            total_frames,
-            mismatches: Vec::new(),
-        }
+        MeasuredSpec::for_dsd(self.source_format, self.decoded_frames())
     }
     pub fn seek_to_frame(&mut self, target_frame: u64) -> Result<(), OutputError> {
         if let Some(dsd) = &mut self.dsd {

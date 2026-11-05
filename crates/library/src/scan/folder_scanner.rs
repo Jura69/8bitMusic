@@ -20,7 +20,7 @@ use std::{
 
 pub const BATCH_SIZE: usize = 500;
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "flac", "m4a", "alac", "wav", "aif", "aiff", "mp3", "aac", "dsf", "dff",
+    "flac", "m4a", "alac", "wav", "aif", "aiff", "mp3", "aac", "ogg", "oga", "caf", "dsf", "dff",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

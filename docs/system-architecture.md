@@ -117,13 +117,27 @@ Trong mỗi crate, **thư mục = zone**; một file chỉ được dùng zone c
 - `OutputShared` chỉ chứa đúng 15 trường nguyên tử:
   `session_generation`, `frames_played`, `data_frames`, `priming_frames`, `underruns`, `underrun_last_stream_frame`, `padding_violations`, `marker_violations`, `write_failures`, `flush_epoch_req`, `flush_epoch_ack`, `eos`, `drained`, `dsd_pause_silence`, và `error_code` (`DeviceInvalidated`, `DriverResetRequest`, `DriverOverload`, `RtStalled`).
 
-### 3.3. Đo Thông số Kỹ thuật từ Luồng Thật (`decode/source_spec.rs`, `decode/pcm_decoder.rs`)
+### 3.3. Đo Thông số Kỹ thuật từ Luồng Thật (`decode/source_spec.rs`, `decode/source_spec_accumulator.rs`, `decode/source_codec_kind.rs`, `decode/pcm_decoder.rs`)
 
 - Không bao giờ dùng giá trị mặc định đoán mò (`unwrap_or(16)` / `unwrap_or(32)`) khi phân loại codec: nếu `AudioCodecParameters` thiếu thông số thì đọc từ buffer giải mã đầu tiên; vẫn thiếu thì trả `Err(OutputError::DecodeError)`.
-- `MeasuredSpec { format: SourceFormat, effective_bits: Option<u8>, total_frames: u64, mismatches: Vec<SpecMismatch> }`:
-  - `analyze_source(path: &Path) -> Result<MeasuredSpec, OutputError>`: giải mã toàn bộ luồng (không phát, không qua float cho nguồn lossless) để đo `total_frames` thật, `effective_bits` (`Some(1..=32)` cho PCM khác im lặng, `None` nếu toàn im lặng hoặc nguồn Float/Lossy/DSD), và ghi nhận mọi sai lệch `SpecMismatch { field: SpecField, declared: u64, measured: u64 }` (`SampleRate`, `Channels`, `BitsPerSample`, `TotalFrames`).
+- `SourceCodecKind`: `Flac`, `Alac`, `Pcm` (PCM số nguyên), `IeeeFloat`, `Mp3` (gồm MP1/MP2), `Aac`, `Vorbis`, `Dsd`, `Other` (codec khác; `classify_codec` vẫn quyết định có giải mã được hay không) (`decode/source_codec_kind.rs`, độc lập nền tảng).
+- `MeasuredSpec { format: SourceFormat, codec: SourceCodecKind, effective_bits: Option<u8>, total_frames: u64, mismatches: Vec<SpecMismatch> }`:
+  - `analyze_source(path: &Path) -> Result<MeasuredSpec, OutputError>`: giải mã toàn bộ luồng (không phát, không qua float cho nguồn lossless) để đo `total_frames` thật, `codec: SourceCodecKind` thật từ `CodecType`, `effective_bits` (`Some(1..=32)` cho PCM khác im lặng, `None` nếu toàn im lặng hoặc nguồn Float/Lossy/DSD), và ghi nhận mọi sai lệch `SpecMismatch { field: SpecField, declared: u64, measured: u64 }` (`SampleRate`, `Channels`, `BitsPerSample`, `TotalFrames`). Với container CAF nén ALAC (nơi `desc.bits_per_channel == 0`), bit-depth thật được đọc từ magic cookie `kuki` của ALAC và bỏ qua `bits_per_sample == 0` khi đối chiếu `SpecMismatch`.
   - `PcmDecoder::measured(&self) -> MeasuredSpec`: đo tăng dần trong lúc phát và hoàn chỉnh khi giải mã tới EOF.
-  - Với codec PCM số nguyên word cố định (WAV/AIFF, mọi `CODEC_ID_PCM_*`), `SourceKind::Pcm.bits` dùng để phát và băm **luôn** bằng độ rộng word (`codec_word_bits`), không phụ thuộc `wValidBitsPerSample`/`COMM.sampleSize` khai báo hay nội dung packet; FLAC/ALAC giữ `bps` mã hóa của luồng. Trường "valid bits" khai báo chỉ dùng để đối chiếu: khi `effective_bits` đo trên toàn bộ tệp lớn hơn số khai báo thì ghi nhận `SpecMismatch { field: SpecField::BitsPerSample, declared, measured: effective }`.
+  - Với codec PCM số nguyên word cố định (WAV/AIFF/CAF PCM, mọi `CODEC_ID_PCM_*`), `SourceKind::Pcm.bits` dùng để phát và băm **luôn** bằng độ rộng word (`codec_word_bits`), không phụ thuộc `wValidBitsPerSample`/`COMM.sampleSize` khai báo hay nội dung packet; FLAC/ALAC (kể cả trong `.m4a` và `.caf`) giữ `bps` mã hóa của luồng. Trường "valid bits" khai báo chỉ dùng để đối chiếu: khi `effective_bits` đo trên toàn bộ tệp lớn hơn số khai báo thì ghi nhận `SpecMismatch { field: SpecField::BitsPerSample, declared, measured: effective }`.
+- **Bảng Định dạng & Codec Hỗ trợ (`SUPPORTED_EXTENSIONS`):**
+
+| Đuôi tệp | Container / Demuxer | Codec hỗ trợ (`SourceCodecKind`) | Nhãn `TrackRow.codec` | Đường dữ liệu & Huy hiệu |
+|---|---|---|---|---|
+| `.flac` | FLAC / Ogg | `Flac` | `"FLAC"` | Nguyên gốc (lossless integer), bit-perfect |
+| `.m4a`, `.alac` | ISO/MP4 (`isomp4`) | `Alac`, `Aac` | `"ALAC"` / `"AAC"` | ALAC: lossless integer bit-perfect; AAC: lượng tử hóa `i32` (`LossySource`) |
+| `.wav` | RIFF WAVE (`wav`) | `Pcm`, `IeeeFloat` | `"WAV"` | PCM integer: lossless bit-perfect; IEEE float: lượng tử hóa `i32` (`FloatSource`) |
+| `.aif`, `.aiff` | AIFF (`aiff`) | `Pcm`, `IeeeFloat` | `"AIFF"` | PCM integer: lossless bit-perfect; IEEE float: lượng tử hóa `i32` (`FloatSource`) |
+| `.mp3` | MPEG Audio (`mp3`) | `Mp3` | `"MP3"` | Lượng tử hóa `i32`, `NotBitPerfectReason::LossySource` |
+| `.aac` | ADTS / ISO/MP4 | `Aac` | `"AAC"` | Lượng tử hóa `i32`, `NotBitPerfectReason::LossySource` |
+| `.ogg`, `.oga` | Ogg (`ogg`) | `Vorbis` (hoặc `Flac` trong Ogg) | `"OGG Vorbis"` (hoặc `"FLAC"`) | Vorbis: lượng tử hóa `i32`, `NotBitPerfectReason::LossySource`; codec lạ (Opus...) trả `DecodeError` rõ ràng |
+| `.caf` | Apple Core Audio Format (`caf`) | `Alac`, `Pcm`, `IeeeFloat` | `"CAF ALAC"` / `"CAF PCM"` (codec khác trong CAF, ví dụ AAC, mang nhãn của codec) | ALAC & PCM integer: lossless integer bit-perfect; float: lượng tử hóa `i32` (`FloatSource`) |
+| `.dsf`, `.dff` | Sony DSF / Philips DSDIFF | `Dsd` | `"DSF"` / `"DFF"` | DSD nguyên bản (`NativeDsd` ASIO hoặc DoP khi opt-in), bit-perfect |
 
 ### 3.4. Máy trạng thái Luồng Thời gian thực (`rt/rt_ring_reader.rs`)
 
@@ -311,7 +325,7 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
 
 ### 9.2. Đọc Tag, Đo Thông số Luồng Thật và Cơ chế Cách ly File Độc (`scan/tag_reader.rs`, `scan/folder_scanner.rs`)
 
-- **Tách biệt Tag văn bản và Thông số kỹ thuật:** Mọi thông số kỹ thuật của luồng âm thanh (`sample_rate`, `bit_depth`, `effective_bits`, `spec_mismatch`, `channels`, `duration_ms`, `dsd_rate`, `lossless`) **bắt buộc** lấy từ `bitmusic_engine_core::analyze_source(path)`. `lofty` (gọi với `ParseOptions::new().read_properties(false)`) chỉ đọc tag văn bản của FLAC/ALAC/WAV/AIFF/MP3/AAC; với DSF/DFF, `tag_reader` dùng `parse_dsf_header` / `parse_dff_header` của `engine-core` kết hợp crate `id3` (`Tag::read_from2`) và fallback sang chunk `DIIN` (`DITI`/`DIAR`).
+- **Tách biệt Tag văn bản và Thông số kỹ thuật:** Mọi thông số kỹ thuật của luồng âm thanh (`sample_rate`, `bit_depth`, `effective_bits`, `spec_mismatch`, `channels`, `duration_ms`, `dsd_rate`, `lossless`, `codec`) **bắt buộc** lấy từ `bitmusic_engine_core::analyze_source(path)` (`MeasuredSpec.codec: SourceCodecKind`). `lofty` (gọi với `ParseOptions::new().read_properties(false)`) đọc tag văn bản và ảnh nhúng của FLAC/ALAC/WAV/AIFF/MP3/AAC và OGG Vorbis (`.ogg`/`.oga`, gồm Vorbis comments và `METADATA_BLOCK_PICTURE`); với `.caf` (`CAF ALAC`, `CAF PCM`), do `lofty` 0.25.5 chưa có `FileType` cho CAF nên `tag_reader` bỏ qua probe `lofty` và dùng tên tệp làm `title` mặc định; với DSF/DFF, `tag_reader` dùng `parse_dsf_header` / `parse_dff_header` của `engine-core` kết hợp crate `id3` (`Tag::read_from2`) và fallback sang chunk `DIIN` (`DITI`/`DIAR`). Tệp `.ogg` chứa codec không hỗ trợ (ví dụ Opus) trả `Err(OutputError::DecodeError)` từ `analyze_source`, được ghi log bỏ qua và xóa khỏi `scan_journal` nên **không** bị đánh dấu `quarantined`.
 - **Quét song song, Cache `(mtime, size)` và `scan_journal`:**
   - `folder_scanner` đối chiếu `(mtime, size)` với các dòng `missing = 0 AND quarantined = 0` để bỏ qua hoàn toàn các tệp không thay đổi (`tags_read_count == 0` khi quét lại).
   - Trước khi phân tích tệp mới/thay đổi, nếu `path` đã tồn tại trong `scan_journal` (tức lần quét trước tiến trình bị sập ngay tại tệp này), tệp được đánh dấu `quarantined = 1` và loại khỏi kết quả duyệt/tìm kiếm. Lời gọi `read_track_metadata` chạy song song qua `std::thread::scope` (`min(4, available_parallelism)`) và được bọc trong `std::panic::catch_unwind`; dữ liệu được ghi vào SQLite trên kết nối WAL riêng theo lô tối đa `500` dòng mỗi transaction để không chặn các kết nối đọc của UI.

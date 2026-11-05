@@ -14,7 +14,9 @@ mod session;
 pub use codec::{aac_gapless_trim, dop_packing};
 pub use contract::{format, negotiate, output, output_shared, volume_caps_rules};
 pub use decode::dsd::{dff_parser, dsd_decoder, dsf_parser};
-pub use decode::{bit_perfect_status, flac_stream_source, pcm_decoder, source_spec};
+pub use decode::{
+    bit_perfect_status, flac_stream_source, pcm_decoder, source_codec_kind, source_spec,
+};
 pub use playback::{decoder_prefetch, play_queue, player, player_snapshot, track_boundaries};
 pub use rt::{hash_tap, rt_ring_reader, rt_silence};
 pub use session::{file_output, null_output, pipeline, pipeline_session};
@@ -53,6 +55,7 @@ pub use play_queue::{PlayQueue, TrackId, TrackRef};
 pub use player::{Player, PlayerOptions};
 pub use player_snapshot::{PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState};
 pub use rt_ring_reader::{PeriodSummary, RtRingReader, RtState};
+pub use source_codec_kind::{SourceCodecKind, classify_source_codec};
 pub use source_spec::{MeasuredSpec, SpecField, SpecMismatch, analyze_source};
 pub use track_boundaries::{TrackBoundaries, TrackBoundary, stream_frames_per_sec};
 pub use volume_caps_rules::*;

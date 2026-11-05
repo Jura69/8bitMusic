@@ -8,7 +8,7 @@ use crate::scan::dsd_tag_reader::{
     default_tags_for_path, lower_ext, read_dsd_id3_only, read_dsd_tags_and_id3,
 };
 use crate::store::schema_migrations::LibraryError;
-use bitmusic_engine_core::{SourceKind, analyze_source};
+use bitmusic_engine_core::{SourceCodecKind, SourceKind, analyze_source};
 use lofty::config::ParseOptions;
 use lofty::prelude::{Accessor, ItemKey, TaggedFileExt};
 use lofty::probe::Probe;
@@ -114,6 +114,7 @@ pub fn read_embedded_picture(path: &Path) -> Option<Vec<u8>> {
     match lower_ext(path).as_str() {
         "dsf" => read_dsd_id3_only(path, true).and_then(|t| select_id3_picture(&t)),
         "dff" => read_dsd_id3_only(path, false).and_then(|t| select_id3_picture(&t)),
+        "caf" => None,
         _ => {
             let opts = ParseOptions::new().read_properties(false);
             let tagged = Probe::open(path)
@@ -130,7 +131,10 @@ pub(crate) fn read_track_metadata_with_picture(
     TAGS_READ_COUNT.fetch_add(1, Ordering::SeqCst);
     ANALYZE_COUNT.fetch_add(1, Ordering::SeqCst);
     check_simulated_panic(path);
-    let spec = analyze_source(path).map_err(|e| LibraryError::Engine(e.to_string()))?;
+    let spec = analyze_source(path).map_err(|e| {
+        eprintln!("library: skipping {}: {e}", path.display());
+        LibraryError::Engine(e.to_string())
+    })?;
     let ext = lower_ext(path);
     let base = default_tags_for_path(path);
     let (tags, pic) = match ext.as_str() {
@@ -142,6 +146,7 @@ pub(crate) fn read_track_metadata_with_picture(
             let (t, id3) = read_dsd_tags_and_id3(path, false, base);
             (t, id3.as_ref().and_then(select_id3_picture))
         }
+        "caf" => (base, None),
         _ => read_lofty_tags_and_pic(path, base),
     };
     let rate_u64 = u64::from(spec.format.rate.max(1));
@@ -156,15 +161,19 @@ pub(crate) fn read_track_metadata_with_picture(
         }
     };
     let lossless = spec.format.lossless();
-    let codec = match (ext.as_str(), lossless) {
+    let codec = match (ext.as_str(), spec.codec) {
         ("dsf", _) => "DSF",
         ("dff", _) => "DFF",
-        ("flac", _) => "FLAC",
+        ("caf", SourceCodecKind::Alac) => "CAF ALAC",
+        ("caf", SourceCodecKind::Pcm | SourceCodecKind::IeeeFloat) => "CAF PCM",
+        ("ogg" | "oga", SourceCodecKind::Vorbis) | (_, SourceCodecKind::Vorbis) => "OGG Vorbis",
+        (_, SourceCodecKind::Flac) | ("flac", _) => "FLAC",
+        (_, SourceCodecKind::Alac) | ("alac", _) => "ALAC",
+        ("m4a", _) if lossless => "ALAC",
+        (_, SourceCodecKind::Aac) | ("aac" | "m4a", _) => "AAC",
+        (_, SourceCodecKind::Mp3) | ("mp3", _) => "MP3",
         ("wav", _) => "WAV",
         ("aif" | "aiff", _) => "AIFF",
-        ("alac", _) | ("m4a", true) => "ALAC",
-        ("aac" | "m4a", _) => "AAC",
-        ("mp3", _) => "MP3",
         _ => "PCM",
     };
     Ok((
