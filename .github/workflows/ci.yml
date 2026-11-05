@@ -64,7 +64,7 @@ jobs:
         run: npm run build
 
       - name: Verify release tag version contract
-        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.1.0"
+        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.2.0"
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -103,7 +103,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - name: Verify release tag version contract
-        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.1.0"
+        run: powershell -ExecutionPolicy Bypass -File tools/verify-release-tag.ps1 -Tag "v0.2.0"
 
       - name: Install frontend dependencies
         working-directory: app
