@@ -1,7 +1,10 @@
 import {
+  apiLibraryAddDroppedFolder,
+  apiLibraryDismissDroppedFolder,
   apiOutputDevices,
   apiOutputSelect,
   apiOutputSetDopEnabled,
+  apiPendingOpenRequests,
   apiPlayerLoad,
   apiPlayerNext,
   apiPlayerPause,
@@ -18,12 +21,14 @@ import {
 import type {
   BackendChoice,
   BitPerfectDto,
+  DroppedFolderPromptDto,
   DsdModeChoice,
   OutputDeviceDto,
   PlaybackTick,
   PlayerSnapshotDto,
   PlayerTransportState,
   ScanProgressPayload,
+  ScanReportDto,
   TrackDto,
   VolumeCapsDto,
 } from '../api/types'
@@ -65,6 +70,9 @@ export class PlayerStore {
   volumeDb = $state<number>(0)
   errorBanner = $state<string | null>(null)
   devices = $state<OutputDeviceDto[]>([])
+  folderPrompts = $state<DroppedFolderPromptDto[]>([])
+  queueTrackIds = $state<number[]>([])
+  queueIndex = $state<number | null>(null)
   isHidden = $state<boolean>(false)
   private lastHiddenTickAt = 0
 
@@ -119,12 +127,60 @@ export class PlayerStore {
     }
   }
 
-  async init(onScanProgress?: (p: ScanProgressPayload) => void): Promise<void> {
-    await this.refreshSnapshot()
+  async pullPendingOpenRequests(onLibraryChanged?: () => void): Promise<void> {
+    try {
+      const pending = await apiPendingOpenRequests()
+      this.folderPrompts = pending.folder_prompts
+      if (pending.restored_queue_ids.length > 0) {
+        this.queueTrackIds = pending.restored_queue_ids
+        this.queueIndex = pending.restored_index
+      }
+      if (pending.notices.length > 0) {
+        this.errorBanner = pending.notices.join(' • ')
+      }
+      await this.refreshSnapshot()
+      onLibraryChanged?.()
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
+  async confirmDroppedFolder(
+    token: number,
+    onLibraryChanged?: () => void,
+  ): Promise<ScanReportDto | null> {
+    try {
+      this.errorBanner = null
+      const report = await apiLibraryAddDroppedFolder(token)
+      this.folderPrompts = this.folderPrompts.filter((p) => p.token !== token)
+      onLibraryChanged?.()
+      return report
+    } catch (err) {
+      this.folderPrompts = this.folderPrompts.filter((p) => p.token !== token)
+      this.errorBanner = String(err)
+      return null
+    }
+  }
+
+  async dismissDroppedFolder(token: number): Promise<void> {
+    this.folderPrompts = this.folderPrompts.filter((p) => p.token !== token)
+    try {
+      await apiLibraryDismissDroppedFolder(token)
+    } catch {
+      // Ignore dismiss IPC failure; prompt is already removed locally.
+    }
+  }
+
+  async init(
+    onScanProgress?: (p: ScanProgressPayload) => void,
+    onLibraryChanged?: () => void,
+  ): Promise<void> {
+    await this.pullPendingOpenRequests(onLibraryChanged)
     await this.loadDevices(this.backend)
     await apiSubscribePlayback((tick) => this.applyTick(tick))
     await subscribeEngineEvents({
-      onTrackChanged: () => {
+      onTrackChanged: ({ index }) => {
+        this.queueIndex = index
         void this.refreshSnapshot()
       },
       onStateChanged: ({ state }) => {
@@ -145,6 +201,9 @@ export class PlayerStore {
         this.deviceLabel = device_label
       },
       onScanProgress,
+      onOpenRequestsUpdated: () => {
+        void this.pullPendingOpenRequests(onLibraryChanged)
+      },
     })
   }
 
@@ -152,6 +211,8 @@ export class PlayerStore {
     if (trackIds.length === 0) return
     try {
       this.errorBanner = null
+      this.queueTrackIds = [...trackIds]
+      this.queueIndex = startIndex
       await apiPlayerLoad(trackIds, startIndex)
       await apiPlayerPlay()
       await this.refreshSnapshot()

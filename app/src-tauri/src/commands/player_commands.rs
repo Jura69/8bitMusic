@@ -6,8 +6,10 @@
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::playback_ticker::PlaybackSubscriberState;
+use crate::bridge::queue_persistence::persist_queue_snapshot;
 use crate::commands::library_commands::run_blocking;
 use crate::wire::dto::{PlaybackTick, PlayerSnapshotDto};
+use bitmusic_library::PersistedQueueItem;
 use std::time::Duration;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -25,7 +27,17 @@ pub fn core_player_load(
 ) -> Result<(), String> {
     engine.ensure_playback_output_resolved();
     let refs = lib.resolve_track_refs(track_ids)?;
-    engine.record_command_result(engine.player().load(refs, start_index))
+    let items: Vec<PersistedQueueItem> = refs
+        .iter()
+        .map(|r| PersistedQueueItem {
+            track_id: Some(r.id.0 as i64),
+            path: r.path.clone(),
+        })
+        .collect();
+    engine.queue_state().set_items(items);
+    engine.record_command_result(engine.player().load(refs, start_index))?;
+    let _ = persist_queue_snapshot(engine, lib);
+    Ok(())
 }
 
 pub fn core_player_play(engine: &EngineHandle) -> Result<(), String> {

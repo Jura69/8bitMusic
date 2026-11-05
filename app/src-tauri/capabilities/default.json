@@ -40,6 +40,9 @@
     "allow-player-previous",
     "allow-player-seek",
     "allow-player-set-volume",
-    "allow-subscribe-playback"
+    "allow-subscribe-playback",
+    "allow-pending-open-requests",
+    "allow-library-add-dropped-folder",
+    "allow-library-dismiss-dropped-folder"
   ]
 }

@@ -9,6 +9,7 @@ pub mod play_queue;
 pub mod player;
 pub(crate) mod player_actions;
 pub(crate) mod player_control;
+pub mod player_cue;
 pub(crate) mod player_recovery;
 pub(crate) mod player_session;
 pub mod player_snapshot;

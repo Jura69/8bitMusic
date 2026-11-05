@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::contract::format::{BackendKind, DeviceFormat, DsdMode, SourceFormat};
-use crate::contract::output::AudioOutput;
-use crate::contract::output::{OutputError, SessionReport, VolumeCaps};
+use crate::contract::output::{AudioOutput, OutputError, SessionReport, VolumeCaps};
 pub use crate::decode::bit_perfect_status::{
     BitPerfectStatus, NonBitPerfectReason, NotBitPerfectReason,
 };
@@ -30,6 +29,7 @@ pub enum PlayerCommand {
     Load {
         queue: Vec<TrackRef>,
         start_index: usize,
+        start_position_ms: u64,
     },
     Play,
     Pause,
@@ -51,7 +51,6 @@ pub enum PlayerCommand {
         db: f32,
     },
 }
-
 /// Events emitted by `Player` on transport transitions, format reopens, and backend errors.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
@@ -62,12 +61,12 @@ pub enum PlayerEvent {
     BitPerfectChanged(BitPerfectStatus),
     VolumeCapsChanged(VolumeCaps),
 }
-
 /// Point-in-time snapshot of `Player` combining non-RT metadata and lock-free `OutputShared` atomics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerSnapshot {
     pub state: PlayerState,
     pub track_id: Option<TrackId>,
+    pub queue_index: Option<usize>,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub source_format: Option<SourceFormat>,
@@ -77,19 +76,18 @@ pub struct PlayerSnapshot {
     pub volume_caps: VolumeCaps,
     pub volume_db: f32,
 }
-
 impl Default for PlayerSnapshot {
     fn default() -> Self {
         Self::idle(BackendKind::WasapiExclusive, VolumeCaps::default())
     }
 }
-
 impl PlayerSnapshot {
     #[must_use]
     pub fn idle(backend: BackendKind, volume_caps: VolumeCaps) -> Self {
         Self {
             state: PlayerState::Stopped,
             track_id: None,
+            queue_index: None,
             position_ms: 0,
             duration_ms: 0,
             source_format: None,
@@ -101,7 +99,6 @@ impl PlayerSnapshot {
         }
     }
 }
-
 /// Configuration options for `Player`.
 #[derive(Clone)]
 pub struct PlayerOptions {
@@ -114,7 +111,6 @@ pub struct PlayerOptions {
     pub decoder_open_hook: Option<DecoderOpenHook>,
     pub thread_init_hook: Option<Arc<dyn Fn() + Send + Sync>>,
 }
-
 impl Default for PlayerOptions {
     fn default() -> Self {
         Self {
@@ -129,35 +125,14 @@ impl Default for PlayerOptions {
         }
     }
 }
-
 #[derive(Default)]
 pub(crate) struct PlayerSharedState {
     pub snapshot: Mutex<PlayerSnapshot>,
     pub events: Mutex<Vec<PlayerEvent>>,
     pub reports: Mutex<Vec<SessionReport>>,
     pub reopen_count: AtomicU64,
+    pub cued_position_ms: AtomicU64,
     pub boundaries: Mutex<TrackBoundaries>,
-}
-
-impl PlayerSharedState {
-    pub fn set_state(&self, st: PlayerState) {
-        if let Ok(mut s) = self.snapshot.lock() {
-            s.state = st;
-        }
-        self.emit_event(PlayerEvent::StateChanged(st));
-    }
-
-    pub fn emit_event(&self, ev: PlayerEvent) {
-        if let Ok(mut evs) = self.events.lock() {
-            evs.push(ev);
-        }
-    }
-
-    pub fn sync_boundaries(&self, b: &TrackBoundaries) {
-        if let Ok(mut guard) = self.boundaries.lock() {
-            *guard = b.clone();
-        }
-    }
 }
 
 impl<O: AudioOutput> PlayerCore<O> {

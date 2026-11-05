@@ -111,7 +111,8 @@ impl<O: AudioOutput> PlayerCore<O> {
             .track_bit_perfect(track.id, &self.shared)
             .unwrap_or_default();
         if let Ok(mut s) = self.shared_state.snapshot.lock() {
-            (s.state, s.track_id) = (PlayerState::Playing, Some(track.id));
+            (s.state, s.track_id, s.queue_index) =
+                (PlayerState::Playing, Some(track.id), Some(q_idx));
             (s.position_ms, s.duration_ms) = (pos_ms, dur_ms);
             (s.source_format, s.device_format) = (Some(src_fmt), Some(cand.format));
             (s.backend, s.bit_perfect, s.volume_caps) = (self.opts.backend, bp.clone(), caps);

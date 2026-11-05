@@ -37,6 +37,28 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "name": "8bitMusic.Audio",
+        "description": "8bitMusic audio file",
+        "role": "Viewer",
+        "ext": [
+          "flac",
+          "m4a",
+          "alac",
+          "wav",
+          "aif",
+          "aiff",
+          "mp3",
+          "aac",
+          "ogg",
+          "oga",
+          "caf",
+          "dsf",
+          "dff"
+        ]
+      }
+    ],
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"

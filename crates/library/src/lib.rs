@@ -13,9 +13,9 @@ mod store;
 pub use cover::{
     cover_cache_store, cover_image_processing, cover_picture_select, cover_source_resolver,
 };
-pub use playlist::{m3u8_export, playlists};
+pub use playlist::{m3u8_export, playlists, queue_store};
 pub use query::{fts_search, library_album_queries, library_queries};
-pub use scan::{cover_backfill, folder_scanner, tag_reader};
+pub use scan::{cover_backfill, external_track_db, folder_scanner, tag_reader};
 pub use store::{schema_migrations, schema_v2_covers_queue};
 
 pub use cover_cache_store::{
@@ -32,6 +32,10 @@ pub use cover_picture_select::{
     select_lofty_picture,
 };
 pub use cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+pub use external_track_db::{
+    ExternalImportReport, ExternalImportedTrack, TrackPathStatus, import_external_files,
+    lookup_track_path_status, upsert_external_track,
+};
 pub use folder_scanner::{
     BATCH_SIZE, LibraryFolder, SUPPORTED_EXTENSIONS, ScanReport, add_folder,
     is_supported_audio_file, list_folders, remove_folder, scan_all_folders, scan_folder,
@@ -47,6 +51,10 @@ pub use m3u8_export::{
 pub use playlists::{
     Playlist, PlaylistItemEntry, add_tracks_to_playlist, create_playlist, delete_playlist,
     list_playlist_items, list_playlists, move_playlist_item, remove_playlist_item, rename_playlist,
+};
+pub use queue_store::{
+    PersistedQueueItem, PersistedQueueState, QueueRestoreOutcome, RestoredQueueTrack,
+    load_persisted_queue, restore_valid_queue, save_queue_and_state, update_playback_progress,
 };
 pub use schema_migrations::{
     LATEST_VERSION, LibraryError, MIGRATIONS, backup_db_path, configure_connection,

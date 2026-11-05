@@ -10,6 +10,9 @@ Tài liệu này mô tả quy trình đóng gói bộ cài Windows (**MSI** và 
   - **NSIS (`8bitMusic_<version>_x64-setup.exe`):** Chế độ `installMode = "currentUser"`, cài vào `%LOCALAPPDATA%\Programs\8bitMusic`, không yêu cầu quyền Administrator, đi kèm `uninstall.exe`.
   - **MSI (`8bitMusic_<version>_x64_en-US.msi`):** Đóng gói bằng WiX Toolset v3 (`3.14.1`), định dạng composite hỗ trợ ký số sâu (deep-signing) cả gói `.msi` lẫn `bitmusic-app.exe` bên trong.
   - **WebView2 Runtime:** Cấu hình `webviewInstallMode = { "type": "embedBootstrapper" }` (~1,8 MB) đảm bảo tự cài đặt WebView2 kể cả khi máy đích gặp sự cố tải bootstrapper rời.
+- **Liên kết Định dạng Tệp (`bundle.fileAssociations`, v0.2 Phase 8):**
+  - Khai báo `name = "8bitMusic.Audio"`, `description = "8bitMusic audio file"`, `role = "Viewer"`, và mảng `ext` đồng bộ tuyệt đối với `bitmusic_library::SUPPORTED_EXTENSIONS` (`flac`, `m4a`, `alac`, `wav`, `aif`, `aiff`, `mp3`, `aac`, `ogg`, `oga`, `caf`, `dsf`, `dff`; được kiểm tra tự động trong `tests_windows_integration.rs`).
+  - **Cơ chế đăng ký NSIS & Windows `UserChoice`:** Bộ cài NSIS (`installMode = "currentUser"`) ghi ProgID và liên kết đuôi tệp vào `HKCU\Software\Classes\.<ext>`. Trên Windows 10/11, các đuôi chuyên dụng chưa có ứng dụng mặc định tranh chấp (`.dsf`, `.dff`, `.caf`, `.oga`) sẽ tự động nhận **8bitMusic** khi nhấp đúp trong File Explorer; với các đuôi phổ biến đã có khóa bảo vệ `UserChoice` của người dùng (`.flac`, `.mp3`, `.wav`, `.m4a`, `.ogg`, ...), Windows giữ nguyên ứng dụng mặc định hiện tại của người dùng và thêm **8bitMusic** vào menu chuột phải **Open with** (*Mở bằng*) cho tới khi người dùng chủ động chọn *Always use this app* hoặc đặt trong *Settings → Apps → Default apps*.
 - **Thương hiệu & Giấy phép:** `productName = "8bitMusic"` (tuyệt đối không chứa chuỗi `"ASIO"` theo điều khoản Steinberg), bản quyền `GPL-3.0-or-later`.
 
 ## 2. Đóng gói Bộ cài Cục bộ (Local Packaging)

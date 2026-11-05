@@ -92,7 +92,7 @@ impl Player {
     }
 
     pub fn load(&self, queue: Vec<TrackRef>, start_index: usize) -> Result<(), OutputError> {
-        self.send(PlayerCommand::Load { queue, start_index })
+        self.load_at(queue, start_index, 0)
     }
     pub fn play(&self) -> Result<(), OutputError> {
         self.send(PlayerCommand::Play)
@@ -131,7 +131,8 @@ impl Player {
         {
             (snap.position_ms, snap.duration_ms) = b.position_and_duration_ms(&self.shared);
             if let Some(ab) = b.active_boundary(&self.shared) {
-                (snap.track_id, snap.source_format) = (Some(ab.track_id), Some(ab.source_format));
+                (snap.track_id, snap.queue_index) = (Some(ab.track_id), Some(ab.queue_index));
+                snap.source_format = Some(ab.source_format);
                 if let Some(bp) = b.track_bit_perfect(ab.track_id, &self.shared) {
                     snap.bit_perfect = bp;
                 }

@@ -4,13 +4,17 @@ use crate::codec::dop_packing::is_known_dop_device;
 use crate::contract::format::{BackendKind, Encoding};
 use crate::contract::output::{AudioOutput, OutputError, VolumeCaps, VolumeLockReason};
 use crate::playback::player_control::PlayerCore;
-use crate::playback::player_snapshot::{BitPerfectStatus, PlayerCommand, PlayerEvent, PlayerState};
+use crate::playback::player_snapshot::{PlayerCommand, PlayerState};
 use std::sync::atomic::Ordering::Release;
 
 impl<O: AudioOutput> PlayerCore<O> {
     pub fn handle_user_cmd(&mut self, cmd: PlayerCommand) -> Result<(), OutputError> {
         match cmd {
-            PlayerCommand::Load { queue, start_index } => {
+            PlayerCommand::Load {
+                queue,
+                start_index,
+                start_position_ms,
+            } => {
                 self.handle_stop()?;
                 self.reset_limiter.clear();
                 self.device_lost_emitted = false;
@@ -19,12 +23,9 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.last_bit_perfect = None;
                 if let Some((idx, t)) = self.queue.load(queue, start_index) {
                     let tid = t.id;
-                    if let Ok(mut s) = self.shared_state.snapshot.lock() {
-                        (s.track_id, s.position_ms, s.duration_ms) = (Some(tid), 0, 0);
-                        s.bit_perfect = BitPerfectStatus::default();
-                    }
-                    let (track_id, index) = (tid, idx);
-                    self.emit_event(PlayerEvent::TrackChanged { track_id, index });
+                    self.apply_cued_load(tid, idx, start_position_ms);
+                } else if let Ok(mut s) = self.shared_state.snapshot.lock() {
+                    (s.track_id, s.queue_index) = (None, None);
                 }
                 Ok(())
             }
@@ -41,12 +42,12 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.consecutive_rt_stalls = 0;
                 self.reset_limiter.clear();
                 self.device_lost_emitted = false;
-                self.start_track_in_new_session(idx, track, None, 0, None)
+                self.start_cued_or_fresh_session(idx, track)
             }
             PlayerCommand::Pause => self.set_paused(true),
             PlayerCommand::Resume => self.set_paused(false),
             PlayerCommand::Stop => self.handle_stop(),
-            PlayerCommand::Seek(pos) => self.handle_seek(pos),
+            PlayerCommand::Seek(pos) => self.handle_seek_or_cue(pos),
             PlayerCommand::Next => self.handle_skip(true),
             PlayerCommand::Previous => self.handle_skip(false),
             PlayerCommand::SetOutput {

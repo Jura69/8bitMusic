@@ -18,7 +18,8 @@ pub use decode::{
     bit_perfect_status, flac_stream_source, pcm_decoder, source_codec_kind, source_spec,
 };
 pub use playback::{
-    decoder_prefetch, driver_reset_limiter, play_queue, player, player_snapshot, track_boundaries,
+    decoder_prefetch, driver_reset_limiter, play_queue, player, player_cue, player_snapshot,
+    track_boundaries,
 };
 pub use rt::{hash_tap, rt_ring_reader, rt_silence};
 pub use session::{file_output, null_output, pipeline, pipeline_session};

@@ -37,6 +37,20 @@ export interface ReconnectPromptDto {
   label_vi: string
 }
 
+export interface DroppedFolderPromptDto {
+  token: number
+  display_name: string
+  expires_in_ms: number
+}
+
+export interface PendingOpenRequestsDto {
+  folder_prompts: DroppedFolderPromptDto[]
+  notices: string[]
+  restored_queue_ids: number[]
+  restored_index: number | null
+  restored_position_ms: number
+}
+
 export interface AppSettings {
   backend: BackendChoice
   device_id: string | null
@@ -195,6 +209,12 @@ export function formatDurationMs(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '00:00'
   const totalSec = Math.floor(ms / 1000)
   return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`
+}
+
+export function formatStoppedAtVi(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return 'Đã dừng tại 0:00'
+  const totalSec = Math.floor(ms / 1000)
+  return `Đã dừng tại ${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`
 }
 
 export function formatRateKhz(rateHz: number): string {

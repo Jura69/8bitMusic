@@ -7,10 +7,12 @@ import type {
   BackendChoice,
   BitPerfectDto,
   CompatAction,
+  DroppedFolderPromptDto,
   DsdModeChoice,
   FolderDto,
   IncompatPayload,
   OutputDeviceDto,
+  PendingOpenRequestsDto,
   PlaybackTick,
   PlayerSnapshotDto,
   PlayerTransportState,
@@ -228,6 +230,33 @@ export async function apiSubscribePlayback(
   await invoke<void>('subscribe_playback', { channel })
 }
 
+export async function apiPendingOpenRequests(): Promise<PendingOpenRequestsDto> {
+  if (!isTauriRuntime()) {
+    return {
+      folder_prompts: [] as DroppedFolderPromptDto[],
+      notices: [],
+      restored_queue_ids: [],
+      restored_index: null,
+      restored_position_ms: 0,
+    }
+  }
+  return invoke<PendingOpenRequestsDto>('pending_open_requests')
+}
+
+export async function apiLibraryAddDroppedFolder(
+  token: number,
+): Promise<ScanReportDto | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<ScanReportDto>('library_add_dropped_folder', { token })
+}
+
+export async function apiLibraryDismissDroppedFolder(
+  token: number,
+): Promise<boolean> {
+  if (!isTauriRuntime()) return false
+  return invoke<boolean>('library_dismiss_dropped_folder', { token })
+}
+
 export interface EngineEventCallbacks {
   onTrackChanged?: (payload: { track_id: number; index: number }) => void
   onStateChanged?: (payload: { state: PlayerTransportState }) => void
@@ -239,6 +268,7 @@ export interface EngineEventCallbacks {
   onVolumeCapsChanged?: (payload: VolumeCapsDto) => void
   onFormatReopened?: (payload: { gap_ms: number; device_label: string }) => void
   onScanProgress?: (payload: ScanProgressPayload) => void
+  onOpenRequestsUpdated?: (payload: { source?: string; imported_ids?: number[] }) => void
 }
 
 export async function subscribeEngineEvents(
@@ -313,6 +343,13 @@ export async function subscribeEngineEvents(
     unlistens.push(
       await listen<ScanProgressPayload>('scan-progress', (e) =>
         cbs.onScanProgress?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onOpenRequestsUpdated) {
+    unlistens.push(
+      await listen<{ source?: string; imported_ids?: number[] }>('open-requests-updated', (e) =>
+        cbs.onOpenRequestsUpdated?.(e.payload),
       ),
     )
   }

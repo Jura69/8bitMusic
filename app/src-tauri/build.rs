@@ -35,6 +35,9 @@ const ALLOWED_COMMANDS: &[&str] = &[
     "player_seek",
     "player_set_volume",
     "subscribe_playback",
+    "pending_open_requests",
+    "library_add_dropped_folder",
+    "library_dismiss_dropped_folder",
 ];
 
 fn main() {

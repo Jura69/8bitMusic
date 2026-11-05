@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { ActiveView } from './lib/api/types'
+  import AddFolderPrompt from './lib/components/AddFolderPrompt.svelte'
   import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
   import DeviceSettings from './lib/components/DeviceSettings.svelte'
@@ -101,7 +102,10 @@
   }
 
   onMount(() => {
-    void playerStore.init((progress) => libraryStore.handleScanProgress(progress))
+    void playerStore.init(
+      (progress) => libraryStore.handleScanProgress(progress),
+      () => void libraryStore.refreshCatalog(),
+    )
     void compatStore.init()
     void libraryStore.refreshCatalog()
     void playlistsStore.refreshPlaylists()
@@ -151,6 +155,8 @@
       </div>
     </div>
   {/if}
+
+  <AddFolderPrompt />
 
   {#if activeError}
     <div class="error-banner" role="alert">

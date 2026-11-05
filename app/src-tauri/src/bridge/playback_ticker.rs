@@ -4,6 +4,8 @@
 //! and emitting discrete `PlayerEvent`s and device/incompatibility events via `tauri::Emitter`.
 
 use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::library_handle::LibraryHandle;
+use crate::bridge::queue_persistence::poll_persistence_subscriber;
 use crate::wire::dto::{BitPerfectDto, PlaybackTick, VolumeCapsDto, player_state_str};
 use crate::wire::incompat_payload::map_incompat;
 use crate::wire::spec_formatting::{format_device_label, translate_output_error};
@@ -11,7 +13,7 @@ use bitmusic_engine_core::PlayerEvent;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Runtime};
 
@@ -132,14 +134,18 @@ pub fn emit_player_events<R: Runtime>(app: &AppHandle<R>, engine: &EngineHandle)
 pub fn spawn_playback_ticker<R: Runtime>(
     app: AppHandle<R>,
     engine: EngineHandle,
+    lib: LibraryHandle,
     sub: PlaybackSubscriberState,
 ) {
+    let persist_rx = engine.fanout().subscribe();
     let _ = thread::Builder::new()
         .name("bitmusic-ui-ticker".into())
         .spawn(move || {
+            let mut last_persist = Instant::now();
             loop {
                 thread::sleep(TICK_INTERVAL);
                 emit_player_events(&app, &engine);
+                poll_persistence_subscriber(&persist_rx, &engine, &lib, &mut last_persist);
                 let tick = build_playback_tick(&engine);
                 sub.send_if_needed(&tick);
             }

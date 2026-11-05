@@ -5,23 +5,20 @@
 use crate::bridge::device_watch_bridge::DeviceWatchState;
 use crate::bridge::dynamic_output::{AppAudioOutput, OutputTargetConfig};
 use crate::bridge::effective_output::{resolve_effective_output, resolve_startup_device_id};
-use crate::bridge::library_handle::{
-    LibraryHandle, inspect_track_spec_warnings, resolve_source_label,
-};
+use crate::bridge::engine_event_fanout::{EngineEventFanout, build_rich_snapshot};
+use crate::bridge::library_handle::LibraryHandle;
+use crate::bridge::queue_persistence::AppQueueState;
 use crate::settings::app_settings::AppSettings;
-use crate::wire::dto::{
-    BitPerfectDto, PlayerSnapshotDto, TrackDto, VolumeCapsDto, player_state_str,
-};
+use crate::wire::dto::PlayerSnapshotDto;
 use crate::wire::incompat_payload::{IncompatPayload, map_incompat};
 use crate::wire::output_error_translation::translate_output_error;
-use crate::wire::spec_formatting::{backend_wire_key, format_device_label};
 use bitmusic_engine_core::{OutputError, Player, PlayerEvent, PlayerOptions};
 use bitmusic_output_wasapi::ensure_mta;
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
 use std::{path::PathBuf, sync::Arc, sync::Mutex};
 
-type SpecCacheEntry = (i64, Vec<String>, Option<u8>);
+pub(crate) type SpecCacheEntry = (i64, Vec<String>, Option<u8>);
 
 #[derive(Clone)]
 pub struct EngineHandle {
@@ -35,9 +32,11 @@ pub struct EngineHandle {
     pub(crate) last_incompat: Arc<Mutex<Option<IncompatPayload>>>,
     pub(crate) pending_incompat: Arc<Mutex<Vec<IncompatPayload>>>,
     pub(crate) watch: Arc<Mutex<DeviceWatchState>>,
+    pub(crate) fanout: EngineEventFanout,
+    pub(crate) queue_state: AppQueueState,
     #[cfg(test)]
     pub(crate) sound_settings_opens: Arc<AtomicUsize>,
-    spec_cache: Arc<Mutex<Option<SpecCacheEntry>>>,
+    pub(crate) spec_cache: Arc<Mutex<Option<SpecCacheEntry>>>,
 }
 
 impl EngineHandle {
@@ -81,6 +80,8 @@ impl EngineHandle {
             last_incompat: Arc::default(),
             pending_incompat: Arc::default(),
             watch: Arc::new(Mutex::new(DeviceWatchState::new(!mock_mode))),
+            fanout: EngineEventFanout::new(),
+            queue_state: AppQueueState::new(),
             #[cfg(test)]
             sound_settings_opens: Arc::default(),
             spec_cache: Arc::default(),
@@ -89,6 +90,14 @@ impl EngineHandle {
     #[must_use]
     pub fn player(&self) -> &Arc<Player> {
         &self.player
+    }
+    #[must_use]
+    pub fn fanout(&self) -> &EngineEventFanout {
+        &self.fanout
+    }
+    #[must_use]
+    pub fn queue_state(&self) -> &AppQueueState {
+        &self.queue_state
     }
     #[cfg(test)]
     #[must_use]
@@ -145,54 +154,10 @@ impl EngineHandle {
                 let _ = self.record_output_error(kind, false);
             }
         }
+        self.fanout.broadcast(&evs);
         evs
     }
     pub fn rich_snapshot(&self, lib: &LibraryHandle) -> PlayerSnapshotDto {
-        let snap = self.player.snapshot();
-        let (s, eff) = (self.settings(), self.effective_output());
-        let tid_i64 = snap.track_id.map(|t| t.0 as i64);
-        let lt = tid_i64.and_then(|id| lib.track_by_id(id).ok().flatten());
-        let (spec_warnings, declared_bits) = lt.as_ref().map_or((Vec::new(), None), |t| {
-            let hit = self.spec_cache.lock().ok().and_then(|g| g.clone());
-            if let Some((_, w, db)) = hit.filter(|(c, _, _)| *c == t.id) {
-                return (w, db);
-            }
-            let (w, db) = inspect_track_spec_warnings(t);
-            if let Ok(mut g) = self.spec_cache.lock() {
-                *g = Some((t.id, w.clone(), db));
-            }
-            (w, db)
-        });
-        let td = lt.map(TrackDto::from);
-        let (src_fmt, dev_fmt) = (snap.source_format.as_ref(), snap.device_format.as_ref());
-        let dur_t = td.as_ref().map_or(0, |t| t.duration_ms);
-        let underruns = snap
-            .track_id
-            .map_or(0, |id| self.player.track_underruns(id));
-        let last_error = self.last_error.lock().ok().and_then(|g| g.clone());
-        PlayerSnapshotDto {
-            state: player_state_str(snap.state).to_string(),
-            track_id: tid_i64,
-            position_ms: snap.position_ms,
-            duration_ms: snap.duration_ms.max(dur_t),
-            underruns_track: underruns,
-            backend: s.backend,
-            effective_backend: backend_wire_key(eff.backend).to_string(),
-            effective_device_id: eff.device_id,
-            device_id: s.device_id,
-            dsd_mode: s.dsd_mode,
-            dop_enabled: eff.dop_enabled,
-            shared_devices: s.shared_devices,
-            source_label: resolve_source_label(src_fmt, td.as_ref(), declared_bits),
-            device_label: dev_fmt.map(|df| format_device_label(df, snap.backend)),
-            track: td,
-            spec_warnings,
-            bit_perfect: BitPerfectDto::from(&snap.bit_perfect),
-            volume_caps: VolumeCapsDto::from(&snap.volume_caps),
-            volume_db: snap.volume_db,
-            last_error,
-            last_incompat: self.last_incompat(),
-            reconnect_prompt: self.reconnect_prompt(),
-        }
+        build_rich_snapshot(self, lib)
     }
 }
