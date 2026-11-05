@@ -82,6 +82,7 @@ fn xi1_asio_pcm_6_rate_matrix_is_bit_perfect_with_zero_underruns() {
         backend: BackendKind::Asio,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
 
     for (rate, src_bits, seed) in cases {

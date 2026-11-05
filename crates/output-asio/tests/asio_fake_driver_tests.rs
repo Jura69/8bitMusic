@@ -113,6 +113,7 @@ fn verify_fake_driver_dsd_and_dop(dir: &std::path::Path) {
         backend: BackendKind::Asio,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: true,
+        device_is_wrapper: false,
     };
     let spec = analyze_source(&dsf).unwrap();
     let cand_dop = negotiate(&spec.format, &ctx_dop).unwrap().remove(1);
@@ -127,15 +128,12 @@ fn verify_fake_driver_dsd_and_dop(dir: &std::path::Path) {
     let (mut p_b, c_b, sh_b) = ring_and_shared(1024);
     p_b.push(0x7E).unwrap();
     let opts = OpenOptions::default();
-    let fail = out_bad
-        .open(&dsd_fmt, c_b, Arc::clone(&sh_b), opts)
-        .unwrap_err();
+    let sh_b_cl = Arc::clone(&sh_b);
+    let fail = out_bad.open(&dsd_fmt, c_b, sh_b_cl, opts).unwrap_err();
     assert!(fail.error.to_string().contains("DsdModeNotActive"));
     assert!(cfg_bad.buffers_disposed.load(Ordering::Acquire));
-    assert_eq!(
-        cfg_bad.current_io_format.load(Ordering::Acquire),
-        kASIOPCMFormat
-    );
+    let io_bad = cfg_bad.current_io_format.load(Ordering::Acquire);
+    assert_eq!(io_bad, kASIOPCMFormat);
     assert_eq!(cfg_bad.total_callbacks.load(Ordering::Acquire), 0);
     assert_eq!(sh_b.frames_played.load(Ordering::Acquire), 0);
     assert_eq!(fail.consumer.slots(), 1);
@@ -144,10 +142,11 @@ fn verify_fake_driver_dsd_and_dop(dir: &std::path::Path) {
 fn fake_driver_pcm_dsd_dop_error_paths_and_1000x_teardown() {
     let fmt = dev_fmt(48_000, 4, 32, Encoding::Pcm);
     let opts = OpenOptions::default();
-    assert!(asio_sample_type_to_pcm_container(ASIOSTInt32LSB24).is_err());
-    let (mut out_27, _) = fake_out(|c| c.sample_type = ASIOSTInt32LSB24);
-    let e27 = out_27.supports(&fmt).unwrap_err().to_string();
-    assert!(e27.contains("27"));
+    for st in [ASIOSTFloat32LSB, 99] {
+        assert!(asio_sample_type_to_pcm_container(st).is_err());
+        let (mut o, _) = fake_out(|c| c.sample_type = st);
+        assert_eq!(o.supports(&fmt), Err(OutputError::FormatNotSupported(fmt)));
+    }
     let (_p, cons, sh0) = ring_and_shared(1024);
     let (mut out_sr, _) = fake_out(|c| c.sample_rate_mismatch_offset = 100.0);
     let sr_err = out_sr.open(&fmt, cons, sh0, opts).unwrap_err();
@@ -182,8 +181,7 @@ fn fake_driver_pcm_dsd_dop_error_paths_and_1000x_teardown() {
     assert!(player.wait_until_stopped(Duration::from_secs(10)) && player.reopen_count() >= 1);
     drop(player);
     verify_fake_driver_dsd_and_dop(&dir);
-    let mut fast_cfg = FakeDriverConfig::default();
-    (fast_cfg.preferred_buffer_size, fast_cfg.callback_sleep) = (32, None);
+    let (_, fast_cfg) = fake_out(|c| (c.preferred_buffer_size, c.callback_sleep) = (32, None));
     let fac_fast = FakeAsioDriver::into_factory(fast_cfg);
     for _ in 0..1_000 {
         let mut out = AsioOutput::with_driver_factory(fac_fast.clone());

@@ -168,6 +168,7 @@ fn dsd_negotiation_opt_in_and_gapless_two_dsf_tracks() {
         backend: BackendKind::WasapiExclusive,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
     let e_off = negotiate(&dsd(2_822_400), &ctx);
     assert_eq!(e_off, Err(NegotiateError::DopNotEnabledForDevice));

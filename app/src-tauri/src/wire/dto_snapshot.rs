@@ -90,6 +90,8 @@ pub struct OutputDeviceDto {
     pub dll_path: Option<String>,
     pub dop_enabled: bool,
     pub is_known_dop: bool,
+    #[serde(default)]
+    pub is_wrapper: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

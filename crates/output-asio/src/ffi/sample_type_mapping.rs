@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Maps ASIO output channel sample types (`ASIOSTInt16LSB`, `ASIOSTInt24LSB`, `ASIOSTInt32LSB`,
-//! `ASIOSTDSDInt8MSB1`) to `DeviceFormat`; per-period de/re-interleaving lives in
-//! `rt::channel_interleave`.
+//! right-aligned `ASIOSTInt32LSB16..24`, `ASIOSTDSDInt8MSB1`) to `DeviceFormat` and computes
+//! granularity-aligned ASIO buffer sizes; per-period de/re-interleaving lives in `rt`.
 
 use crate::ffi::ffi_iasio_vtable::{
-    ASIOSTDSDInt8MSB1, ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, AsioSampleType,
+    ASIOSTDSDInt8MSB1, ASIOSTInt16LSB, ASIOSTInt24LSB, ASIOSTInt32LSB, ASIOSTInt32LSB16,
+    ASIOSTInt32LSB18, ASIOSTInt32LSB20, ASIOSTInt32LSB24, AsioSampleType,
 };
 use bitmusic_engine_core::{DeviceFormat, Encoding, OutputError};
 use std::fmt;
@@ -57,7 +58,8 @@ impl From<AsioSpecificError> for OutputError {
 }
 
 /// Maps an ASIO output `sampleType` to `(container_bytes, valid_bits)`.
-/// Rejects right-aligned `ASIOSTInt32LSB16..24 (24..=27)`, Float, and MSB formats.
+/// Supports LSB packed (`16..=18`) and right-aligned 32-bit container (`24..=27`).
+/// Rejects `ASIOSTFloat32LSB/Float64LSB (19/20)` and MSB formats.
 #[expect(
     non_upper_case_globals,
     reason = "match arms use ASIO SDK sample-type constant names verbatim"
@@ -69,6 +71,10 @@ pub fn asio_sample_type_to_pcm_container(
         ASIOSTInt16LSB => Ok((2, 16)),
         ASIOSTInt24LSB => Ok((3, 24)),
         ASIOSTInt32LSB => Ok((4, 32)),
+        ASIOSTInt32LSB16 => Ok((4, 16)),
+        ASIOSTInt32LSB18 => Ok((4, 18)),
+        ASIOSTInt32LSB20 => Ok((4, 20)),
+        ASIOSTInt32LSB24 => Ok((4, 24)),
         other => Err(AsioSpecificError::UnsupportedAsioSampleType(other)),
     }
 }
@@ -109,4 +115,35 @@ pub fn device_format_matches_asio_sample_type(
             Ok(sample_type == ASIOSTDSDInt8MSB1 && fmt.container_bytes == 1 && fmt.valid_bits == 8)
         }
     }
+}
+
+/// Selects the ASIO buffer size from `getBufferSize(min, max, preferred, granularity)`,
+/// preferring `preferred` while honoring `granularity` (`-1` = power of two, `> 0` = step).
+#[must_use]
+pub fn select_asio_buffer_size(
+    min_s: i32,
+    max_s: i32,
+    pref_s: i32,
+    gran: i32,
+    is_dsd: bool,
+) -> i32 {
+    let def_sz = if is_dsd { 32_768 } else { 1024 };
+    let mut sz = if pref_s > 0 { pref_s } else { def_sz };
+    if min_s > 0 && max_s >= min_s {
+        sz = sz.clamp(min_s, max_s);
+    }
+    if gran == -1 {
+        let mut p2 = (sz.max(1) as u32).next_power_of_two().min(1 << 30) as i32;
+        while max_s > 0 && p2 > max_s && p2 > min_s.max(1) {
+            p2 >>= 1;
+        }
+        while min_s > 0 && p2 < min_s && p2 < (1 << 30) {
+            p2 <<= 1;
+        }
+        sz = p2;
+    } else if gran > 0 && min_s > 0 && max_s >= min_s && (sz - min_s) % gran != 0 {
+        let steps = (sz - min_s) / gran;
+        sz = (min_s + steps * gran).clamp(min_s, max_s);
+    }
+    if is_dsd { (sz & !7).max(8) } else { sz.max(1) }
 }

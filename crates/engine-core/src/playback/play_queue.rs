@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::contract::output::{AudioOutput, OutputError};
-use crate::decode::bit_perfect_status::NotBitPerfectReason;
 use crate::playback::player_control::PlayerCore;
 use crate::playback::player_snapshot::{PlayerEvent, PlayerState};
 use std::path::{Path, PathBuf};
@@ -26,10 +25,8 @@ pub struct TrackRef {
 impl TrackRef {
     #[must_use]
     pub fn new(id: impl Into<TrackId>, path: impl Into<PathBuf>) -> Self {
-        Self {
-            id: id.into(),
-            path: path.into(),
-        }
+        let (id, path) = (id.into(), path.into());
+        Self { id, path }
     }
     #[must_use]
     pub fn path(&self) -> &Path {
@@ -127,11 +124,8 @@ impl<O: AudioOutput> PlayerCore<O> {
             if let Ok(mut s) = snap.lock() {
                 (s.track_id, s.position_ms) = (Some(track.id), 0);
             }
-            let ev = PlayerEvent::TrackChanged {
-                track_id: track.id,
-                index: idx,
-            };
-            self.emit_event(ev);
+            let (track_id, index) = (track.id, idx);
+            self.emit_event(PlayerEvent::TrackChanged { track_id, index });
             Ok(())
         }
     }
@@ -148,10 +142,9 @@ impl<O: AudioOutput> PlayerCore<O> {
             let mut sid = 0u64;
             let _ = self.output.stop();
             if let Ok(rep) = self.output.close() {
-                if let Some(tap) = rep.tap {
-                    sid = tap.silence_inside_data;
-                    pv = pv.max(tap.padding_violations);
-                    mv = mv.max(tap.marker_violations);
+                if let Some(t) = rep.tap {
+                    sid = t.silence_inside_data;
+                    (pv, mv) = (pv.max(t.padding_violations), mv.max(t.marker_violations));
                 }
                 if let Ok(mut reps) = self.shared_state.reports.lock() {
                     reps.push(rep);
@@ -181,15 +174,10 @@ impl<O: AudioOutput> PlayerCore<O> {
         let tid = ab
             .map(|b| b.track_id)
             .or_else(|| self.shared_state.snapshot.lock().ok()?.track_id);
-        let Some(tid) = tid else { return };
-        let bp_opt = self.boundaries.track_bit_perfect(tid, &self.shared);
-        let Some(mut bp) = bp_opt else { return };
-        if self.output.lossy_transport() {
-            if !bp.reasons.contains(&NotBitPerfectReason::LossyTransport) {
-                bp.reasons.push(NotBitPerfectReason::LossyTransport);
-            }
-            bp.ok = false;
-        }
+        let Some(bp) = tid.and_then(|id| self.boundaries.track_bit_perfect(id, &self.shared))
+        else {
+            return;
+        };
         if let Ok(mut s) = self.shared_state.snapshot.lock() {
             s.bit_perfect = bp.clone();
         }

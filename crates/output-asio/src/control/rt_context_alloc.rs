@@ -4,7 +4,9 @@
 //! `AsioRtContext` constructor, and IO-format/buffer configuration on the STA thread.
 
 use crate::ffi::ffi_iasio_vtable::*;
-use crate::ffi::sample_type_mapping::{AsioSpecificError, device_format_matches_asio_sample_type};
+use crate::ffi::sample_type_mapping::{
+    AsioSpecificError, device_format_matches_asio_sample_type, select_asio_buffer_size,
+};
 use crate::rt::rt_callbacks::asio_callbacks_table;
 use crate::rt::rt_context::AsioRtContext;
 use bitmusic_engine_core::*;
@@ -113,7 +115,9 @@ pub unsafe fn configure_asio_pcm_buffers(
             let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
             for ch in 0..2 {
                 let st = query_ch_sample_type(asio, ch)?;
-                if !device_format_matches_asio_sample_type(fmt, st)? {
+                let ok = device_format_matches_asio_sample_type(fmt, st)
+                    .map_err(|_| OutputError::FormatNotSupported(*fmt))?;
+                if !ok {
                     return Err(OutputError::FormatNotSupported(*fmt));
                 }
             }
@@ -139,9 +143,7 @@ pub unsafe fn configure_asio_pcm_buffers(
             let _ = call_asio_future_io(asio, kAsioSetIoFormat, kASIOPCMFormat);
             return Err(AsioSpecificError::DriverError("getBufferSize failed".into()).into());
         }
-        let def_sz = if is_dsd { 32_768 } else { 1024 };
-        let raw_sz = if pref_s > 0 { pref_s } else { def_sz };
-        let raw_buf_sz = if is_dsd { (raw_sz & !7).max(8) } else { raw_sz };
+        let raw_buf_sz = select_asio_buffer_size(min_s, max_s, pref_s, gran, is_dsd);
         let mut infos = [0, 1].map(|ch| AsioBufferInfo {
             is_input: ASIO_FALSE,
             channel_num: ch,

@@ -148,6 +148,7 @@ fn small_ring_wrap_around_preserves_bit_perfect_md5() {
         backend: BackendKind::File,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
     let cand = negotiate(&src_fmt, &ctx).expect("negotiate")[0];
 

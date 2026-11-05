@@ -38,6 +38,7 @@ const fn excl_ctx() -> NegotiateCtx {
         backend: BackendKind::WasapiExclusive,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: true,
+        device_is_wrapper: false,
     }
 }
 

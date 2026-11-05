@@ -67,6 +67,7 @@ fn verify_caf_lossless_bit_perfect(
         backend: BackendKind::File,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
     let cands = negotiate(&spec.format, &ctx).expect("negotiate caf lossless");
     assert_eq!(cands.len(), 3, "(2|3,x) then (4,32) then (4,24)");
@@ -120,13 +121,8 @@ fn s03_ogg_vorbis_quantizes_to_integer_and_reports_lossy_source() {
     assert_eq!(rep_a.source_format.kind, SourceKind::Lossy);
     assert!(!rep_a.candidate.bit_perfect_possible);
     assert_eq!(rep_a.candidate.format.encoding, Encoding::Pcm);
-    assert_eq!(
-        (
-            rep_a.candidate.format.container_bytes,
-            rep_a.candidate.format.valid_bits
-        ),
-        (4, 32)
-    );
+    let fmt = rep_a.candidate.format;
+    assert_eq!((fmt.container_bytes, fmt.valid_bits), (4, 32));
     let tap_a = rep_a.session.tap.expect("tap vorbis a");
     assert_eq!(tap_a.data_frames, COMMITTED_VORBIS_44100_FRAMES as u64);
 
@@ -147,6 +143,8 @@ fn s03_ogg_vorbis_quantizes_to_integer_and_reports_lossy_source() {
             write_failures: 0,
             padding_violations: 0,
             marker_violations: 0,
+            lossy_transport: false,
+            unverified_asio_wrapper: false,
         });
         assert!(!status.ok);
         assert_eq!(status.reasons, vec![NotBitPerfectReason::LossySource]);

@@ -27,6 +27,7 @@ impl<O: AudioOutput> PlayerCore<O> {
             backend: self.opts.backend,
             dsd_mode: self.opts.dsd_mode,
             dop_enabled_for_device: self.opts.dop_enabled_for_device || dev_dop,
+            device_is_wrapper: self.output.device_is_wrapper(),
         };
         let cands = negotiate(src, &ctx).map_err(|e| OutputError::BackendError(e.to_string()))?;
         let mut last_err = None;
@@ -71,12 +72,8 @@ impl<O: AudioOutput> PlayerCore<O> {
         let caps = self.output.volume_caps();
         self.output.start()?;
         if let Some(t0) = reopen_t0 {
-            let gap_ms = t0.elapsed().as_millis() as u64;
-            let ev = PlayerEvent::FormatReopened {
-                gap_ms,
-                format: cand.format,
-            };
-            self.emit_event(ev);
+            let (gap_ms, format) = (t0.elapsed().as_millis() as u64, cand.format);
+            self.emit_event(PlayerEvent::FormatReopened { gap_ms, format });
         }
         let total_f = dec.total_stream_frames(&cand.format);
         let is_dop = cand.format.encoding == Encoding::Dop && dec.dsd_info().is_some();
@@ -84,6 +81,10 @@ impl<O: AudioOutput> PlayerCore<O> {
         let dfb = self.shared.data_frames.load(Acquire);
         let u = self.shared.underruns.load(Acquire);
         self.boundaries.set_backend(self.opts.backend);
+        self.boundaries.set_device_flags(
+            self.output.lossy_transport(),
+            self.output.device_is_wrapper(),
+        );
         self.boundaries.reset_for_session(dfb, u);
         self.boundaries.record_boundary(TrackBoundary {
             track_id: track.id,
@@ -110,11 +111,8 @@ impl<O: AudioOutput> PlayerCore<O> {
             (s.backend, s.bit_perfect, s.volume_caps) = (self.opts.backend, bp.clone(), caps);
         }
         self.emit_volume_caps_if_changed(caps);
-        let ev = PlayerEvent::TrackChanged {
-            track_id: track.id,
-            index: q_idx,
-        };
-        self.emit_event(ev);
+        let (track_id, index) = (track.id, q_idx);
+        self.emit_event(PlayerEvent::TrackChanged { track_id, index });
         self.emit_bit_perfect_if_changed(bp);
         self.emit_event(PlayerEvent::StateChanged(PlayerState::Playing));
         let (tx, sh) = (self.ctrl_tx.clone(), Arc::clone(&self.shared));
@@ -176,11 +174,8 @@ impl<O: AudioOutput> PlayerCore<O> {
                 .boundaries
                 .track_bit_perfect(next_track.id, &self.shared)
                 .unwrap_or_default();
-            let ev = PlayerEvent::TrackChanged {
-                track_id: next_track.id,
-                index: next_idx,
-            };
-            self.emit_event(ev);
+            let (track_id, index) = (next_track.id, next_idx);
+            self.emit_event(PlayerEvent::TrackChanged { track_id, index });
             self.emit_bit_perfect_if_changed(bp);
             return Ok(());
         }

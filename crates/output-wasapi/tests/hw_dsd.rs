@@ -54,6 +54,7 @@ fn hw_wasapi_exclusive_dop_dsd64_dsd128_dsd256_on_xi1() {
                 backend: BackendKind::WasapiExclusive,
                 dsd_mode: DsdMode::Dop,
                 dop_enabled_for_device: false,
+                device_is_wrapper: false,
             }
         ),
         Err(NegotiateError::DopNotEnabledForDevice)
@@ -72,6 +73,7 @@ fn hw_wasapi_exclusive_dop_dsd64_dsd128_dsd256_on_xi1() {
                 backend: BackendKind::WasapiExclusive,
                 dsd_mode: DsdMode::Dop,
                 dop_enabled_for_device: true,
+                device_is_wrapper: false,
             }
         ),
         Err(NegotiateError::DsdRateRequiresNativeAsio)
@@ -102,6 +104,7 @@ fn hw_wasapi_exclusive_dop_dsd64_dsd128_dsd256_on_xi1() {
             backend: BackendKind::WasapiExclusive,
             dsd_mode: DsdMode::Dop,
             dop_enabled_for_device: true,
+            device_is_wrapper: false,
         };
         let cands = negotiate(&spec.format, &ctx).expect("negotiate DoP");
         let mut out = WasapiExclusiveOutput::new(Some(dev_id.clone()));

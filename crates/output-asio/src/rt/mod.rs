@@ -20,6 +20,7 @@
 //! Runs on the driver callback thread: no allocation, locks, I/O or panics. May use `ffi`.
 
 pub mod channel_interleave;
+pub mod right_aligned_int32_packing;
 pub mod rt_callbacks;
 pub mod rt_context;
 pub mod rt_context_slot;

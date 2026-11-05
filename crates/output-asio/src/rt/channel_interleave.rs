@@ -3,6 +3,10 @@
 //! Zero-allocation stereo de/re-interleaving between the ring's interleaved frames and the
 //! ASIO per-channel double buffers, called once per `bufferSwitch`.
 
+use crate::rt::right_aligned_int32_packing::{
+    deinterleave_right_aligned_i32_stereo, is_right_aligned_32bit_valid_bits,
+    reinterleave_right_aligned_i32_stereo,
+};
 use std::ptr;
 
 /// De-interleaves stereo frames from `interleaved_src` into non-interleaved `ch0_dst` (L)
@@ -57,6 +61,37 @@ pub unsafe fn reinterleave_asio_buffers_to_scratch(
         unsafe {
             ptr::copy_nonoverlapping(ch0_src.add(s), dst_ptr.add(d), cb);
             ptr::copy_nonoverlapping(ch1_src.add(s), dst_ptr.add(d + cb), cb);
+        }
+    }
+}
+
+/// Transfers one PCM/DoP/DSD stereo period between `interleaved_src`, the ASIO channel buffers,
+/// and `verify_dst`, applying arithmetic right-alignment for `ASIOSTInt32LSB16/18/20/24`.
+///
+/// # Safety
+/// `ch0` and `ch1` must each be valid readable/writable pointers for `frames * container_bytes` bytes.
+#[inline]
+pub unsafe fn transfer_period_with_asio_buffers(
+    interleaved_src: &[u8],
+    ch0: *mut u8,
+    ch1: *mut u8,
+    verify_dst: &mut [u8],
+    frames: usize,
+    container_bytes: u8,
+    pcm_valid_bits: Option<u8>,
+) {
+    if container_bytes == 4 && pcm_valid_bits.is_some_and(is_right_aligned_32bit_valid_bits) {
+        let vb = pcm_valid_bits.unwrap_or(32);
+        // SAFETY: `ch0` and `ch1` are valid for `frames * 4` bytes.
+        unsafe {
+            deinterleave_right_aligned_i32_stereo(interleaved_src, ch0, ch1, frames, vb);
+            reinterleave_right_aligned_i32_stereo(ch0, ch1, verify_dst, frames, vb);
+        }
+    } else {
+        // SAFETY: `ch0` and `ch1` are valid for `frames * container_bytes` bytes.
+        unsafe {
+            deinterleave_stereo_to_asio_buffers(interleaved_src, ch0, ch1, frames, container_bytes);
+            reinterleave_asio_buffers_to_scratch(ch0, ch1, verify_dst, frames, container_bytes);
         }
     }
 }

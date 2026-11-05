@@ -38,6 +38,9 @@ pub fn translate_output_error(err: &OutputError) -> String {
         OutputError::DriverResetRequest => {
             "Driver yêu cầu khởi tạo lại (Reset Request).".to_string()
         }
+        OutputError::DriverResetLoop => {
+            "Driver yêu cầu khởi tạo lại liên tục (Reset Loop > 3 lần trong 10 giây); đã dừng phát.".to_string()
+        }
         OutputError::DriverOverload => "Driver báo quá tải luồng thời gian thực.".to_string(),
         OutputError::RtStalled => "Luồng thời gian thực (RT) không phản hồi.".to_string(),
         OutputError::DecodeError(m) => format!("Lỗi giải mã tệp âm thanh: {m}"),

@@ -65,6 +65,8 @@ pub enum OutputError {
     /// Device clock advances but the driver never signals buffer events.
     EventsNotFiring,
     DriverResetRequest,
+    /// The driver requested more than the allowed number of resets in a short window.
+    DriverResetLoop,
     DriverOverload,
     RtStalled,
     DecodeError(String),
@@ -89,6 +91,7 @@ impl fmt::Display for OutputError {
             }
             Self::EventsNotFiring => write!(f, "driver does not signal buffer events"),
             Self::DriverResetRequest => write!(f, "driver requested a reset"),
+            Self::DriverResetLoop => write!(f, "driver keeps requesting resets"),
             Self::DriverOverload => write!(f, "driver reported realtime overload"),
             Self::RtStalled => write!(f, "realtime thread failed to acknowledge within timeout"),
             Self::DecodeError(msg) => write!(f, "decode error: {msg}"),
@@ -125,6 +128,10 @@ pub trait AudioOutput: Send {
     /// `true` when the endpoint re-encodes audio with a lossy wireless codec (Bluetooth), so the
     /// bit-perfect status must report `LossyTransport` even when the device opened exclusively.
     fn lossy_transport(&self) -> bool {
+        false
+    }
+    /// `true` when the device is a known ASIO wrapper; `negotiate` then refuses DSD.
+    fn device_is_wrapper(&self) -> bool {
         false
     }
 }

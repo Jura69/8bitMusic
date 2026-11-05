@@ -3,6 +3,7 @@
 //! Dynamic `AudioOutput` wrapper (`AppAudioOutput`) delegating to WASAPI Exclusive, ASIO, or Null
 //! so a single `Player` (and single `Arc<OutputShared>`) lives across backend/device switches.
 
+use crate::bridge::output_device_enumeration::is_asio_target_wrapper;
 use bitmusic_engine_core::{
     AudioOutput, BackendKind, DeviceFormat, NullOutput, OpenFailure, OpenOptions, OutputError,
     OutputShared, SessionReport, VolumeCaps, VolumeLockReason,
@@ -21,8 +22,9 @@ pub struct OutputTargetConfig {
 
 impl Default for OutputTargetConfig {
     fn default() -> Self {
+        let backend = BackendKind::WasapiExclusive;
         Self {
-            backend: BackendKind::WasapiExclusive,
+            backend,
             device_id: None,
         }
     }
@@ -37,14 +39,14 @@ enum ActiveBackend {
 impl ActiveBackend {
     fn new_for(cfg: &OutputTargetConfig) -> Self {
         match cfg.backend {
-            BackendKind::WasapiExclusive => Self::Wasapi(
-                cfg.device_id.clone(),
-                WasapiExclusiveOutput::new(cfg.device_id.clone()),
-            ),
-            BackendKind::Asio => Self::Asio(
-                cfg.device_id.clone(),
-                Box::new(AsioOutput::new(cfg.device_id.clone())),
-            ),
+            BackendKind::WasapiExclusive => {
+                let id = cfg.device_id.clone();
+                Self::Wasapi(id.clone(), WasapiExclusiveOutput::new(id))
+            }
+            BackendKind::Asio => {
+                let id = cfg.device_id.clone();
+                Self::Asio(id.clone(), Box::new(AsioOutput::new(id)))
+            }
             BackendKind::Null | BackendKind::File => Self::Null(NullOutput::default()),
         }
     }
@@ -155,20 +157,15 @@ impl AudioOutput for AppAudioOutput {
 
     fn volume_caps(&self) -> VolumeCaps {
         let cfg = self.current_target();
+        let locked = |reason| VolumeCaps::Locked { reason };
         match cfg.backend {
             BackendKind::WasapiExclusive => {
                 let _ = ensure_mta();
-                let def = VolumeCaps::Locked {
-                    reason: VolumeLockReason::NoHardwareVolume,
-                };
+                let def = locked(VolumeLockReason::NoHardwareVolume);
                 query_endpoint_volume_caps(cfg.device_id.as_deref()).unwrap_or(def)
             }
-            BackendKind::Asio => VolumeCaps::Locked {
-                reason: VolumeLockReason::AsioNoVolume,
-            },
-            BackendKind::Null | BackendKind::File => VolumeCaps::Locked {
-                reason: VolumeLockReason::NonHardwareBackend,
-            },
+            BackendKind::Asio => locked(VolumeLockReason::AsioNoVolume),
+            BackendKind::Null | BackendKind::File => locked(VolumeLockReason::NonHardwareBackend),
         }
     }
 
@@ -188,5 +185,13 @@ impl AudioOutput for AppAudioOutput {
 
     fn lossy_transport(&self) -> bool {
         matches!(&self.active, ActiveBackend::Wasapi(_, inner) if inner.lossy_transport())
+    }
+
+    fn device_is_wrapper(&self) -> bool {
+        let cfg = self.current_target();
+        if self.active.matches(&cfg) {
+            return matches!(&self.active, ActiveBackend::Asio(_, inner) if inner.device_is_wrapper());
+        }
+        cfg.backend == BackendKind::Asio && is_asio_target_wrapper(cfg.device_id.as_deref())
     }
 }

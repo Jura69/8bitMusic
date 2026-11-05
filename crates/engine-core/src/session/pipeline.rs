@@ -89,6 +89,7 @@ pub(crate) fn select_supported_candidate<O: AudioOutput>(
         backend,
         dsd_mode,
         dop_enabled_for_device: true,
+        device_is_wrapper: false,
     };
     negotiate(src_fmt, &ctx)
         .map_err(|e| OutputError::BackendError(e.to_string()))?

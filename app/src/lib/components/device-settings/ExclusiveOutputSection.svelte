@@ -29,6 +29,7 @@
   }
 
   function requestDopToggle(dev: OutputDeviceDto): void {
+    if (dev.is_wrapper) return
     if (dev.dop_enabled) {
       void playerStore.setDopEnabled(dev.id, false)
     } else {
@@ -39,7 +40,7 @@
   async function confirmDopDialog(dacReportedDsd: boolean): Promise<void> {
     const dev = pendingDopDevice
     pendingDopDevice = null
-    if (!dev) return
+    if (!dev || dev.is_wrapper) return
     await playerStore.setDopEnabled(dev.id, dacReportedDsd)
   }
 </script>
@@ -84,7 +85,7 @@
         <option value="">-- Thiết bị mặc định --</option>
         {#each playerStore.devices as dev (dev.id)}
           <option value={dev.id}>
-            {dev.name} {dev.is_default ? '(Mặc định)' : ''}
+            {dev.name} {dev.is_default ? '(Mặc định)' : ''} {dev.is_wrapper ? '[Wrapper]' : ''}
           </option>
         {/each}
       </select>
@@ -105,7 +106,7 @@
     </div>
   {/if}
 
-  {#if playerStore.backend === 'asio'}
+  {#if playerStore.backend === 'asio' && !selectedDeviceInfo?.is_wrapper}
     <div class="field-row">
       <span class="field-label">Chế độ truyền DSD (ASIO):</span>
       <div class="segmented">
@@ -136,11 +137,18 @@
         <button
           type="button"
           class="btn-secondary"
+          disabled={Boolean(selectedDeviceInfo.is_wrapper)}
           onclick={() => requestDopToggle(selectedDeviceInfo)}
         >
-          {selectedDeviceInfo.dop_enabled ? 'Đang BẬT DoP (Nhấn để tắt)' : 'Đang TẮT DoP (Nhấn để bật)'}
+          {#if selectedDeviceInfo.is_wrapper}
+            DoP bị khóa (ASIO Wrapper)
+          {:else}
+            {selectedDeviceInfo.dop_enabled ? 'Đang BẬT DoP (Nhấn để tắt)' : 'Đang TẮT DoP (Nhấn để bật)'}
+          {/if}
         </button>
-        {#if selectedDeviceInfo.is_known_dop}
+        {#if selectedDeviceInfo.is_wrapper}
+          <span class="wrapper-warn-tag">Driver cầu nối trung gian — không hỗ trợ DSD/DoP</span>
+        {:else if selectedDeviceInfo.is_known_dop}
           <span class="known-dop-tag">Đã xác thực phần cứng (SHANLING ONIX Alpha XI1)</span>
         {/if}
       </div>
@@ -184,5 +192,7 @@
   .dll-info code { font-family: var(--font-mono); color: var(--text-primary); }
   .dop-row { display: flex; align-items: center; gap: 10px; }
   .known-dop-tag { font-family: var(--font-mono); font-size: 11.5px; color: var(--badge-bp-fg); }
+  .wrapper-warn-tag { font-family: var(--font-mono); font-size: 11.5px; color: var(--badge-warn-fg, #e6a817); }
   .btn-secondary { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hairline); border-radius: 4px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+  .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

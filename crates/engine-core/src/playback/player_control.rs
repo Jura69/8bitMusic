@@ -4,6 +4,7 @@ use crate::contract::format::DeviceFormat;
 use crate::contract::output::{AudioOutput, OutputError, VolumeCaps};
 use crate::contract::output_shared::{OutputErrorFlags, OutputShared};
 use crate::playback::decoder_prefetch::DecoderPrefetch;
+use crate::playback::driver_reset_limiter::DriverResetLimiter;
 use crate::playback::play_queue::PlayQueue;
 use crate::playback::player::PlayerOptions;
 use crate::playback::player_snapshot::{BitPerfectStatus, PlayerSharedState, PlayerState};
@@ -33,6 +34,7 @@ pub(crate) struct PlayerCore<O: AudioOutput> {
     pub session_frames_queued: u64,
     pub draining_eof: bool,
     pub consecutive_rt_stalls: u32,
+    pub reset_limiter: DriverResetLimiter,
     pub last_volume_caps: Option<VolumeCaps>,
     pub last_bit_perfect: Option<BitPerfectStatus>,
 }
@@ -133,7 +135,10 @@ impl<O: AudioOutput> PlayerCore<O> {
             }
         } else if (code & OutputErrorFlags::DriverResetRequest) != 0 {
             self.consecutive_rt_stalls = 0;
-            if let Err(e) = self.recover_session() {
+            if !self.reset_limiter.record_reset() {
+                self.shutdown_and_close();
+                self.enter_error_state(OutputError::DriverResetLoop);
+            } else if let Err(e) = self.recover_session() {
                 self.enter_error_state(e);
             }
         }

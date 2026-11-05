@@ -31,12 +31,22 @@ unsafe extern "system" fn f_rel(t: P) -> u32 {
     }
     0
 }
-unsafe extern "system" fn f_init(_t: P, _sys: *mut c_void) -> AsioBool {
+unsafe extern "system" fn f_init(t: P, _sys: *mut c_void) -> AsioBool {
+    // SAFETY: `t` is a live `FakeAsioDriver` (module-level precondition).
+    let drv = unsafe { as_fake(t) };
+    if let Ok(mut ord) = drv.cfg.call_order.lock() {
+        ord.push("init");
+    }
     ASIO_TRUE
 }
-unsafe extern "system" fn f_name(_t: P, n: *mut u8) {
-    // SAFETY: The ASIO host passes a 32-byte name buffer; 15 bytes incl. NUL fit.
-    unsafe { ptr::copy_nonoverlapping(c"FakeAsioDriver".as_ptr().cast(), n, 15) };
+unsafe extern "system" fn f_name(t: P, n: *mut u8) {
+    // SAFETY: The ASIO host passes a 32-byte name buffer; copies up to 31 bytes + NUL.
+    unsafe {
+        let name = as_fake(t).cfg.driver_name.as_bytes();
+        let len = name.len().min(31);
+        ptr::copy_nonoverlapping(name.as_ptr(), n, len);
+        *n.add(len) = 0;
+    }
 }
 unsafe extern "system" fn f_ver(_t: P) -> i32 {
     2
@@ -52,7 +62,18 @@ unsafe extern "system" fn f_ch(_t: P, ins: I, outs: I) -> AsioError {
 }
 unsafe extern "system" fn f_bsz(t: P, a: I, b: I, c: I, d: I) -> AsioError {
     // SAFETY: `t` is a live driver and `a..d` are valid `i32` out-pointers from the host.
-    unsafe { (*a, *b, *c, *d) = (16, 65536, as_fake(t).cfg.preferred_buffer_size, 16) };
+    unsafe {
+        let cfg = &as_fake(t).cfg;
+        if let Ok(mut ord) = cfg.call_order.lock() {
+            ord.push("getBufferSize");
+        }
+        (*a, *b, *c, *d) = (
+            cfg.min_buffer_size,
+            cfg.max_buffer_size,
+            cfg.preferred_buffer_size,
+            cfg.granularity,
+        );
+    }
     ASE_OK
 }
 unsafe extern "system" fn f_can_r(t: P, r: AsioSampleRate) -> AsioError {
@@ -76,7 +97,11 @@ unsafe extern "system" fn f_get_r(t: P, o: *mut AsioSampleRate) -> AsioError {
 }
 unsafe extern "system" fn f_set_r(t: P, r: AsioSampleRate) -> AsioError {
     // SAFETY: `t` is a live `FakeAsioDriver` (module-level precondition).
-    unsafe { as_fake(t) }.current_rate = r;
+    let drv = unsafe { as_fake(t) };
+    if let Ok(mut ord) = drv.cfg.call_order.lock() {
+        ord.push("setSampleRate");
+    }
+    drv.current_rate = r;
     ASE_OK
 }
 unsafe extern "system" fn f_clk(_t: P, _c: *mut c_void, n: I) -> AsioError {

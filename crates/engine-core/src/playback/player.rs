@@ -4,6 +4,7 @@ use crate::contract::format::Encoding;
 use crate::contract::output::{AudioOutput, OutputError, SessionReport};
 use crate::contract::output_shared::OutputShared;
 use crate::playback::decoder_prefetch::DecoderPrefetch;
+use crate::playback::driver_reset_limiter::DriverResetLimiter;
 use crate::playback::play_queue::{PlayQueue, TrackId, TrackRef};
 use crate::playback::player_control::PlayerCore;
 pub use crate::playback::player_snapshot::PlayerOptions;
@@ -65,6 +66,7 @@ impl Player {
             session_frames_queued: 0,
             draining_eof: false,
             consecutive_rt_stalls: 0,
+            reset_limiter: DriverResetLimiter::new(),
             last_volume_caps: None,
             last_bit_perfect: None,
         };
@@ -114,11 +116,8 @@ impl Player {
         self.send(PlayerCommand::Previous)
     }
     pub fn set_dop_enabled(&self, dev: Option<String>, en: bool) -> Result<(), OutputError> {
-        let cmd = PlayerCommand::SetDopEnabled {
-            device_id: dev,
-            enabled: en,
-        };
-        self.send(cmd)
+        let (device_id, enabled) = (dev, en);
+        self.send(PlayerCommand::SetDopEnabled { device_id, enabled })
     }
     pub fn set_hardware_volume(&self, db: f32) -> Result<(), OutputError> {
         self.send(PlayerCommand::SetHardwareVolume { db })

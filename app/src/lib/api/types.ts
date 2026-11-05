@@ -129,6 +129,7 @@ export interface OutputDeviceDto {
   dll_path: string | null
   dop_enabled: boolean
   is_known_dop: boolean
+  is_wrapper?: boolean
 }
 export interface PlayerSnapshotDto {
   state: PlayerTransportState

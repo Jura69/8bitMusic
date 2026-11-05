@@ -8,9 +8,7 @@ use crate::ffi::ffi_iasio_vtable::{
     kAsioLatenciesChanged, kAsioOverload, kAsioResetRequest, kAsioResyncRequest,
     kAsioSelectorSupported, kAsioSupportsTimeInfo,
 };
-use crate::rt::channel_interleave::{
-    deinterleave_stereo_to_asio_buffers, reinterleave_asio_buffers_to_scratch,
-};
+use crate::rt::channel_interleave::transfer_period_with_asio_buffers;
 use crate::rt::rt_context_slot::{ACTIVE_SHARED, ACTIVE_STATE, IN_BUFFER_SWITCH, IN_CALLBACK};
 use bitmusic_engine_core::{DSD_SILENCE_BYTE, Encoding, OutputErrorFlags, RtState};
 use core::ffi::c_void;
@@ -58,7 +56,7 @@ pub(crate) unsafe extern "C" fn rt_buffer_switch(index: i32, _direct_process: As
     }
     // SAFETY: `ptr` is non-null, protected by `IN_CALLBACK > 0`, and exclusively held via
     // `IN_BUFFER_SWITCH`; `ch0`/`ch1` are the driver buffers for `idx`, each valid for
-    // `buffer_size * container_bytes` bytes, as `deinterleave_stereo_to_asio_buffers` requires.
+    // `buffer_size * container_bytes` bytes, as `transfer_period_with_asio_buffers` requires.
     unsafe {
         let ctx = &mut *ptr;
         let idx = index as usize;
@@ -78,6 +76,7 @@ pub(crate) unsafe extern "C" fn rt_buffer_switch(index: i32, _direct_process: As
             let hold = ctx.reader.state() == RtState::Priming
                 && ctx.consumer.slots() < ctx.min_prime_bytes
                 && !ctx.shared.eos.load(Ordering::Acquire);
+            let pcm_vb = (ctx.format.encoding == Encoding::Pcm).then_some(ctx.format.valid_bits);
             match (
                 ctx.interleaved_scratch.get_mut(..n),
                 ctx.verify_scratch.get_mut(..n),
@@ -90,14 +89,11 @@ pub(crate) unsafe extern "C" fn rt_buffer_switch(index: i32, _direct_process: As
                         inter,
                         hold,
                     );
-                    deinterleave_stereo_to_asio_buffers(inter, ch0, ch1, pf, cb);
-                    reinterleave_asio_buffers_to_scratch(ch0, ch1, verify, pf, cb);
+                    transfer_period_with_asio_buffers(inter, ch0, ch1, verify, pf, cb, pcm_vb);
                     ctx.reader
                         .commit_period(verify, sum, &ctx.shared, ctx.tap.as_mut());
                 }
                 _ => {
-                    // Scratch shorter than one period (never allocated that way): play
-                    // encoding silence and raise RtStalled so the control thread stops.
                     let native = ctx.format.encoding == Encoding::NativeDsd;
                     let byte = if native { DSD_SILENCE_BYTE } else { 0 };
                     core::ptr::write_bytes(ch0, byte, pf * cb as usize);
@@ -166,10 +162,11 @@ pub(crate) unsafe extern "C" fn rt_asio_message(
         )),
         kAsioEngineVersion => 2,
         kAsioSupportsTimeInfo => 1,
-        kAsioResetRequest | kAsioBufferSizeChange | kAsioResyncRequest | kAsioLatenciesChanged => {
+        kAsioResetRequest | kAsioBufferSizeChange | kAsioResyncRequest => {
             flag_active_shared(OutputErrorFlags::DriverResetRequest, false);
             1
         }
+        kAsioLatenciesChanged => 1,
         kAsioOverload => {
             flag_active_shared(OutputErrorFlags::DriverOverload, true);
             1

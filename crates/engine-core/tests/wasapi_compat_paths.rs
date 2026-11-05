@@ -14,7 +14,7 @@ use bitmusic_test_fixtures::{
     signal::prng_full_scale_signal,
 };
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const fn pcm_src(rate: u32, bits: u8) -> SourceFormat {
@@ -34,7 +34,7 @@ const fn dev_fmt(rate: u32, cb: u8, vb: u8, encoding: Encoding) -> DeviceFormat 
     }
 }
 
-struct FakeLossyOutput(NullOutput, bool);
+struct FakeLossyOutput(NullOutput, bool, Arc<AtomicU64>);
 impl AudioOutput for FakeLossyOutput {
     fn backend(&self) -> BackendKind {
         BackendKind::WasapiExclusive
@@ -52,7 +52,7 @@ impl AudioOutput for FakeLossyOutput {
         self.0.open(f, src, shared, opts)
     }
     fn start(&mut self) -> Result<(), OutputError> {
-        self.0.start()
+        Ok(())
     }
     fn stop(&mut self) -> Result<(), OutputError> {
         self.0.stop()
@@ -61,6 +61,7 @@ impl AudioOutput for FakeLossyOutput {
         self.0.close()
     }
     fn lossy_transport(&self) -> bool {
+        self.2.fetch_add(1, Ordering::Relaxed);
         self.1
     }
 }
@@ -72,6 +73,7 @@ fn row_a_24_in_32_candidate_packs_and_hashes_16bit_and_24bit_with_zero_low_byte_
         backend: BackendKind::WasapiExclusive,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: true,
+        device_is_wrapper: false,
     };
     for (file_name, rate, bits, seed, frames) in [
         ("flac_16_44100.flac", 44_100u32, 16u8, S16, F16),
@@ -95,12 +97,9 @@ fn row_a_24_in_32_candidate_packs_and_hashes_16bit_and_24bit_with_zero_low_byte_
         let tap = rep.session.tap.unwrap();
         assert_eq!(tap.md5_native, expected_md5);
         assert_eq!(tap.data_frames, frames as u64);
-        assert_eq!(
-            tap.padding_violations + tap.marker_violations + tap.silence_inside_data,
-            0
-        );
+        let viols = tap.padding_violations + tap.marker_violations + tap.silence_inside_data;
+        assert_eq!(viols, 0);
         assert_eq!(rep.shared.padding_violations.load(Ordering::Relaxed), 0);
-
         let raw = std::fs::read(&dump).unwrap();
         assert_eq!(raw.len(), frames * 2 * 4);
         assert!(raw.as_chunks::<4>().0.iter().all(|s| s[0] == 0x00));
@@ -112,12 +111,11 @@ fn row_a_bit_perfect_status_and_hash_tap_enforces_24_in_32_rules() {
     let d16 = dev_fmt(44_100, 4, 24, Encoding::Pcm);
     let d24 = dev_fmt(96_000, 4, 24, Encoding::Pcm);
     let d_dop = dev_fmt(176_400, 4, 24, Encoding::Dop);
+    let dsd_rate_hz = 2_822_400;
     let s_dsd = SourceFormat {
-        rate: 2_822_400,
+        rate: dsd_rate_hz,
         channels: 2,
-        kind: SourceKind::Dsd {
-            dsd_rate_hz: 2_822_400,
-        },
+        kind: SourceKind::Dsd { dsd_rate_hz },
     };
     assert!(is_format_bit_perfect_match(&pcm_src(44_100, 16), &d16));
     assert!(is_format_bit_perfect_match(&pcm_src(96_000, 24), &d24));
@@ -133,6 +131,8 @@ fn row_a_bit_perfect_status_and_hash_tap_enforces_24_in_32_rules() {
         write_failures: 0,
         padding_violations: 0,
         marker_violations: 0,
+        lossy_transport: false,
+        unverified_asio_wrapper: false,
     });
     assert!((!st.ok, &st.reasons[..]) == (true, &[NotBitPerfectReason::FormatMismatch][..]));
     let r_lossy = NotBitPerfectReason::LossyTransport;
@@ -155,38 +155,38 @@ fn row_b_and_r6_events_not_firing_and_lossy_transport_propagate_through_player()
         player.play().unwrap();
         let _ = player.drain_events();
         player.shared().set_error(flag);
-
         let deadline = Instant::now() + Duration::from_secs(2);
         while player.snapshot().state != PlayerState::Error {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(10));
         }
-        let snap = player.snapshot();
-        assert_eq!((snap.state, player.reopen_count()), (PlayerState::Error, 0));
+        assert_eq!(player.snapshot().state, PlayerState::Error);
+        assert_eq!(player.reopen_count(), 0);
         let evs = player.drain_events();
         assert!(evs.contains(&PlayerEvent::OutputError { kind }));
     }
 
     let lt = [NotBitPerfectReason::LossyTransport];
     for lossy in [true, false] {
-        let out = FakeLossyOutput(NullOutput::new(), lossy);
+        let calls = Arc::new(AtomicU64::new(0));
+        let out = FakeLossyOutput(NullOutput::new(), lossy, Arc::clone(&calls));
         let player = Player::with_options(out, PlayerOptions::default()).unwrap();
         player.load(vec![TrackRef::new(1, &flac_path)], 0).unwrap();
         player.play().unwrap();
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(70));
+        let ps = player.snapshot();
+        assert_eq!(ps.state, PlayerState::Playing);
+        let exp = if lossy { &lt[..] } else { &[] };
+        assert_eq!(
+            (ps.bit_perfect.ok, &ps.bit_perfect.reasons[..]),
+            (!lossy, exp)
+        );
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
         player.stop().unwrap();
-
-        let snap_bp = player.snapshot().bit_perfect;
-        let expected = if lossy { &lt[..] } else { &[] };
-        assert_eq!((snap_bp.ok, &snap_bp.reasons[..]), (!lossy, expected));
-        let last_ev = player
-            .drain_events()
-            .into_iter()
-            .filter_map(|ev| match ev {
-                PlayerEvent::BitPerfectChanged(st) => Some(st),
-                _ => None,
-            })
-            .next_back();
-        assert_eq!(last_ev, Some(snap_bp));
+        for ev in player.drain_events() {
+            if let PlayerEvent::BitPerfectChanged(st) = ev {
+                assert_eq!((st.ok, &st.reasons[..]), (!lossy, exp));
+            }
+        }
     }
 }

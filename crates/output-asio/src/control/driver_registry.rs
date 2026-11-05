@@ -2,6 +2,9 @@
 
 //! Windows Registry enumeration for ASIO drivers (`HKLM\SOFTWARE\ASIO`) and HKCU COM hijack guard.
 
+pub use crate::control::asio_wrapper_detection::{
+    KNOWN_ASIO_WRAPPER_PATTERNS, is_asio_wrapper_driver,
+};
 pub use crate::ffi::sample_type_mapping::AsioSpecificError;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
@@ -21,12 +24,18 @@ pub struct AsioDriverInfo {
 impl AsioDriverInfo {
     #[must_use]
     pub fn fake() -> Self {
+        let (name, clsid, dll_path) = ("FakeAsioDriver".into(), String::new(), String::new());
         Self {
-            name: "FakeAsioDriver".into(),
-            clsid: String::new(),
+            name,
+            clsid,
             guid: GUID::zeroed(),
-            dll_path: String::new(),
+            dll_path,
         }
+    }
+
+    #[must_use]
+    pub fn is_wrapper(&self) -> bool {
+        is_asio_wrapper_driver(&self.name)
     }
 }
 
@@ -88,17 +97,10 @@ fn read_reg_string(hkey: HKEY, value_name: Option<&str>) -> Option<String> {
     }
     let mut buf = vec![0u16; (byte_len as usize).div_ceil(2) + 1];
     let mut actual = (buf.len() * 2) as u32;
+    let out_buf = Some(buf.as_mut_ptr().cast());
     // SAFETY: `buf` is sized for `actual` bytes; `RegQueryValueExW` writes UTF-16 data.
-    if unsafe {
-        RegQueryValueExW(
-            hkey,
-            ptr,
-            None,
-            None,
-            Some(buf.as_mut_ptr().cast()),
-            Some(&mut actual),
-        )
-    } != ERROR_SUCCESS
+    if unsafe { RegQueryValueExW(hkey, ptr, None, None, out_buf, Some(&mut actual)) }
+        != ERROR_SUCCESS
     {
         return None;
     }
@@ -112,10 +114,8 @@ fn read_reg_string(hkey: HKEY, value_name: Option<&str>) -> Option<String> {
 pub fn verify_clsid_not_overridden(clsid: &str) -> Result<GUID, AsioSpecificError> {
     let (guid, canonical) = parse_braced_guid(clsid)
         .ok_or_else(|| AsioSpecificError::DriverError(format!("invalid CLSID: {clsid}")))?;
-    if let Some(k) = open_reg_key(
-        HKEY_CURRENT_USER,
-        &format!("Software\\Classes\\CLSID\\{canonical}"),
-    ) {
+    let subkey = format!("Software\\Classes\\CLSID\\{canonical}");
+    if let Some(k) = open_reg_key(HKEY_CURRENT_USER, &subkey) {
         close_reg_key(k);
         return Err(AsioSpecificError::DriverRegistrationOverridden { clsid: canonical });
     }
@@ -131,19 +131,10 @@ pub fn list_asio_drivers() -> Vec<AsioDriverInfo> {
     let (mut drivers, mut idx) = (Vec::new(), 0u32);
     loop {
         let (mut name_buf, mut len) = ([0u16; 256], 256u32);
+        let out_name = Some(PWSTR(name_buf.as_mut_ptr()));
         // SAFETY: `asio_key` is open and `name_buf` holds `len` UTF-16 code units.
-        let st = unsafe {
-            RegEnumKeyExW(
-                asio_key,
-                idx,
-                Some(PWSTR(name_buf.as_mut_ptr())),
-                &mut len,
-                None,
-                None,
-                None,
-                None,
-            )
-        };
+        let st =
+            unsafe { RegEnumKeyExW(asio_key, idx, out_name, &mut len, None, None, None, None) };
         if st != ERROR_SUCCESS {
             break;
         }

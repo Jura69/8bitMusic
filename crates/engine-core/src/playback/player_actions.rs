@@ -17,6 +17,7 @@ impl<O: AudioOutput> PlayerCore<O> {
         match cmd {
             PlayerCommand::Load { queue, start_index } => {
                 self.handle_stop()?;
+                self.reset_limiter.clear();
                 self.boundaries.clear_all();
                 self.sync_shared_boundaries();
                 self.last_bit_perfect = None;
@@ -26,11 +27,8 @@ impl<O: AudioOutput> PlayerCore<O> {
                         (s.track_id, s.position_ms, s.duration_ms) = (Some(tid), 0, 0);
                         s.bit_perfect = BitPerfectStatus::default();
                     }
-                    let ev = PlayerEvent::TrackChanged {
-                        track_id: tid,
-                        index: idx,
-                    };
-                    self.emit_event(ev);
+                    let (track_id, index) = (tid, idx);
+                    self.emit_event(PlayerEvent::TrackChanged { track_id, index });
                 }
                 Ok(())
             }
@@ -45,6 +43,7 @@ impl<O: AudioOutput> PlayerCore<O> {
                 let track = track_ref.clone();
                 self.shutdown_and_close();
                 self.consecutive_rt_stalls = 0;
+                self.reset_limiter.clear();
                 self.start_track_in_new_session(idx, track, None, 0, None)
             }
             PlayerCommand::Pause => self.set_paused(true),
@@ -58,6 +57,7 @@ impl<O: AudioOutput> PlayerCore<O> {
                 device_id,
                 dsd_mode,
             } => {
+                self.reset_limiter.clear();
                 self.opts.dop_enabled_for_device =
                     device_id.as_deref().is_some_and(is_known_dop_device);
                 (self.opts.backend, self.opts.device_id, self.opts.dsd_mode) =

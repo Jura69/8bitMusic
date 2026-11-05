@@ -4,6 +4,7 @@
 //! backend/device selection (`WASAPI Exclusive` / `ASIO`), DSD mode, and per-device DoP opt-in.
 
 use crate::bridge::engine_bridge::EngineHandle;
+use crate::bridge::output_device_enumeration::is_wrapper_device_id;
 use crate::commands::library_commands::run_blocking;
 use crate::settings::app_settings::{AppSettings, BackendChoice, DsdModeChoice};
 use crate::wire::dto::OutputDeviceDto;
@@ -30,6 +31,12 @@ pub fn core_output_set_dop_enabled(
     device_id: &str,
     enabled: bool,
 ) -> Result<AppSettings, String> {
+    if enabled && is_wrapper_device_id(device_id) {
+        return Err(
+            "Không thể bật DoP trên driver cầu nối ASIO (wrapper) để bảo vệ thính giác."
+                .to_string(),
+        );
+    }
     engine.set_dop_enabled(device_id, enabled)
 }
 
@@ -70,4 +77,27 @@ pub async fn output_set_dop_enabled(
 #[tauri::command]
 pub fn output_settings(engine: State<'_, EngineHandle>) -> Result<AppSettings, String> {
     Ok(core_output_settings(engine.inner()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_set_dop_enabled_rejects_asio_wrapper_devices() {
+        let dir = std::env::temp_dir().join("bitmusic_p6_dop_wrapper_cmd_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let engine = EngineHandle::new(dir.join("settings.json")).expect("init engine");
+
+        for wrapper in ["ASIO4ALL v2", "FlexASIO", "Realtek ASIO"] {
+            let err = core_output_set_dop_enabled(&engine, wrapper, true).unwrap_err();
+            assert!(err.contains("wrapper"), "unexpected err: {err}");
+            assert!(!engine.settings().is_dop_enabled_for(Some(wrapper)));
+            assert!(core_output_set_dop_enabled(&engine, wrapper, false).is_ok());
+        }
+        let ok = core_output_set_dop_enabled(&engine, "ONIX_XI1 ASIO", true).expect("xi1 dop");
+        assert!(ok.is_dop_enabled_for(Some("ONIX_XI1 ASIO")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

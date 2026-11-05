@@ -76,6 +76,7 @@ fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
             backend: BackendKind::Asio,
             dsd_mode: DsdMode::Native,
             dop_enabled_for_device: true,
+            device_is_wrapper: false,
         };
         let cands = negotiate(&spec.format, &ctx).unwrap();
         let mut out = AsioOutput::for_driver(XI1_ASIO_DRIVER);
@@ -116,6 +117,7 @@ fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
             backend: BackendKind::Asio,
             dsd_mode: DsdMode::Dop,
             dop_enabled_for_device: true,
+            device_is_wrapper: false,
         };
         let mut out = AsioOutput::for_driver(XI1_ASIO_DRIVER);
         let cand = negotiate(&spec.format, &ctx)

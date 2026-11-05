@@ -4,6 +4,7 @@
 //! zone.
 
 pub mod decoder_prefetch;
+pub mod driver_reset_limiter;
 pub mod play_queue;
 pub mod player;
 pub(crate) mod player_actions;
@@ -12,3 +13,4 @@ pub(crate) mod player_session;
 pub mod player_snapshot;
 pub(crate) mod player_worker;
 pub mod track_boundaries;
+pub(crate) mod track_boundaries_device_flags;

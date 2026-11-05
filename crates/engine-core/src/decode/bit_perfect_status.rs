@@ -11,6 +11,7 @@ pub enum NotBitPerfectReason {
     NoActiveSession,
     NonExclusiveBackend,
     LossyTransport,
+    UnverifiedAsioWrapper,
     LossySource,
     FloatSource,
     FormatMismatch,
@@ -32,6 +33,7 @@ impl NotBitPerfectReason {
             Self::NoActiveSession => "NO_ACTIVE_SESSION",
             Self::NonExclusiveBackend => "NON_EXCLUSIVE_BACKEND",
             Self::LossyTransport => "LOSSY_TRANSPORT",
+            Self::UnverifiedAsioWrapper => "UNVERIFIED_ASIO_WRAPPER",
             Self::LossySource => "LOSSY_SOURCE",
             Self::FloatSource => "FLOAT_SOURCE",
             Self::FormatMismatch => "FORMAT_MISMATCH",
@@ -104,6 +106,8 @@ pub struct BitPerfectInput {
     pub write_failures: u64,
     pub padding_violations: u64,
     pub marker_violations: u64,
+    pub lossy_transport: bool,
+    pub unverified_asio_wrapper: bool,
 }
 
 /// Returns `true` if `dev` preserves all bits of `src` without resampling or truncation.
@@ -156,6 +160,12 @@ pub fn evaluate_bit_perfect_status(input: &BitPerfectInput) -> BitPerfectStatus 
     if matches!(input.backend, BackendKind::File | BackendKind::Null) {
         r.push(NotBitPerfectReason::NonExclusiveBackend);
     }
+    if input.lossy_transport {
+        r.push(NotBitPerfectReason::LossyTransport);
+    }
+    if input.unverified_asio_wrapper {
+        r.push(NotBitPerfectReason::UnverifiedAsioWrapper);
+    }
     match src.kind {
         SourceKind::Lossy => r.push(NotBitPerfectReason::LossySource),
         SourceKind::Float { .. } => r.push(NotBitPerfectReason::FloatSource),
@@ -164,30 +174,20 @@ pub fn evaluate_bit_perfect_status(input: &BitPerfectInput) -> BitPerfectStatus 
     if !is_format_bit_perfect_match(&src, &dev) {
         r.push(NotBitPerfectReason::FormatMismatch);
     }
-    if input.track_underruns > 0 {
-        r.push(NotBitPerfectReason::Underrun {
-            count: input.track_underruns,
-        });
+    if let count @ 1.. = input.track_underruns {
+        r.push(NotBitPerfectReason::Underrun { count });
     }
-    if input.silence_inside_data > 0 {
-        r.push(NotBitPerfectReason::SilenceInsideData {
-            frames: input.silence_inside_data,
-        });
+    if let frames @ 1.. = input.silence_inside_data {
+        r.push(NotBitPerfectReason::SilenceInsideData { frames });
     }
-    if input.write_failures > 0 {
-        r.push(NotBitPerfectReason::WriteFailures {
-            count: input.write_failures,
-        });
+    if let count @ 1.. = input.write_failures {
+        r.push(NotBitPerfectReason::WriteFailures { count });
     }
-    if input.padding_violations > 0 {
-        r.push(NotBitPerfectReason::PaddingViolation {
-            count: input.padding_violations,
-        });
+    if let count @ 1.. = input.padding_violations {
+        r.push(NotBitPerfectReason::PaddingViolation { count });
     }
-    if input.marker_violations > 0 {
-        r.push(NotBitPerfectReason::DopMarkerViolation {
-            count: input.marker_violations,
-        });
+    if let count @ 1.. = input.marker_violations {
+        r.push(NotBitPerfectReason::DopMarkerViolation { count });
     }
     BitPerfectStatus::from_reasons(r)
 }

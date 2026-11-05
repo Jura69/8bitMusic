@@ -136,6 +136,7 @@ pub fn cmd_play(
         backend: BackendKind::WasapiExclusive,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: dop_ok,
+        device_is_wrapper: false,
     };
     let cands = negotiate(&loud.measured.format, &ctx).map_err(|e| e.to_string())?;
 

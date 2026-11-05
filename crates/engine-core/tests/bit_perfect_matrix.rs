@@ -13,6 +13,15 @@ use bitmusic_test_fixtures::{
     prng::compute_native_pcm_md5,
     signal::prng_full_scale_signal,
 };
+
+const fn file_ctx(dop_enabled_for_device: bool) -> NegotiateCtx {
+    NegotiateCtx {
+        backend: BackendKind::File,
+        dsd_mode: DsdMode::Dop,
+        dop_enabled_for_device,
+        device_is_wrapper: false,
+    }
+}
 use std::sync::atomic::Ordering;
 use std::thread;
 
@@ -21,11 +30,7 @@ fn lossless_11_file_matrix_all_valid_containers_match_dual_oracles() {
     let fixtures = lossless_matrix();
     assert_eq!(fixtures.len(), 11);
 
-    let ctx = NegotiateCtx {
-        backend: BackendKind::File,
-        dsd_mode: DsdMode::Dop,
-        dop_enabled_for_device: true,
-    };
+    let ctx = file_ctx(true);
 
     for fix in fixtures {
         let src_fmt = SourceFormat {
@@ -66,11 +71,7 @@ fn lossless_11_file_matrix_all_valid_containers_match_dual_oracles() {
 #[test]
 fn committed_lossless_flac_and_alac_fixtures_match_oracles() {
     let dir = committed_fixtures_dir();
-    let ctx = NegotiateCtx {
-        backend: BackendKind::File,
-        dsd_mode: DsdMode::Dop,
-        dop_enabled_for_device: true,
-    };
+    let ctx = file_ctx(true);
 
     let cases: [(&str, u32, u8, u64, usize, bool); 4] = [
         (
@@ -158,11 +159,7 @@ fn concurrent_16bit_and_24bit_4b32_sessions_20_rounds_no_race() {
         COMMITTED_FLAC_24_96000_FRAMES,
         24,
     );
-    let ctx = NegotiateCtx {
-        backend: BackendKind::File,
-        dsd_mode: DsdMode::Dop,
-        dop_enabled_for_device: false,
-    };
+    let ctx = file_ctx(false);
     let s16 = SourceFormat {
         rate: 44_100,
         channels: 2,

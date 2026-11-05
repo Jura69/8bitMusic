@@ -37,6 +37,7 @@ fn wav_float32_quantizes_to_4b32_and_3b24_with_bit_perfect_false() {
         backend: BackendKind::File,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
     let cands = negotiate(&src_fmt, &ctx).expect("negotiate float32");
     assert_eq!(cands.len(), 2);

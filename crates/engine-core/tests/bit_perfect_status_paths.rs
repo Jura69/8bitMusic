@@ -190,8 +190,10 @@ fn medium_dop_corrupted_marker_and_table_reasons() {
         write_failures: 1,
         padding_violations: 3,
         marker_violations: 4,
+        lossy_transport: false,
+        unverified_asio_wrapper: false,
     });
     assert_eq!(eval.reasons.len(), 6);
-    let code = NotBitPerfectReason::FormatMismatch.code();
-    assert_eq!(code, "FORMAT_MISMATCH");
+    let r = NotBitPerfectReason::FormatMismatch;
+    assert_eq!(r.code(), "FORMAT_MISMATCH");
 }

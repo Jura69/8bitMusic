@@ -16,6 +16,7 @@ fn odd_and_8bit_lossless_matrix_all_valid_containers_match_dual_oracles() {
         backend: BackendKind::File,
         dsd_mode: DsdMode::Dop,
         dop_enabled_for_device: false,
+        device_is_wrapper: false,
     };
 
     for fix in fixtures {
