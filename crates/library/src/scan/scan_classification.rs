@@ -6,6 +6,7 @@ use crate::scan::folder_scanner_db::{ExistingTrackRow, ParseItem};
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, Transaction, params};
 use std::collections::{HashMap, HashSet};
+use std::fs::Metadata;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -18,6 +19,15 @@ pub(crate) struct ClassifiedScan {
     pub to_rest: Vec<i64>,
     pub to_parse: Vec<ParseItem>,
     pub to_backfill: Vec<BackfillItem>,
+    pub to_cover_fail: Vec<(i64, String)>,
+}
+
+pub(crate) fn file_mtime_and_size(meta: &Metadata) -> (i64, i64) {
+    let mt = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+    (mt.map_or(0, |d| d.as_millis() as i64), meta.len() as i64)
 }
 
 pub(crate) fn discover_audio_files(folder_str: &str) -> Vec<ParseItem> {
@@ -27,11 +37,7 @@ pub(crate) fn discover_audio_files(folder_str: &str) -> Vec<ParseItem> {
             && is_supported_audio_file(e.path())
             && let Ok(meta) = e.metadata()
         {
-            let mt = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-            let (mtime, size) = (mt.map_or(0, |d| d.as_millis() as i64), meta.len() as i64);
+            let (mtime, size) = file_mtime_and_size(&meta);
             let p = e.path().to_path_buf();
             discovered.push((p.clone(), p.to_string_lossy().into_owned(), mtime, size));
         }
@@ -53,10 +59,15 @@ pub(crate) fn classify_discovered(
     let mut to_rest = Vec::new();
     let mut to_parse = Vec::new();
     let mut to_backfill = Vec::new();
+    let mut to_cover_fail = Vec::new();
     let mut cover_files_ok: HashMap<String, bool> = HashMap::new();
     for (p, ps, mtime, size) in discovered {
         seen.insert(ps.clone());
-        if journal.contains(&ps) {
+        let in_journal = journal.contains(&ps);
+        let unchanged_present = existing
+            .get(&ps)
+            .is_some_and(|ex| !ex.quarantined && ex.mtime == mtime && ex.size == size);
+        if in_journal && !unchanged_present {
             to_quar.push((ps, mtime, size));
         } else if let Some(ex) = existing.get(&ps) {
             if ex.quarantined {
@@ -66,6 +77,14 @@ pub(crate) fn classify_discovered(
                 let needs_restore = ex.missing || ex.folder_id != Some(folder_id) || ex.external;
                 if needs_restore {
                     to_rest.push(ex.id);
+                }
+                if in_journal {
+                    to_cover_fail.push((ex.id, ps));
+                    if !needs_restore {
+                        rep.skipped_unchanged_count += 1;
+                        *processed += 1;
+                    }
+                    continue;
                 }
                 let files_missing = ex.cover_id.as_ref().is_some_and(|cid| {
                     !*cover_files_ok
@@ -91,6 +110,7 @@ pub(crate) fn classify_discovered(
         to_rest,
         to_parse,
         to_backfill,
+        to_cover_fail,
     }
 }
 

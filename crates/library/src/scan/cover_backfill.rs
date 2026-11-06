@@ -2,7 +2,7 @@
 
 use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
 use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
-use crate::scan::folder_scanner::{BATCH_SIZE, ScanReport};
+use crate::scan::folder_scanner::ScanReport;
 use crate::scan::folder_scanner_db::now_unix_secs;
 use crate::scan::scan_classification::BackfillItem;
 use crate::scan::tag_reader::read_embedded_picture;
@@ -13,6 +13,35 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 type BackfillOutcome = Result<Option<CoverRecord>, Box<dyn std::any::Any + Send>>;
+
+pub(crate) const COVER_JOURNAL_CHUNK: usize = 16;
+
+pub(crate) fn mark_cover_attempt_failed(
+    tx: &Transaction<'_>,
+    track_id: i64,
+    path: &str,
+) -> Result<(), LibraryError> {
+    tx.execute(
+        "UPDATE tracks SET cover_id = NULL, cover_scanned = 1 WHERE id = ?1;",
+        [track_id],
+    )?;
+    tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [path])?;
+    Ok(())
+}
+
+pub(crate) fn mark_interrupted_cover_attempts(
+    conn: &mut Connection,
+    items: &[(i64, String)],
+) -> Result<(), LibraryError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    for (track_id, path) in items {
+        mark_cover_attempt_failed(&tx, *track_id, path)?;
+    }
+    Ok(tx.commit()?)
+}
 
 pub(crate) fn upsert_cover_record(
     tx: &Transaction<'_>,
@@ -73,7 +102,7 @@ pub(crate) fn run_cover_backfill_batches<F: FnMut(usize, usize)>(
     on_progress: &mut F,
 ) -> Result<(), LibraryError> {
     let total = rep.total_files_seen;
-    for chunk in items.chunks(BATCH_SIZE) {
+    for chunk in items.chunks(COVER_JOURNAL_CHUNK) {
         let now = now_unix_secs();
         let jtx = conn.transaction()?;
         for (_, _, ps) in chunk {
@@ -85,17 +114,20 @@ pub(crate) fn run_cover_backfill_batches<F: FnMut(usize, usize)>(
         let outcomes = backfill_chunk_parallel(chunk, ctx, memo);
         let tx = conn.transaction()?;
         for ((track_id, _, ps), outcome) in chunk.iter().zip(outcomes) {
-            if let Ok(cov_opt) = outcome {
-                if let Some(ref cov) = cov_opt {
-                    upsert_cover_record(&tx, cov)?;
+            match outcome {
+                Ok(cov_opt) => {
+                    if let Some(ref cov) = cov_opt {
+                        upsert_cover_record(&tx, cov)?;
+                    }
+                    let cid = cov_opt.as_ref().map(|c| c.id.as_str());
+                    tx.execute(
+                        "UPDATE tracks SET cover_id = ?1, cover_scanned = 1 WHERE id = ?2;",
+                        params![cid, track_id],
+                    )?;
+                    tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [ps])?;
+                    rep.tags_read_count += 1;
                 }
-                let cid = cov_opt.as_ref().map(|c| c.id.as_str());
-                tx.execute(
-                    "UPDATE tracks SET cover_id = ?1, cover_scanned = 1 WHERE id = ?2;",
-                    params![cid, track_id],
-                )?;
-                tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [ps])?;
-                rep.tags_read_count += 1;
+                Err(_) => mark_cover_attempt_failed(&tx, *track_id, ps)?,
             }
             *processed += 1;
         }

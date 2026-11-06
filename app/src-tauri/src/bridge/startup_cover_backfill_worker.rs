@@ -6,9 +6,11 @@ use bitmusic_library::{BATCH_SIZE, CoverContext, backfill_pending_covers};
 use serde_json::json;
 use std::sync::MutexGuard;
 use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime};
 
 pub const LIBRARY_COVERS_UPDATED_EVENT: &str = "library-covers-updated";
+const PAUSE_BETWEEN_BATCHES: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StartupBackfillOutcome {
@@ -52,6 +54,7 @@ where
             break;
         }
         previous_remaining = report.remaining;
+        thread::sleep(PAUSE_BETWEEN_BATCHES);
     }
     if outcome.processed > 0 {
         on_done(outcome.updated_with_cover);

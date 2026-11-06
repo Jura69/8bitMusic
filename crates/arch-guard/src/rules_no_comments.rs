@@ -141,7 +141,10 @@ fn next_item_is_pub_unsafe_fn(rest: &str) -> bool {
     }
     let header = item.split(['{', ';']).next().unwrap_or("");
     let words: Vec<&str> = header.split_whitespace().collect();
-    matches!(words.as_slice(), ["pub", "unsafe", "fn", ..])
+    let Some(kind_at) = words.iter().position(|w| *w == "fn" || *w == "trait") else {
+        return false;
+    };
+    words.first() == Some(&"pub") && words[..kind_at].contains(&"unsafe")
 }
 
 fn has_token(hay: &str, token: &str) -> bool {

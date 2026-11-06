@@ -166,10 +166,10 @@ fn string_literal(b: &[u8], i: usize) -> Option<(usize, usize)> {
 
 fn char_literal_end(b: &[u8], i: usize) -> usize {
     match (b.get(i + 1), b.get(i + 2)) {
-        (Some(b'\\'), _) => b[i + 2..]
-            .iter()
-            .position(|&x| x == b'\'')
-            .map_or(b.len(), |p| i + 3 + p),
+        (Some(b'\\'), _) => b
+            .get(i + 3..)
+            .and_then(|rest| rest.iter().position(|&x| x == b'\''))
+            .map_or(b.len(), |p| i + 4 + p),
         (Some(_), Some(b'\'')) => i + 3,
         _ => {
             let tail = &b[i + 1..b.len().min(i + 6)];

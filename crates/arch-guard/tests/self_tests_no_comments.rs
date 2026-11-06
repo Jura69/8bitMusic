@@ -58,6 +58,7 @@ fn every_comment_form_outside_the_exceptions_is_red() {
         "/// # Safety\n/// caller upholds x\nfn plain() {}\n",
         "/// # Safety\n/// caller upholds x\npub(crate) unsafe fn narrow() {}\n",
         "/// Does a thing.\n///\n/// # Safety\n/// caller upholds x\npub unsafe fn f() {}\n",
+        "const Q: [char; 2] = ['\\'','\"'];\n// hidden after an escaped quote\n",
     ] {
         assert_rust_red(body);
     }
@@ -81,6 +82,9 @@ fn safety_comments_directly_above_unsafe_code_are_green() {
         "// SAFETY: rustfmt split\nlet st =\n    unsafe { f() };\n",
         "// SAFETY: marker\nunsafe impl Send for S {}\n",
         "/// # Safety\n/// `p` must be valid.\n/// Second line.\n#[must_use]\npub unsafe fn f(p: *const u8) -> u8 { 0 }\n",
+        "/// # Safety\n/// caller upholds x\npub const unsafe fn c() -> u8 { 0 }\n",
+        "/// # Safety\n/// caller upholds x\npub unsafe extern \"C\" fn e() {}\n",
+        "/// # Safety\n/// implementors uphold x\npub unsafe trait T {}\n",
     ] {
         assert_rust_green(&format!("{SPDX}{body}"));
     }
@@ -96,6 +100,7 @@ fn comment_markers_inside_literals_and_lifetimes_are_green() {
         "const E: char = '/';\n",
         "fn f<'a>(x: &'a str) -> &'a str { x }\n",
         "const F: &str = \"#[doc = \\\"x\\\"]\";\n",
+        "const Q: [char; 2] = ['\\'','\"'];\n",
     ] {
         assert_rust_green(&format!("{SPDX}{body}"));
     }

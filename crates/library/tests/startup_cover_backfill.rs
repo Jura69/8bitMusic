@@ -57,7 +57,7 @@ fn run(db: &Path, ctx: &CoverContext, max: usize) -> StartupBackfillReport {
 }
 
 #[test]
-fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged() {
+fn v1_upgrade_backfill_covers_present_and_gives_up_interrupted_cover_attempts() {
     let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, db, ctx) = env("v1_upgrade");
     let (png_a, png_b) = (
@@ -70,6 +70,7 @@ fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged(
     let flagged_quarantined = root.join("side").join("quar.wav");
     let imageless = root.join("none").join("n1.wav");
     let journaled = root.join("none").join("jour.wav");
+    let journaled_changed = root.join("none").join("changed.wav");
     let absent = root.join("none").join("gone.wav");
     wav_embedded(&embedded, &png_a);
     for p in [
@@ -78,6 +79,7 @@ fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged(
         &flagged_quarantined,
         &imageless,
         &journaled,
+        &journaled_changed,
     ] {
         wav_plain(p);
     }
@@ -85,7 +87,14 @@ fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged(
     let mut c1 = Connection::open(&db).unwrap();
     migrate_with_list(&mut c1, &db, &MIGRATIONS[..1]).unwrap();
     let fid = add_folder(&c1, &root).unwrap();
-    for p in [&embedded, &sidecar, &imageless, &journaled, &absent] {
+    for p in [
+        &embedded,
+        &sidecar,
+        &imageless,
+        &journaled,
+        &journaled_changed,
+        &absent,
+    ] {
         insert_track(&c1, fid, p, 0, 0);
     }
     insert_track(&c1, fid, &flagged_missing, 1, 0);
@@ -93,7 +102,12 @@ fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged(
     drop(c1);
     let conn = open_and_migrate(&db).unwrap();
     let jsql = "INSERT INTO scan_journal(path, started_at) VALUES (?1, 0);";
-    conn.execute(jsql, [&*journaled.to_string_lossy()]).unwrap();
+    for p in [&journaled, &journaled_changed] {
+        conn.execute(jsql, [&*p.to_string_lossy()]).unwrap();
+    }
+    let csql = "UPDATE tracks SET mtime = 1 WHERE path = ?1;";
+    conn.execute(csql, [&*journaled_changed.to_string_lossy()])
+        .unwrap();
 
     let r1 = run(&db, &ctx, 100);
     let expected = StartupBackfillReport {
@@ -109,15 +123,23 @@ fn v1_upgrade_backfill_covers_present_tracks_and_skips_absent_journaled_flagged(
     assert!(has_all_cover_files(&ctx.covers_dir, &id_a));
     assert!(has_all_cover_files(&ctx.covers_dir, &id_b));
     assert_eq!(cover_state(&conn, &imageless), (1, None));
-    for untouched in [&absent, &journaled, &flagged_missing, &flagged_quarantined] {
+    assert_eq!(cover_state(&conn, &journaled), (1, None));
+    for untouched in [
+        &absent,
+        &journaled_changed,
+        &flagged_missing,
+        &flagged_quarantined,
+    ] {
         assert_eq!(cover_state(&conn, untouched), (0, None));
     }
     let jcheck = "SELECT path FROM scan_journal WHERE path = ?1;";
-    let still_journaled: Option<String> = conn
-        .query_row(jcheck, [&*journaled.to_string_lossy()], |r| r.get(0))
-        .optional()
-        .unwrap();
-    assert!(still_journaled.is_some());
+    let journal_row = |p: &Path| -> Option<String> {
+        conn.query_row(jcheck, [&*p.to_string_lossy()], |r| r.get(0))
+            .optional()
+            .unwrap()
+    };
+    assert!(journal_row(&journaled).is_none());
+    assert!(journal_row(&journaled_changed).is_some());
 
     let r2 = run(&db, &ctx, 100);
     let idle = StartupBackfillReport {

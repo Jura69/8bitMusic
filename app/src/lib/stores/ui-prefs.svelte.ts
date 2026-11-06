@@ -16,6 +16,7 @@ export interface CoverKeyInput {
   altKey: boolean
   metaKey: boolean
   textEntryFocused: boolean
+  dialogOpen: boolean
   activeView: ActiveView
   mode: NowPlayingMode
 }
@@ -61,7 +62,7 @@ export function isTextEntryTarget(target: FocusTargetDescriptor | null): boolean
 }
 
 export function decideCoverModeKey(input: CoverKeyInput): CoverKeyAction {
-  if (input.ctrlKey || input.altKey || input.metaKey || input.textEntryFocused) return 'none'
+  if (input.ctrlKey || input.altKey || input.metaKey || input.textEntryFocused || input.dialogOpen) return 'none'
   if (input.key.toLowerCase() !== 'c') return 'none'
   return input.activeView === 'now_playing' && input.mode === 'cover' ? 'to_console' : 'open_cover'
 }

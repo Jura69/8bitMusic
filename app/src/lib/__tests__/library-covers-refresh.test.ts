@@ -48,6 +48,23 @@ describe('library refresh after startup cover backfill', () => {
     expect(lib.albumDetailTracks).toHaveLength(1)
   })
 
+  it('does not overwrite tracks of an album opened while the refresh was in flight', async () => {
+    const tracksSpy = stubCatalog()
+    const lib = new LibraryStore()
+    lib.activeView = 'album_detail'
+    lib.selectedAlbum = staleAlbum
+    const page = { items: [trackWithCover(1)], total: 1, offset: 0, limit: 500 }
+    tracksSpy.mockImplementation(async (filter) => {
+      if (filter?.album === 'Alb') {
+        lib.selectedAlbum = { album_artist: 'Other', album: 'Opened', year: null, track_count: 0 }
+      }
+      return page
+    })
+    await lib.refreshAfterCoverBackfill()
+    expect(lib.selectedAlbum?.album).toBe('Opened')
+    expect(lib.albumDetailTracks).toEqual([])
+  })
+
   it('only refreshes the catalog in other views and keeps a running scan progress', async () => {
     const tracksSpy = stubCatalog()
     const lib = new LibraryStore()

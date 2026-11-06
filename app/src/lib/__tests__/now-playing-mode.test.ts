@@ -67,6 +67,7 @@ describe('C key decision', () => {
     altKey: false,
     metaKey: false,
     textEntryFocused: false,
+    dialogOpen: false,
     activeView: 'tracks',
     mode: 'console',
   }
@@ -89,6 +90,7 @@ describe('C key decision', () => {
     expect(decideCoverModeKey({ ...base, metaKey: true })).toBe('none')
     expect(decideCoverModeKey({ ...base, key: 'v' })).toBe('none')
     expect(decideCoverModeKey({ ...base, textEntryFocused: true })).toBe('none')
+    expect(decideCoverModeKey({ ...base, dialogOpen: true })).toBe('none')
   })
 
   it('treats text fields as text entry but not buttons, sliders or the cover frame', () => {

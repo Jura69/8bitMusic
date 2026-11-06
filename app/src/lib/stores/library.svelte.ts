@@ -95,10 +95,13 @@ export class LibraryStore {
     const detailVisible = this.activeView === 'album_detail'
       || (this.activeView === 'now_playing' && this.previousView === 'album_detail')
     if (!shown || !detailVisible) return
-    const fresh = this.albums.find((a) => a.album_artist === shown.album_artist && a.album === shown.album)
+    const sameAlbum = (a: AlbumDto | null) => a?.album_artist === shown.album_artist && a?.album === shown.album
+    const fresh = this.albums.find(sameAlbum)
+    if (!sameAlbum(this.selectedAlbum)) return
     if (fresh) this.selectedAlbum = fresh
     try {
-      this.albumDetailTracks = await fetchAllAlbumTracks(fresh ?? shown, CATALOG_PAGE_SIZE)
+      const tracks = await fetchAllAlbumTracks(fresh ?? shown, CATALOG_PAGE_SIZE)
+      if (sameAlbum(this.selectedAlbum)) this.albumDetailTracks = tracks
     } catch (err) {
       this.errorBanner = String(err)
     }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import type { ActiveView } from './lib/api/types'
   import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
@@ -58,8 +58,10 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       libraryStore.activeView = 'tracks'
-      searchInputEl?.focus()
-      searchInputEl?.select()
+      void tick().then(() => {
+        searchInputEl?.focus()
+        searchInputEl?.select()
+      })
       return
     }
     if (e.key === 'Escape') {
@@ -80,6 +82,7 @@
       altKey: e.altKey,
       metaKey: e.metaKey,
       textEntryFocused: e.target instanceof HTMLElement && isTextEntryTarget(e.target),
+      dialogOpen: compatStore.activeIncompat !== null,
       activeView: libraryStore.activeView,
       mode: uiPrefsStore.nowPlayingMode,
     })

@@ -2,12 +2,13 @@
 
 use crate::cover::cover_cache_store::{CoverContext, has_all_cover_files};
 use crate::cover::cover_source_resolver::FolderSidecarMemo;
-use crate::scan::cover_backfill::run_cover_backfill_batches;
+use crate::scan::cover_backfill::{mark_interrupted_cover_attempts, run_cover_backfill_batches};
 use crate::scan::folder_scanner::ScanReport;
-use crate::scan::scan_classification::BackfillItem;
+use crate::scan::scan_classification::{BackfillItem, file_mtime_and_size};
 use crate::store::schema_migrations::{LibraryError, open_connection};
 use rusqlite::Connection;
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,6 +40,25 @@ fn load_candidate_rows(conn: &Connection) -> Result<Vec<CandidateRow>, LibraryEr
         ))
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn resolve_interrupted_cover_attempts(conn: &mut Connection) -> Result<(), LibraryError> {
+    let sql = "SELECT t.id, t.path, t.mtime, t.size FROM tracks t                JOIN scan_journal j ON j.path = t.path                WHERE t.missing = 0 AND t.quarantined = 0;";
+    let rows: Vec<(i64, String, i64, i64)> = {
+        let mut stmt = conn.prepare(sql)?;
+        let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        mapped.collect::<Result<Vec<_>, _>>()?
+    };
+    let unchanged: Vec<(i64, String)> = rows
+        .into_iter()
+        .filter(|(_, path, mtime, size)| {
+            fs::metadata(path)
+                .ok()
+                .is_some_and(|meta| file_mtime_and_size(&meta) == (*mtime, *size))
+        })
+        .map(|(id, path, _, _)| (id, path))
+        .collect();
+    mark_interrupted_cover_attempts(conn, &unchanged)
 }
 
 fn select_pending_candidates(
@@ -90,6 +110,7 @@ pub fn backfill_pending_covers<F: FnMut(usize, usize)>(
     mut on_progress: F,
 ) -> Result<StartupBackfillReport, LibraryError> {
     let mut conn = open_connection(db_path)?;
+    resolve_interrupted_cover_attempts(&mut conn)?;
     let candidates = select_pending_candidates(&conn, ctx)?;
     let pending_total = candidates.present.len();
     let batch = &candidates.present[..pending_total.min(max_items)];

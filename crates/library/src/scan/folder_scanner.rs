@@ -2,7 +2,7 @@
 
 use crate::cover::cover_cache_store::CoverContext;
 use crate::cover::cover_source_resolver::FolderSidecarMemo;
-use crate::scan::cover_backfill::run_cover_backfill_batches;
+use crate::scan::cover_backfill::{mark_interrupted_cover_attempts, run_cover_backfill_batches};
 use crate::scan::folder_scanner_db::*;
 use crate::scan::scan_classification::{
     apply_quarantine_and_restore, classify_discovered, discover_audio_files,
@@ -101,6 +101,7 @@ pub fn scan_folder<F: FnMut(usize, usize)>(
         &mut rep,
         &mut processed,
     );
+    mark_interrupted_cover_attempts(&mut conn, &cls.to_cover_fail)?;
     let backfill_ids: HashSet<i64> = cls.to_backfill.iter().map(|(id, _, _)| *id).collect();
     if apply_quarantine_and_restore(
         &mut conn,
