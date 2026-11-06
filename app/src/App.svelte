@@ -2,6 +2,8 @@
   import { onMount, tick } from 'svelte'
   import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
+  import ArtistDetailView from './lib/components/library-views/ArtistDetailView.svelte'
+  import ArtistGrid from './lib/components/library-views/ArtistGrid.svelte'
   import AppBanners from './lib/components/AppBanners.svelte'
   import EndpointVolumeLockDialog from './lib/components/EndpointVolumeLockDialog.svelte'
   import IncompatibilityDialog from './lib/components/IncompatibilityDialog.svelte'
@@ -68,6 +70,11 @@
       if (libraryStore.activeView === 'album_detail') {
         e.preventDefault()
         libraryStore.closeAlbumDetail()
+        return
+      }
+      if (libraryStore.activeView === 'artist_detail') {
+        e.preventDefault()
+        libraryStore.closeArtistDetail()
         return
       }
       if (libraryStore.activeView === 'now_playing') {
@@ -158,11 +165,13 @@
         {#if libraryStore.activeView === 'tracks'}
           <VirtualTrackTable />
         {:else if libraryStore.activeView === 'albums'}
-          <AlbumGrid mode="albums" />
+          <AlbumGrid />
         {:else if libraryStore.activeView === 'album_detail'}
           <AlbumDetailView />
         {:else if libraryStore.activeView === 'artists'}
-          <AlbumGrid mode="artists" />
+          <ArtistGrid />
+        {:else if libraryStore.activeView === 'artist_detail'}
+          <ArtistDetailView />
         {:else if libraryStore.activeView === 'playlist'}
           <PlaylistEditor />
         {:else if libraryStore.activeView === 'now_playing'}

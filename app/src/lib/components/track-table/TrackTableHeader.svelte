@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI as COPY } from '../../api/copy/library-copy-vi'
   import { libraryStore } from '../../stores/library.svelte'
 
   interface Props {
@@ -13,37 +14,48 @@
   <div class="toolbar-left">
     {#if isSearchMode}
       <span class="toolbar-title">
-        Kết quả tìm kiếm cho "{libraryStore.searchQuery}" ({itemCount} bài)
+        {COPY.searchResultsTitle(libraryStore.searchQuery)}
+        <span class="toolbar-count">{itemCount}</span>
       </span>
     {:else if libraryStore.filter}
       <span class="toolbar-title">
-        Đang lọc: {libraryStore.filter.album ?? libraryStore.filter.artist} ({itemCount} bài)
+        {COPY.filteringTitle(libraryStore.filter.album ?? libraryStore.filter.artist ?? '')}
+        <span class="toolbar-count">{itemCount}</span>
       </span>
       <button
         type="button"
         class="btn-clear-filter"
         onclick={() => void libraryStore.setFilter(null)}
       >
-        Bỏ lọc ✕
+        {COPY.clearFilter}
       </button>
     {:else}
-      <span class="toolbar-title">Toàn bộ bài hát ({itemCount} bài)</span>
+      <span class="toolbar-title">
+        {COPY.tracksTitle}
+        <span class="toolbar-count">{itemCount}</span>
+      </span>
     {/if}
   </div>
 </div>
 
 <div class="table-header" role="row">
   <span class="col-no">#</span>
-  <span class="col-cover" aria-label="Ảnh bìa">BÌA</span>
-  <span class="col-title">TIÊU ĐỀ</span>
-  <span class="col-artist">NGHỆ SĨ</span>
-  <span class="col-album">ALBUM</span>
-  <span class="col-spec">ĐỊNH DẠNG (MEASURED)</span>
-  <span class="col-dur">THỜI GIAN</span>
-  <span class="col-act">THAO TÁC</span>
+  <span class="col-cover">{COPY.colCover}</span>
+  <span class="col-title">{COPY.colTitle}</span>
+  <span class="col-artist">{COPY.colArtist}</span>
+  <span class="col-album">{COPY.colAlbum}</span>
+  <span class="col-spec">{COPY.colFormat}</span>
+  <span class="col-dur">{COPY.colDuration}</span>
+  <span class="col-act"></span>
 </div>
 
 <style>
+  .toolbar-count {
+    margin-left: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
   .table-toolbar {
     display: flex;
     justify-content: space-between;

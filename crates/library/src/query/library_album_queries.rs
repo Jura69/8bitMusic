@@ -12,13 +12,10 @@ pub struct AlbumSummary {
     pub track_count: usize,
     pub cover_id: Option<String>,
     pub dominant_color: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArtistSummary {
-    pub artist: String,
-    pub album_count: usize,
-    pub track_count: usize,
+    pub latest_track_id: i64,
+    pub has_dsd: bool,
+    pub all_lossy: bool,
+    pub hi_res: bool,
 }
 
 pub fn list_albums(
@@ -33,13 +30,14 @@ pub fn list_albums(
             b.max_year,
             b.cnt,
             b.chosen_cover_id,
-            c.dominant_color
+            c.dominant_color,
+            b.latest_id,
+            b.has_dsd,
+            b.any_lossless,
+            b.hi_res
         FROM (
             SELECT
-                a.album_artist,
-                a.album,
-                a.max_year,
-                a.cnt,
+                a.*,
                 (
                     SELECT t2.cover_id
                     FROM tracks t2
@@ -55,7 +53,16 @@ pub fn list_albums(
                     LIMIT 1
                 ) AS chosen_cover_id
             FROM (
-                SELECT album_artist, album, MAX(year) AS max_year, COUNT(*) AS cnt
+                SELECT
+                    album_artist,
+                    album,
+                    MAX(year) AS max_year,
+                    COUNT(*) AS cnt,
+                    MAX(id) AS latest_id,
+                    MAX(dsd_rate IS NOT NULL) AS has_dsd,
+                    MAX(lossless) AS any_lossless,
+                    MAX(lossless = 1 AND dsd_rate IS NULL
+                        AND (COALESCE(effective_bits, bit_depth) >= 24 OR sample_rate > 48000)) AS hi_res
                 FROM tracks
                 WHERE quarantined = 0 AND external = 0
                 GROUP BY album_artist, album
@@ -73,23 +80,10 @@ pub fn list_albums(
             track_count: r.get::<_, i64>(3)?.max(0) as usize,
             cover_id: r.get(4)?,
             dominant_color: r.get(5)?,
-        })
-    })
-}
-
-pub fn list_artists(
-    conn: &Connection,
-    offset: usize,
-    limit: usize,
-) -> Result<Vec<ArtistSummary>, LibraryError> {
-    let sql = "SELECT artist, COUNT(DISTINCT album), COUNT(*) FROM tracks \
-               WHERE quarantined = 0 AND external = 0 \
-               GROUP BY artist ORDER BY artist ASC LIMIT ?1 OFFSET ?2;";
-    query_rows(conn, sql, params![limit as i64, offset as i64], |r| {
-        Ok(ArtistSummary {
-            artist: r.get(0)?,
-            album_count: r.get::<_, i64>(1)?.max(0) as usize,
-            track_count: r.get::<_, i64>(2)?.max(0) as usize,
+            latest_track_id: r.get(6)?,
+            has_dsd: r.get::<_, i64>(7)? != 0,
+            all_lossy: r.get::<_, i64>(8)? == 0,
+            hi_res: r.get::<_, i64>(9)? != 0,
         })
     })
 }

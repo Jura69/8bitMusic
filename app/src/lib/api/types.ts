@@ -2,7 +2,15 @@ export type BackendChoice = 'wasapi_exclusive' | 'asio' | 'null'
 export type EffectiveBackendKind = 'wasapi_exclusive' | 'wasapi_shared' | 'asio' | 'null' | 'file'
 export type DsdModeChoice = 'dop' | 'native'
 export type PlayerTransportState = 'stopped' | 'playing' | 'paused' | 'error'
-export type ActiveView = 'tracks' | 'albums' | 'album_detail' | 'artists' | 'playlist' | 'now_playing' | 'settings'
+export type ActiveView =
+  | 'tracks'
+  | 'albums'
+  | 'album_detail'
+  | 'artists'
+  | 'artist_detail'
+  | 'playlist'
+  | 'now_playing'
+  | 'settings'
 
 export type IncompatKind =
   | 'format_unsupported'
@@ -195,11 +203,17 @@ export interface AlbumDto {
   track_count: number
   cover_id?: string | null
   dominant_color?: string | null
+  latest_track_id?: number
+  has_dsd?: boolean
+  all_lossy?: boolean
+  hi_res?: boolean
 }
 export interface ArtistDto {
   artist: string
   album_count: number
   track_count: number
+  cover_id?: string | null
+  dominant_color?: string | null
 }
 export interface PlaylistDto {
   id: number

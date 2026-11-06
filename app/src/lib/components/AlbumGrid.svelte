@@ -1,68 +1,36 @@
 <script lang="ts">
-  import type { AlbumDto, ArtistDto } from '../api/types'
+  import { sortAndFilterAlbums } from '../api/album-sort-filter'
+  import { LIBRARY_COPY_VI as COPY } from '../api/copy/library-copy-vi'
+  import type { AlbumDto } from '../api/types'
   import { fetchAllAlbumTracks, libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
+  import { uiPrefsStore } from '../stores/ui-prefs.svelte'
   import AlbumCard from './AlbumCard.svelte'
+  import AlbumGridToolbar from './library-views/AlbumGridToolbar.svelte'
+  import LibraryEmptyState from './library-views/LibraryEmptyState.svelte'
 
-  interface Props {
-    mode?: 'albums' | 'artists'
-  }
-
-  let { mode = 'albums' }: Props = $props()
+  const visibleAlbums = $derived(sortAndFilterAlbums(libraryStore.albums, uiPrefsStore.albumSort, uiPrefsStore.albumFilter))
 
   async function playEntireAlbum(album: AlbumDto): Promise<void> {
     const tracks = await fetchAllAlbumTracks(album)
-    const ids = tracks.map((t) => t.id)
-    await playerStore.loadAndPlay(ids, 0)
-  }
-
-  function openAlbumDetail(album: AlbumDto): void {
-    void libraryStore.openAlbumDetail(album)
-  }
-
-  function openArtistTracks(artist: ArtistDto): void {
-    void libraryStore.setFilter({
-      artist: artist.artist,
-    })
+    await playerStore.loadAndPlay(
+      tracks.map((t) => t.id),
+      0,
+    )
   }
 </script>
 
-<section
-  class="catalog-grid-view"
-  aria-label={mode === 'albums' ? 'Lưới Album' : 'Danh sách Nghệ sĩ'}
->
-  {#if mode === 'albums'}
-    <header class="section-header">
-      <h2>ALBUM ({libraryStore.albums.length})</h2>
-    </header>
-    {#if libraryStore.albums.length === 0}
-      <p class="empty-msg">Chưa có album nào trong thư viện.</p>
+<section class="catalog-grid-view" aria-label={COPY.albumsTitle}>
+  {#if libraryStore.albums.length === 0}
+    <LibraryEmptyState message={COPY.emptyAlbums} icon="album" />
+  {:else}
+    <AlbumGridToolbar count={visibleAlbums.length} />
+    {#if visibleAlbums.length === 0}
+      <LibraryEmptyState message={COPY.emptyFiltered} icon="album" onClearFilter={() => uiPrefsStore.setAlbumFilter('all')} />
     {:else}
       <div class="album-grid">
-        {#each libraryStore.albums as album (`${album.album_artist}::${album.album}`)}
-          <AlbumCard {album} onOpen={openAlbumDetail} onPlay={playEntireAlbum} />
-        {/each}
-      </div>
-    {/if}
-  {:else}
-    <header class="section-header">
-      <h2>NGHỆ SĨ ({libraryStore.artists.length})</h2>
-    </header>
-    {#if libraryStore.artists.length === 0}
-      <p class="empty-msg">Chưa có nghệ sĩ nào trong thư viện.</p>
-    {:else}
-      <div class="artist-list">
-        {#each libraryStore.artists as artist (artist.artist)}
-          <button
-            type="button"
-            class="artist-row"
-            onclick={() => openArtistTracks(artist)}
-          >
-            <span class="artist-name">{artist.artist || 'Nghệ sĩ chưa rõ'}</span>
-            <span class="artist-stats">
-              {artist.album_count} album • {artist.track_count} bài hát
-            </span>
-          </button>
+        {#each visibleAlbums as album (`${album.album_artist}::${album.album}`)}
+          <AlbumCard {album} onOpen={(a) => void libraryStore.openAlbumDetail(a)} onPlay={playEntireAlbum} />
         {/each}
       </div>
     {/if}
@@ -77,58 +45,9 @@
     box-sizing: border-box;
   }
 
-  .section-header h2 {
-    font-family: var(--font-display);
-    font-size: 14px;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-    margin: 0 0 14px;
-  }
-
   .album-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(192px, 1fr));
     gap: 14px;
-  }
-
-  .artist-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .artist-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 14px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-hairline);
-    border-radius: 4px;
-    color: var(--text-primary);
-    cursor: pointer;
-    text-align: left;
-    transition: background-color 120ms ease;
-  }
-
-  .artist-row:hover {
-    background: var(--bg-elevated);
-  }
-
-  .artist-row:focus-visible {
-    outline: 2px solid var(--accent-gold);
-    outline-offset: 2px;
-  }
-
-  .artist-stats {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .empty-msg {
-    color: var(--text-secondary);
-    font-size: 13px;
   }
 </style>

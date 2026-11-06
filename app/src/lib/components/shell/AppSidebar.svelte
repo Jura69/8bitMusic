@@ -21,8 +21,8 @@
     <button
       type="button"
       class="nav-btn"
-      class:nav-active={isNavActive(item.id, libraryStore.activeView, libraryStore.previousView)}
-      aria-current={isNavActive(item.id, libraryStore.activeView, libraryStore.previousView) ? 'page' : undefined}
+      class:nav-active={isNavActive(item.id, libraryStore.activeView, libraryStore.albumReturnView)}
+      aria-current={isNavActive(item.id, libraryStore.activeView, libraryStore.albumReturnView) ? 'page' : undefined}
       onclick={() => (libraryStore.activeView = item.id)}
     >
       <Icon name={item.icon} size={15} />

@@ -7,9 +7,13 @@ export function activeDeviceName(devices: readonly OutputDeviceDto[], deviceId: 
 
 export type SidebarNavId = 'tracks' | 'albums' | 'artists'
 
-export function isNavActive(id: SidebarNavId, active: ActiveView, previous: ActiveView): boolean {
+export function isNavActive(id: SidebarNavId, active: ActiveView, albumReturnView: ActiveView): boolean {
   if (active === id) return true
-  if (active === 'album_detail') return id === (previous === 'artists' ? 'artists' : 'albums')
+  if (active === 'artist_detail') return id === 'artists'
+  if (active === 'album_detail') {
+    const fromArtist = albumReturnView === 'artists' || albumReturnView === 'artist_detail'
+    return id === (fromArtist ? 'artists' : 'albums')
+  }
   return false
 }
 

@@ -33,6 +33,14 @@ pub struct AlbumDto {
     pub track_count: usize,
     pub cover_id: Option<String>,
     pub dominant_color: Option<String>,
+    #[serde(default)]
+    pub latest_track_id: i64,
+    #[serde(default)]
+    pub has_dsd: bool,
+    #[serde(default)]
+    pub all_lossy: bool,
+    #[serde(default)]
+    pub hi_res: bool,
 }
 
 impl From<AlbumSummary> for AlbumDto {
@@ -44,6 +52,10 @@ impl From<AlbumSummary> for AlbumDto {
             track_count: a.track_count,
             cover_id: a.cover_id,
             dominant_color: a.dominant_color,
+            latest_track_id: a.latest_track_id,
+            has_dsd: a.has_dsd,
+            all_lossy: a.all_lossy,
+            hi_res: a.hi_res,
         }
     }
 }
@@ -53,6 +65,10 @@ pub struct ArtistDto {
     pub artist: String,
     pub album_count: usize,
     pub track_count: usize,
+    #[serde(default)]
+    pub cover_id: Option<String>,
+    #[serde(default)]
+    pub dominant_color: Option<String>,
 }
 
 impl From<ArtistSummary> for ArtistDto {
@@ -61,6 +77,8 @@ impl From<ArtistSummary> for ArtistDto {
             artist: a.artist,
             album_count: a.album_count,
             track_count: a.track_count,
+            cover_id: a.cover_id,
+            dominant_color: a.dominant_color,
         }
     }
 }

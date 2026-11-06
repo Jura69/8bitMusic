@@ -3,6 +3,7 @@ import {
   apiLibraryQuarantinedTracks, apiLibraryRemoveFolder, apiLibraryRescan,
   apiLibrarySearch, apiLibraryTracks,
 } from '../api/commands'
+import { appearsOnTracks } from '../api/album-sort-filter'
 import type {
   ActiveView, AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto,
   ScanProgressPayload, ScanReportDto, TrackDto, TrackFilterDto,
@@ -24,15 +25,18 @@ export async function fetchAllCatalogPages<T>(
   }
 }
 
-export async function fetchAllAlbumTracks(
-  album: Pick<AlbumDto, 'album_artist' | 'album'>,
-  pageSize = CATALOG_PAGE_SIZE,
-): Promise<TrackDto[]> {
-  const filter: TrackFilterDto = { album_artist: album.album_artist, album: album.album }
+export async function fetchAllTracks(filter: TrackFilterDto, pageSize = CATALOG_PAGE_SIZE): Promise<TrackDto[]> {
   return fetchAllCatalogPages(async (offset, limit) => {
     const page = await apiLibraryTracks(filter, offset, limit)
     return page.items
   }, pageSize)
+}
+
+export async function fetchAllAlbumTracks(
+  album: Pick<AlbumDto, 'album_artist' | 'album'>,
+  pageSize = CATALOG_PAGE_SIZE,
+): Promise<TrackDto[]> {
+  return fetchAllTracks({ album_artist: album.album_artist, album: album.album }, pageSize)
 }
 
 export class LibraryStore {
@@ -44,6 +48,9 @@ export class LibraryStore {
   artists = $state<ArtistDto[]>([])
   quarantined = $state<QuarantinedTrackDto[]>([])
   selectedAlbum = $state<AlbumDto | null>(null)
+  albumReturnView = $state<ActiveView>('albums')
+  selectedArtist = $state<string | null>(null)
+  artistAppearsOn = $state<TrackDto[]>([])
   albumDetailTracks = $state<TrackDto[]>([])
   totalTracks = $state<number>(0)
   loadedTracks = $state<Record<number, TrackDto>>({})
@@ -79,7 +86,9 @@ export class LibraryStore {
   }
 
   async openAlbumDetail(album: AlbumDto): Promise<void> {
-    this.previousView = 'albums'
+    if (this.activeView !== 'album_detail') {
+      this.albumReturnView = this.activeView === 'artist_detail' ? 'artist_detail' : 'albums'
+    }
     this.selectedAlbum = album
     this.albumDetailTracks = []
     this.activeView = 'album_detail'
@@ -109,7 +118,19 @@ export class LibraryStore {
     }
   }
 
-  closeAlbumDetail(): void { this.activeView = 'albums' }
+  closeAlbumDetail(): void { this.activeView = this.albumReturnView }
+  async openArtistDetail(artist: string): Promise<void> {
+    this.selectedArtist = artist
+    this.artistAppearsOn = []
+    this.activeView = 'artist_detail'
+    try {
+      const tracks = await fetchAllTracks({ artist })
+      if (this.selectedArtist === artist) this.artistAppearsOn = appearsOnTracks(tracks, artist)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+  closeArtistDetail(): void { this.activeView = 'artists' }
   openNowPlaying(): void {
     if (this.activeView !== 'now_playing') this.previousView = this.activeView
     this.activeView = 'now_playing'

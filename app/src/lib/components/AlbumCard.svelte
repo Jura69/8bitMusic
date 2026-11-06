@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { COMMON_COPY_VI } from '../api/copy/common-copy-vi'
+  import { LIBRARY_COPY_VI } from '../api/copy/library-copy-vi'
   import type { AlbumDto } from '../api/types'
   import CoverImage from './CoverImage.svelte'
+  import Icon from './ui/Icon.svelte'
 
   interface Props {
     album: AlbumDto
@@ -10,8 +13,8 @@
 
   let { album, onOpen, onPlay }: Props = $props()
 
-  const albumTitle = $derived(album.album || 'Album chưa đặt tên')
-  const artistName = $derived(album.album_artist || 'Nghệ sĩ chưa rõ')
+  const albumTitle = $derived(album.album || COMMON_COPY_VI.untitledAlbum)
+  const artistName = $derived(album.album_artist || COMMON_COPY_VI.unknownArtist)
 
   function handleCardKeydown(e: KeyboardEvent): void {
     if (e.key === 'Enter') {
@@ -35,7 +38,7 @@
   class="album-card"
   role="button"
   tabindex="0"
-  aria-label={`Album ${albumTitle} của ${artistName}, ${album.track_count} bài`}
+  aria-label={LIBRARY_COPY_VI.albumCardAria(albumTitle, artistName, album.track_count)}
   onclick={() => onOpen(album)}
   onkeydown={handleCardKeydown}
 >
@@ -46,17 +49,16 @@
       size="s"
       px={164}
       rounded={4}
-      alt={`Ảnh bìa album ${albumTitle}`}
+      alt={LIBRARY_COPY_VI.coverAlt(albumTitle)}
     />
     <button
       type="button"
       class="album-play-overlay"
       tabindex="-1"
-      aria-label={`Phát album ${albumTitle}`}
-      title={`Phát album ${albumTitle} (Phím Space)`}
+      aria-label={LIBRARY_COPY_VI.playAlbumAria(albumTitle)}
       onclick={handlePlayClick}
     >
-      ▶
+      <Icon name="play" size={18} />
     </button>
   </div>
 
@@ -64,7 +66,7 @@
     <div class="album-name" title={albumTitle}>{albumTitle}</div>
     <div class="album-artist" title={artistName}>{artistName}</div>
     <div class="album-meta">
-      <span>{album.track_count} bài</span>
+      <span>{LIBRARY_COPY_VI.trackCount(album.track_count)}</span>
       {#if album.year}
         <span>• {album.year}</span>
       {/if}

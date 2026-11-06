@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-pub use crate::query::library_album_queries::{
-    AlbumSummary, ArtistSummary, list_albums, list_artists,
-};
+pub use crate::query::library_album_queries::{AlbumSummary, list_albums};
+pub use crate::query::library_artist_queries::{ArtistSummary, list_artists};
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::{Path, PathBuf};
