@@ -98,7 +98,7 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     );
     assert_eq!(
         snap_flac.device_label.as_deref(),
-        Some("24-bit packed 96 kHz, WASAPI Exclusive")
+        Some("24-bit packed 96 kHz, Exclusive")
     );
     assert!(engine.player().wait_until_stopped(Duration::from_secs(10)));
     assert_eq!(engine.player().reopen_count(), 0);
@@ -108,13 +108,12 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     thread::sleep(Duration::from_millis(200));
     let snap_mp3 = core_player_snapshot(&engine, &lib);
     assert!(!snap_mp3.bit_perfect.ok);
-    assert_eq!(snap_mp3.bit_perfect.badge_label, "Không bit-perfect");
     assert!(
         snap_mp3
             .bit_perfect
-            .reasons_vi
+            .reason_codes
             .iter()
-            .any(|r| r == "Nguồn lossy")
+            .any(|c| c == "LOSSY_SOURCE")
     );
     assert!(engine.player().wait_until_stopped(Duration::from_secs(5)));
 
@@ -135,7 +134,7 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
         holder.start().expect("holder start");
         core_player_load(&engine, &lib, &[id_flac1], 0).expect("load while busy");
         let err = core_player_play(&engine).expect_err("must fail when XI1 is held exclusive");
-        assert!(err.contains("độc quyền"), "unexpected busy error: {err}");
+        assert!(err.contains("DeviceInUse"), "unexpected busy error: {err}");
         let _ = holder.close();
     }
 

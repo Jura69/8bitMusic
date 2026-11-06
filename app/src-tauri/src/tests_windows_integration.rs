@@ -87,7 +87,10 @@ fn rows_1_to_5_and_11_open_with_external_quarantine_tokens_ipc_and_assoc() {
 
     let txt = dir.join("note.txt");
     fs::write(&txt, b"not audio").unwrap();
-    assert!(validate_open_paths(&[txt]).notices[0].contains("Định dạng không được hỗ trợ"));
+    assert!(
+        validate_open_paths(&[txt]).notices[0]
+            .contains("App chưa đọc được định dạng của note.txt.")
+    );
     let many: Vec<PathBuf> = (0..505).map(|i| dir.join(format!("{i}.wav"))).collect();
     assert!(validate_open_paths(&many).notices[0].contains(&MAX_OPEN_PATHS_BATCH.to_string()));
     for src in [

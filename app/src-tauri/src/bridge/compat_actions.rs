@@ -2,6 +2,7 @@
 
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::settings::app_settings::AppSettings;
+use crate::wire::output_error_translation::with_error_detail;
 #[cfg(test)]
 use bitmusic_engine_core::OutputError;
 use bitmusic_engine_core::PlayerState;
@@ -32,9 +33,7 @@ impl CompatAction {
             "skip_track" => Ok(Self::SkipTrack),
             "choose_device" => Ok(Self::ChooseDevice),
             "open_sound_settings" => Ok(Self::OpenSoundSettings),
-            other => Err(format!(
-                "Hành động không hợp lệ hoặc không được hỗ trợ: {other}"
-            )),
+            other => Err(with_error_detail("Thao tác này không hợp lệ.", other)),
         }
     }
 }
@@ -47,7 +46,7 @@ fn validate_device_id_chars(id: &str) -> Result<(), String> {
         || id.contains('\\')
         || id.contains('\0')
     {
-        return Err("Định danh thiết bị không hợp lệ.".into());
+        return Err("Không nhận ra thiết bị này.".into());
     }
     Ok(())
 }
@@ -98,7 +97,7 @@ impl EngineHandle {
         let trimmed = device_id.trim();
         validate_device_id_chars(trimmed)?;
         if !self.is_known_enumerated_device(trimmed) {
-            return Err("Thiết bị không nằm trong danh sách vừa liệt kê.".into());
+            return Err("Không còn thấy thiết bị này, hãy làm mới danh sách.".into());
         }
         let _ = self.player.stop();
         self.clear_compat_state();
@@ -123,16 +122,14 @@ impl EngineHandle {
         if let Some(ref id) = clean {
             validate_device_id_chars(id)?;
             if !self.is_known_enumerated_device(id) {
-                return Err("Thiết bị không nằm trong danh sách vừa liệt kê.".into());
+                return Err("Không còn thấy thiết bị này, hãy làm mới danh sách.".into());
             }
         }
         match action {
             CompatAction::UseShared | CompatAction::UseExclusive => {
                 let target_id = clean
                     .or_else(|| self.effective_device_id())
-                    .ok_or_else(|| {
-                        "Không xác định được thiết bị đầu ra để đổi chế độ.".to_string()
-                    })?;
+                    .ok_or_else(|| "Chưa biết đổi chế độ cho thiết bị nào.".to_string())?;
                 let enable_shared = matches!(action, CompatAction::UseShared);
                 self.set_shared_enabled(&target_id, enable_shared)
             }
@@ -166,7 +163,9 @@ impl EngineHandle {
                     Command::new("control.exe")
                         .arg("mmsys.cpl")
                         .spawn()
-                        .map_err(|e| format!("Không mở được Cài đặt Âm thanh Windows: {e}"))?;
+                        .map_err(|e| {
+                            with_error_detail("Không mở được cài đặt âm thanh Windows.", e)
+                        })?;
                 }
                 #[cfg(test)]
                 if !self.is_mock_mode() {

@@ -4,8 +4,7 @@ use crate::wire::spec_formatting::format_rate_khz_short;
 use bitmusic_engine_core::{BackendKind, DeviceFormat, Encoding, NegotiateError, OutputError};
 use serde::{Deserialize, Serialize};
 
-pub const VOLUME_WARNING_VI: &str =
-    "Exclusive bỏ qua âm lượng Windows — kiểm tra âm lượng trên DAC trước khi phát";
+pub const VOLUME_WARNING_VI: &str = "Ở ASIO và Exclusive, volume Windows có thể không hạ được âm lượng nữa — kiểm tra âm lượng DAC trước khi phát";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReconnectPromptDto {
@@ -91,7 +90,7 @@ pub fn map_incompat(
     backend: BackendKind,
     device_id: Option<&str>,
 ) -> Option<IncompatPayload> {
-    let mk = |k: &str, msg: String, det: Vec<String>, acts: &[&str]| {
+    let mk = |k: &str, msg: &str, det: Vec<String>, acts: &[&str]| {
         Some(build_payload(k, msg, det, acts, backend, device_id))
     };
     match err {
@@ -99,7 +98,7 @@ pub fn map_incompat(
             let spec = format_tried_device_spec(fmt);
             mk(
                 "format_unsupported",
-                format!("Thiết bị đầu ra không hỗ trợ định dạng {spec} ở chế độ hiện tại."),
+                "DAC không nhận định dạng bài này ở chế độ hiện tại.",
                 vec![
                     format!("Định dạng đã thử: {spec}"),
                     "HRESULT: 0x88890008 (AUDCLNT_E_UNSUPPORTED_FORMAT)".into(),
@@ -109,31 +108,36 @@ pub fn map_incompat(
         }
         OutputError::ExclusiveDisabled => mk(
             "exclusive_disabled",
-            "Chế độ độc quyền (Exclusive Mode) đang bị tắt trong cài đặt âm thanh Windows cho thiết bị này.".into(),
+            "Windows đang tắt quyền dùng riêng thiết bị này.",
             vec!["HRESULT: 0x8889000E (AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED)".into()],
-            &["open_sound_settings", "use_shared", "retry", "choose_device"],
+            &[
+                "open_sound_settings",
+                "use_shared",
+                "retry",
+                "choose_device",
+            ],
         ),
         OutputError::DeviceInUse => mk(
             "device_busy",
-            "Thiết bị đang bận hoặc bị ứng dụng khác chiếm quyền độc quyền.".into(),
+            "Một app khác đang giữ riêng thiết bị này.",
             vec!["HRESULT: 0x8889000A (AUDCLNT_E_DEVICE_IN_USE)".into()],
             &["retry", "use_shared", "choose_device"],
         ),
         OutputError::DeviceInvalidated => mk(
             "device_lost",
-            "Thiết bị đã ngắt kết nối.".into(),
+            "Thiết bị đã bị rút hoặc tắt.",
             vec!["HRESULT: 0x88890004 (AUDCLNT_E_DEVICE_INVALIDATED)".into()],
             &["choose_device", "retry"],
         ),
         OutputError::EventsNotFiring | OutputError::RtStalled => mk(
             "events_not_firing",
-            "Driver không phát tín hiệu sự kiện bộ đệm (event-driven buffer events not firing).".into(),
+            "Driver nhận lệnh nhưng không phát âm thanh.",
             vec!["Watchdog thời gian thực không nhận được sự kiện bộ đệm.".into()],
             &["use_shared", "retry", "choose_device"],
         ),
         OutputError::AsioFloatOnly => mk(
             "asio_float_only",
-            "Driver ASIO chỉ báo hỗ trợ mẫu số thực (float), vi phạm đường truyền số nguyên bit-perfect.".into(),
+            "Driver ASIO này chỉ nhận số thực, app không phát được.",
             vec![err.to_string()],
             &["choose_device"],
         ),
@@ -141,20 +145,20 @@ pub fn map_incompat(
             NegotiateError::DsdRequiresExclusive | NegotiateError::DopNotEnabledForDevice => {
                 let is_dsd = *neg == NegotiateError::DsdRequiresExclusive;
                 let msg = if is_dsd {
-                    "Nguồn DSD yêu cầu chế độ độc quyền (Exclusive) — không thể phát qua WASAPI Shared hoặc driver trung gian để tránh tiếng ồn trắng."
+                    "Bài DSD chỉ phát được ở ASIO hoặc Exclusive."
                 } else {
-                    "Thiết bị chưa được bật tùy chọn DoP (DSD over PCM) trong cài đặt."
+                    "Thiết bị này chưa bật DoP nên chưa phát được DSD."
                 };
                 let acts: &[&str] = if is_dsd {
                     &["use_exclusive", "skip_track", "choose_device"]
                 } else {
                     &["skip_track", "choose_device"]
                 };
-                mk("dsd_requires_exclusive", msg.into(), vec![neg.to_string()], acts)
+                mk("dsd_requires_exclusive", msg, vec![neg.to_string()], acts)
             }
             _ => mk(
                 "format_unsupported",
-                format!("Không thể thương lượng định dạng đầu ra: {neg}"),
+                "Không tìm được định dạng phù hợp với thiết bị.",
                 vec![neg.to_string()],
                 &["skip_track", "choose_device"],
             ),
@@ -163,7 +167,7 @@ pub fn map_incompat(
             let u = u32::from_ne_bytes(hresult.to_ne_bytes());
             mk(
                 "driver_error",
-                format!("Driver âm thanh từ chối mở luồng (HRESULT 0x{u:08X})."),
+                "Driver âm thanh từ chối mở luồng phát.",
                 vec![format!("HRESULT: 0x{u:08X}")],
                 &["retry", "use_shared", "choose_device"],
             )
@@ -172,13 +176,13 @@ pub fn map_incompat(
         | OutputError::DriverResetLoop
         | OutputError::DriverOverload => mk(
             "driver_error",
-            format!("Lỗi driver hoặc dịch vụ âm thanh: {err}"),
+            "Driver hoặc dịch vụ âm thanh báo lỗi.",
             vec![err.to_string()],
             &["retry", "use_shared", "choose_device"],
         ),
         OutputError::BackendError(m) => mk(
             "driver_error",
-            format!("Lỗi thiết bị đầu ra: {m}"),
+            "Thiết bị âm thanh báo lỗi.",
             vec![m.clone()],
             &["retry", "use_shared", "choose_device"],
         ),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::bridge::dropped_folder_tokens::{DroppedFolderPromptDto, DroppedFolderTokenStore};
+use crate::wire::output_error_translation::{display_file_name, with_error_detail};
 use bitmusic_library::is_supported_audio_file;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -51,9 +52,9 @@ pub struct ValidatedOpenBatch {
 pub fn validate_open_paths(raw_paths: &[PathBuf]) -> ValidatedOpenBatch {
     let mut batch = ValidatedOpenBatch::default();
     let slice = if raw_paths.len() > MAX_OPEN_PATHS_BATCH {
-        batch.notices.push(format!(
-            "Đã giới hạn {MAX_OPEN_PATHS_BATCH} mục mỗi lần mở (nhận {} mục).",
-            raw_paths.len()
+        batch.notices.push(with_error_detail(
+            &format!("Chỉ mở {MAX_OPEN_PATHS_BATCH} mục mỗi lần, phần còn lại bị bỏ qua."),
+            format!("nhận {} mục", raw_paths.len()),
         ));
         &raw_paths[..MAX_OPEN_PATHS_BATCH]
     } else {
@@ -61,9 +62,10 @@ pub fn validate_open_paths(raw_paths: &[PathBuf]) -> ValidatedOpenBatch {
     };
     for raw in slice {
         let Ok(canon_raw) = fs::canonicalize(raw) else {
-            batch
-                .notices
-                .push(format!("Tệp hoặc thư mục không tồn tại: {}", raw.display()));
+            batch.notices.push(with_error_detail(
+                &format!("Không tìm thấy {}.", display_file_name(raw)),
+                raw.display(),
+            ));
             continue;
         };
         let canon = normalize_canonical_path(canon_raw);
@@ -76,9 +78,13 @@ pub fn validate_open_paths(raw_paths: &[PathBuf]) -> ValidatedOpenBatch {
                 batch.audio_files.push(canon);
             }
         } else {
-            batch
-                .notices
-                .push(format!("Định dạng không được hỗ trợ: {}", canon.display()));
+            batch.notices.push(with_error_detail(
+                &format!(
+                    "App chưa đọc được định dạng của {}.",
+                    display_file_name(&canon)
+                ),
+                canon.display(),
+            ));
         }
     }
     batch
@@ -145,7 +151,7 @@ impl OpenRequestState {
             return true;
         }
         if self.tx.try_send(batch).is_err() {
-            self.push_notice("Hàng đợi mở tệp đang bận, vui lòng thử lại.".to_string());
+            self.push_notice("App đang mở tệp khác, hãy thử lại sau giây lát.".to_string());
             return false;
         }
         true

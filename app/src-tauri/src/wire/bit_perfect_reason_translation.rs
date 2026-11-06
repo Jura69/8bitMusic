@@ -5,41 +5,39 @@ use bitmusic_engine_core::NotBitPerfectReason;
 #[must_use]
 pub fn translate_bit_perfect_reason(reason: &NotBitPerfectReason) -> String {
     match *reason {
-        NotBitPerfectReason::NoActiveSession => "Chưa có phiên phát đang hoạt động".to_string(),
-        NotBitPerfectReason::NonExclusiveBackend => {
-            "Backend đầu ra không ở chế độ độc quyền (Exclusive)".to_string()
-        }
+        NotBitPerfectReason::NoActiveSession => "Chưa phát bài nào".to_string(),
+        NotBitPerfectReason::NonExclusiveBackend => "Đang ở chế độ chia sẻ (Shared)".to_string(),
         NotBitPerfectReason::LossyTransport => {
-            "Đường truyền Bluetooth mã hóa lại âm thanh bằng codec nén mất dữ liệu (SBC/AAC/LDAC/LC3)".to_string()
+            "Bluetooth nén lại âm thanh trước khi phát".to_string()
         }
         NotBitPerfectReason::UnverifiedAsioWrapper => {
-            "Driver cầu nối trung gian không đảm bảo bit-perfect".to_string()
+            "Driver ASIO trung gian, không đảm bảo Bit-perfect".to_string()
         }
-        NotBitPerfectReason::LossySource => "Nguồn lossy".to_string(),
-        NotBitPerfectReason::FloatSource => "Nguồn PCM số thực (float)".to_string(),
-        NotBitPerfectReason::FormatMismatch => {
-            "Định dạng thiết bị không khớp bit-perfect với nguồn".to_string()
+        NotBitPerfectReason::LossySource => "File nén mất dữ liệu (như MP3, AAC)".to_string(),
+        NotBitPerfectReason::FloatSource => {
+            "File dạng số thực (float), app phải đổi trước khi gửi".to_string()
         }
+        NotBitPerfectReason::FormatMismatch => "DAC đang chạy định dạng khác với file".to_string(),
         NotBitPerfectReason::Underrun { count } => {
-            format!("Xảy ra hụt bộ đệm (underrun): {count} lần")
+            format!("Âm thanh bị ngắt quãng {count} lần")
         }
         NotBitPerfectReason::SilenceInsideData { frames } => {
-            format!("Chèn {frames} frame im lặng giữa luồng dữ liệu")
+            format!("Có khoảng lặng chen giữa bài ({frames} mẫu)")
         }
         NotBitPerfectReason::WriteFailures { count } => {
-            format!("Lỗi ghi dữ liệu xuống thiết bị ({count} lần)")
+            format!("Gửi dữ liệu tới DAC bị lỗi {count} lần")
         }
         NotBitPerfectReason::PaddingViolation { count } => {
-            format!("Vi phạm byte đệm 0 trong khung mẫu ({count} mẫu)")
+            format!("Dữ liệu gửi tới DAC bị sai ({count} mẫu)")
         }
         NotBitPerfectReason::DopMarkerViolation { count } => {
-            format!("Vi phạm chuỗi marker DoP 0x05/0xFA ({count} khung)")
+            format!("{count} khung DSD (DoP) bị sai, DAC có thể phát tiếng ồn")
         }
         NotBitPerfectReason::EndpointVolumeAltered => {
-            "Volume Windows đã giảm tín hiệu (không ở 100%) trong bài này".to_string()
+            "Volume Windows dưới 100% đã làm giảm tín hiệu".to_string()
         }
         NotBitPerfectReason::EndpointVolumeUnverified => {
-            "Chưa xác minh được volume Windows của thiết bị".to_string()
+            "Chưa đọc được volume Windows của thiết bị".to_string()
         }
     }
 }

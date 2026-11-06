@@ -96,7 +96,7 @@ impl DroppedFolderTokenStore {
         guard
             .remove(&token)
             .map(|e| e.folder_path)
-            .ok_or_else(|| "Thẻ xác nhận thư mục đã hết hạn hoặc không hợp lệ.".to_string())
+            .ok_or_else(|| "Yêu cầu thêm thư mục đã hết hạn, hãy thả thư mục lại.".to_string())
     }
 
     pub fn dismiss(&self, token: u64) -> bool {

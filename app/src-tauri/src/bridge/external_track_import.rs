@@ -4,6 +4,7 @@ use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::open_requests::{OpenRequestState, ValidatedOpenBatch, validate_open_paths};
 use crate::bridge::queue_persistence::{persist_queue_snapshot, restore_queue_on_startup};
+use crate::wire::output_error_translation::{display_file_name, with_error_detail};
 use bitmusic_engine_core::{TrackId, TrackRef};
 use bitmusic_library::{CoverContext, PersistedQueueItem, import_external_files};
 use serde_json::json;
@@ -35,10 +36,16 @@ pub fn process_open_batch(
         lib.with_conn(|conn| import_external_files(conn, &batch.audio_files, cover_ctx))?
     };
     for q in &rep.skipped_quarantined {
-        open_state.push_notice(format!("Đã bỏ qua tệp bị cách ly: {}", q.display()));
+        open_state.push_notice(with_error_detail(
+            &format!("Đã bỏ qua tệp không đọc được: {}", display_file_name(q)),
+            q.display(),
+        ));
     }
     for (p, err) in &rep.failed {
-        open_state.push_notice(format!("Không thể đọc tệp {}: {err}", p.display()));
+        open_state.push_notice(with_error_detail(
+            &format!("Không đọc được tệp {}.", display_file_name(p)),
+            format!("{}: {err}", p.display()),
+        ));
     }
     if rep.imported.is_empty() {
         return Ok(Vec::new());

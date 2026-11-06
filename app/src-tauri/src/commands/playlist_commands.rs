@@ -38,7 +38,7 @@ pub fn core_playlist_rename(
 ) -> Result<(), String> {
     let trimmed = new_name.trim();
     if trimmed.is_empty() {
-        return Err("Tên playlist mới không được để trống.".to_string());
+        return Err("Tên playlist không được để trống.".to_string());
     }
     lib.with_conn(|c| rename_playlist(c, playlist_id, trimmed))
 }

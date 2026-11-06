@@ -155,7 +155,7 @@ impl EngineHandle {
         if let Some(ref id) = clean
             && !self.is_known_enumerated_device(id)
         {
-            return Err("Thiết bị không nằm trong danh sách vừa liệt kê.".into());
+            return Err("Không còn thấy thiết bị này, hãy làm mới danh sách.".into());
         }
         let _ = self.player.stop();
         self.clear_compat_state();

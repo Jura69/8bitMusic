@@ -39,7 +39,7 @@ fn spec_and_device_labels_and_vietnamese_reasons_match_guidelines() {
     };
     assert_eq!(
         format_spec_mismatch(&mm),
-        "Header khai báo 20-bit, dữ liệu dùng 24-bit"
+        "File ghi 20-bit nhưng dữ liệu thật là 24-bit"
     );
     let mk_dev = |rate, container_bytes, valid_bits, encoding| DeviceFormat {
         rate,
@@ -51,7 +51,7 @@ fn spec_and_device_labels_and_vietnamese_reasons_match_guidelines() {
     let dev_w = mk_dev(96_000, 3, 24, Encoding::Pcm);
     let dev_a = mk_dev(5_644_800, 1, 8, Encoding::NativeDsd);
     let lbl_w = format_device_label(&dev_w, BackendKind::WasapiExclusive);
-    assert_eq!(lbl_w, "24-bit packed 96 kHz, WASAPI Exclusive");
+    assert_eq!(lbl_w, "24-bit packed 96 kHz, Exclusive");
     assert_eq!(
         format_device_label(&dev_a, BackendKind::Asio),
         "DSD128 Native, ASIO"
@@ -59,16 +59,16 @@ fn spec_and_device_labels_and_vietnamese_reasons_match_guidelines() {
     let r_under = translate_bit_perfect_reason(&NotBitPerfectReason::Underrun { count: 3 });
     assert_eq!(
         translate_bit_perfect_reason(&NotBitPerfectReason::LossySource),
-        "Nguồn lossy"
+        "File nén mất dữ liệu (như MP3, AAC)"
     );
     let r_float = translate_bit_perfect_reason(&NotBitPerfectReason::FloatSource);
-    assert_eq!(r_float, "Nguồn PCM số thực (float)");
-    assert!(r_under.contains("Xảy ra hụt bộ đệm (underrun)"));
-    let r_inv = translate_output_error(&OutputError::DeviceInvalidated);
     assert_eq!(
-        r_inv,
-        "Thiết bị âm thanh (DAC) đã bị rút hoặc ngắt kết nối."
+        r_float,
+        "File dạng số thực (float), app phải đổi trước khi gửi"
     );
+    assert_eq!(r_under, "Âm thanh bị ngắt quãng 3 lần");
+    let r_inv = translate_output_error(&OutputError::DeviceInvalidated);
+    assert_eq!(r_inv, "Thiết bị đã bị rút hoặc tắt.\u{1F}DeviceInvalidated");
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn newer_db_version_and_capabilities_allowlist_guard() {
     let mut fatal = None;
     let res = open_startup_handles(db_path, dir.join("settings.json"), |m| fatal = Some(m));
     assert!(res.is_none());
-    let expected_err = "Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục";
+    let expected_err = "Thư viện do bản 8bitMusic mới hơn tạo, hãy cài bản mới.";
     assert!(fatal.unwrap().contains(expected_err));
     let _ = fs::remove_dir_all(&dir);
 

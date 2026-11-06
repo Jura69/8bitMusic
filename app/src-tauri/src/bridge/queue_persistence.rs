@@ -3,6 +3,7 @@
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::open_requests::OpenRequestState;
+use crate::wire::output_error_translation::{display_file_name, with_error_detail};
 use bitmusic_engine_core::{PlayerEvent, PlayerState, TrackId, TrackRef};
 use bitmusic_library::{
     CoverContext, PersistedQueueItem, QueueRestoreOutcome, restore_valid_queue,
@@ -99,9 +100,12 @@ pub fn restore_queue_on_startup(
 ) -> Result<QueueRestoreOutcome, String> {
     let outcome = lib.with_conn(|c| restore_valid_queue(c, cover_ctx))?;
     for missing in &outcome.skipped_missing {
-        let msg = format!(
-            "Đã bỏ qua tệp không còn tồn tại trong hàng đợi: {}",
-            missing.display()
+        let msg = with_error_detail(
+            &format!(
+                "Đã bỏ khỏi hàng đợi tệp không còn trên ổ đĩa: {}",
+                display_file_name(missing)
+            ),
+            missing.display(),
         );
         open_state.push_notice(msg);
     }

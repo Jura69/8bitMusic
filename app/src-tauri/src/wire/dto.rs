@@ -43,7 +43,7 @@ impl From<&BitPerfectStatus> for BitPerfectDto {
             badge_label: if bp.ok {
                 "Bit-perfect".to_string()
             } else {
-                "Không bit-perfect".to_string()
+                "Không Bit-perfect".to_string()
             },
             reasons_vi: bp
                 .reasons
@@ -81,7 +81,7 @@ impl From<&VolumeCaps> for VolumeCapsDto {
                 Self {
                     locked: true,
                     reason_code: Some(code.to_string()),
-                    label_vi: "Volume: khóa 100% — chỉnh trên DAC/amp".to_string(),
+                    label_vi: "Chỉnh âm lượng trên DAC".to_string(),
                     min_db: None,
                     max_db: None,
                     step_db: None,
@@ -94,7 +94,7 @@ impl From<&VolumeCaps> for VolumeCapsDto {
             } => Self {
                 locked: false,
                 reason_code: None,
-                label_vi: "Volume phần cứng DAC".to_string(),
+                label_vi: "Âm lượng DAC".to_string(),
                 min_db: Some(min_db),
                 max_db: Some(max_db),
                 step_db: Some(step_db),

@@ -20,29 +20,24 @@ pub use wire::{
     output_error_translation, spec_formatting,
 };
 
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod tests_compat;
-
-#[cfg(test)]
-mod tests_windows_integration;
-
-#[cfg(test)]
-mod tests_startup_cover_backfill;
-
-#[cfg(test)]
-mod tests_endpoint_volume_guard;
-
-#[cfg(test)]
-mod tests_endpoint_volume_guard_engine;
-
-#[cfg(test)]
-mod tests_reason_code_fixture;
-
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_compat;
+#[cfg(test)]
+mod tests_endpoint_volume_guard;
+#[cfg(test)]
+mod tests_endpoint_volume_guard_engine;
+#[cfg(test)]
+mod tests_error_detail_split;
+#[cfg(test)]
+mod tests_reason_code_fixture;
+#[cfg(test)]
+mod tests_startup_cover_backfill;
+#[cfg(test)]
+mod tests_windows_integration;
 
 use crate::bridge::endpoint_volume_guard::spawn_endpoint_volume_guard;
 use crate::bridge::engine_bridge::EngineHandle;
@@ -90,7 +85,12 @@ fn show_fatal_dialog_and_exit(app: &tauri::App, message: String) {
     }
     let handle = app.handle().clone();
     app.dialog()
-        .message(message)
+        .message(message.replace(
+            output_error_translation::ERROR_DETAIL_SEPARATOR,
+            "
+
+",
+        ))
         .title("8bitMusic — Lỗi khởi động")
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::Ok)

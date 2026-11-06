@@ -36,8 +36,8 @@ pub fn dsd_tier_name(dsd_rate_hz: u32) -> String {
 #[must_use]
 pub const fn backend_display_name(backend: BackendKind) -> &'static str {
     match backend {
-        BackendKind::WasapiExclusive => "WASAPI Exclusive",
-        BackendKind::WasapiShared => "WASAPI Shared — Không bit-perfect",
+        BackendKind::WasapiExclusive => "Exclusive",
+        BackendKind::WasapiShared => "Shared",
         BackendKind::Asio => "ASIO",
         BackendKind::File => "File",
         BackendKind::Null => "Null",
@@ -104,19 +104,19 @@ pub fn format_measured_spec_label(codec: &str, spec: &MeasuredSpec) -> String {
 pub fn format_spec_mismatch(m: &SpecMismatch) -> String {
     match m.field {
         SpecField::BitsPerSample => format!(
-            "Header khai báo {}-bit, dữ liệu dùng {}-bit",
+            "File ghi {}-bit nhưng dữ liệu thật là {}-bit",
             m.declared, m.measured
         ),
         SpecField::SampleRate => format!(
-            "Header khai báo {} Hz, dữ liệu thực tế {} Hz",
+            "File ghi {} Hz nhưng dữ liệu thật là {} Hz",
             m.declared, m.measured
         ),
         SpecField::Channels => format!(
-            "Header khai báo {} kênh, dữ liệu thực tế {} kênh",
+            "File ghi {} kênh nhưng dữ liệu thật có {} kênh",
             m.declared, m.measured
         ),
         SpecField::TotalFrames => format!(
-            "Header khai báo {} frame, dữ liệu thực tế {} frame",
+            "File ghi {} mẫu nhưng dữ liệu thật có {} mẫu",
             m.declared, m.measured
         ),
     }

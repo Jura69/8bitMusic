@@ -1,63 +1,117 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use bitmusic_engine_core::{NegotiateError, OutputError};
+use std::fmt::Display;
+use std::path::Path;
+
+pub const ERROR_DETAIL_SEPARATOR: char = '\u{1F}';
+
+#[must_use]
+pub fn sanitize_error_detail(detail: &str) -> String {
+    let flat: String = detail
+        .chars()
+        .map(|c| match c {
+            '\r' | '\n' | ERROR_DETAIL_SEPARATOR => ' ',
+            other => other,
+        })
+        .collect();
+    flat.trim().to_string()
+}
+
+#[must_use]
+pub fn with_error_detail(main: &str, detail: impl Display) -> String {
+    let detail = sanitize_error_detail(&detail.to_string());
+    if detail.is_empty() {
+        main.to_string()
+    } else {
+        format!("{main}{ERROR_DETAIL_SEPARATOR}{detail}")
+    }
+}
+
+#[must_use]
+pub fn display_file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
 
 #[must_use]
 pub fn translate_output_error(err: &OutputError) -> String {
     match err {
-        OutputError::NegotiationFailed(NegotiateError::DsdRequiresExclusive) => {
-            "Nguồn DSD yêu cầu chế độ độc quyền (Exclusive) — không thể phát qua WASAPI Shared hoặc driver trung gian.".to_string()
-        }
+        OutputError::NegotiationFailed(NegotiateError::DsdRequiresExclusive) => with_error_detail(
+            "Bài DSD chỉ phát được ở ASIO hoặc Exclusive.",
+            "DsdRequiresExclusive",
+        ),
         OutputError::NegotiationFailed(NegotiateError::DopNotEnabledForDevice) => {
-            "Thiết bị chưa được bật tùy chọn DoP (DSD over PCM) trong cài đặt.".to_string()
-        }
-        OutputError::NegotiationFailed(e) => {
-            format!("Không thể thương lượng định dạng đầu ra: {e}")
-        }
-        OutputError::DeviceInUse => {
-            "Thiết bị đang bị ứng dụng khác giữ độc quyền (DeviceBusy / Exclusive). Không chuyển sang Shared mode.".to_string()
-        }
-        OutputError::ExclusiveDisabled => {
-            "Chế độ độc quyền (Exclusive Mode) bị tắt trong cài đặt Sound của Windows cho thiết bị này.".to_string()
-        }
-        OutputError::ServiceUnavailable => {
-            "Dịch vụ Windows Audio (Audiosrv) hiện không hoạt động.".to_string()
-        }
-        OutputError::DriverRejected { hresult } => {
-            let u = u32::from_ne_bytes(hresult.to_ne_bytes());
-            format!("Driver âm thanh từ chối mở luồng độc quyền (HRESULT 0x{u:08X}).")
-        }
-        OutputError::EventsNotFiring => {
-            "Thiết bị không phát tín hiệu sự kiện bộ đệm (event-driven buffer events not firing).".to_string()
-        }
-        OutputError::DeviceInvalidated => {
-            "Thiết bị âm thanh (DAC) đã bị rút hoặc ngắt kết nối.".to_string()
-        }
-        OutputError::FormatNotSupported(fmt) => {
-            format!(
-                "Thiết bị không hỗ trợ định dạng yêu cầu ({} Hz, {:?}).",
-                fmt.rate, fmt.encoding
+            with_error_detail(
+                "Thiết bị này chưa bật DoP nên chưa phát được DSD.",
+                "DopNotEnabledForDevice",
             )
         }
-        OutputError::VolumeLocked => {
-            "Volume phần cứng khóa ở 100% (0 dB) — chỉnh trên DAC/amp.".to_string()
+        OutputError::NegotiationFailed(e) => {
+            with_error_detail("Không tìm được định dạng phù hợp với thiết bị.", e)
         }
-        OutputError::DriverResetRequest => {
-            "Driver yêu cầu khởi tạo lại (Reset Request).".to_string()
+        OutputError::DeviceInUse => {
+            with_error_detail("Một app khác đang giữ riêng thiết bị này.", "DeviceInUse")
         }
-        OutputError::DriverResetLoop => {
-            "Driver yêu cầu khởi tạo lại liên tục (Reset Loop > 3 lần trong 10 giây); đã dừng phát.".to_string()
+        OutputError::ExclusiveDisabled => with_error_detail(
+            "Windows đang tắt quyền dùng riêng thiết bị này.",
+            "ExclusiveDisabled",
+        ),
+        OutputError::ServiceUnavailable => with_error_detail(
+            "Dịch vụ âm thanh của Windows đang tắt, hãy khởi động lại máy.",
+            "ServiceUnavailable (Audiosrv)",
+        ),
+        OutputError::DriverRejected { hresult } => {
+            let u = u32::from_ne_bytes(hresult.to_ne_bytes());
+            with_error_detail(
+                "Driver âm thanh từ chối mở luồng phát.",
+                format!("HRESULT 0x{u:08X}"),
+            )
         }
-        OutputError::DriverOverload => "Driver báo quá tải luồng thời gian thực.".to_string(),
-        OutputError::RtStalled => "Luồng thời gian thực (RT) không phản hồi.".to_string(),
-        OutputError::AsioFloatOnly => {
-            "Driver ASIO chỉ hỗ trợ mẫu số thực (float), vi phạm đường truyền số nguyên bit-perfect.".to_string()
+        OutputError::EventsNotFiring => with_error_detail(
+            "Driver nhận lệnh nhưng không phát âm thanh.",
+            "EventsNotFiring",
+        ),
+        OutputError::DeviceInvalidated => {
+            with_error_detail("Thiết bị đã bị rút hoặc tắt.", "DeviceInvalidated")
         }
-        OutputError::DecodeError(m) => format!("Lỗi giải mã tệp âm thanh: {m}"),
-        OutputError::DecodePanic(m) => format!("Bộ giải mã gặp lỗi nghiêm trọng: {m}"),
-        OutputError::IoError(m) => format!("Lỗi đọc/ghi tệp âm thanh: {m}"),
-        OutputError::InvalidState(m) => format!("Trạng thái không hợp lệ: {m}"),
-        OutputError::Unsupported => "Định dạng hoặc thao tác không được hỗ trợ.".to_string(),
-        OutputError::BackendError(m) => format!("Lỗi backend âm thanh: {m}"),
+        OutputError::FormatNotSupported(fmt) => with_error_detail(
+            "Thiết bị không nhận định dạng của bài này.",
+            format!("{} Hz, {:?}", fmt.rate, fmt.encoding),
+        ),
+        OutputError::VolumeLocked => with_error_detail("Chỉnh âm lượng trên DAC.", "VolumeLocked"),
+        OutputError::DriverResetRequest => with_error_detail(
+            "Driver vừa đổi cài đặt, app đang mở lại thiết bị.",
+            "DriverResetRequest",
+        ),
+        OutputError::DriverResetLoop => with_error_detail(
+            "Driver liên tục khởi động lại nên app đã dừng phát.",
+            "DriverResetLoop (> 3 lần / 10 giây)",
+        ),
+        OutputError::DriverOverload => with_error_detail(
+            "Driver báo quá tải, thử đóng bớt app nặng.",
+            "DriverOverload",
+        ),
+        OutputError::RtStalled => {
+            with_error_detail("Phát nhạc bị treo, hãy bấm phát lại.", "RtStalled")
+        }
+        OutputError::AsioFloatOnly => with_error_detail(
+            "Driver ASIO này chỉ nhận số thực, app không phát được.",
+            "AsioFloatOnly",
+        ),
+        OutputError::DecodeError(m) | OutputError::DecodePanic(m) => {
+            with_error_detail("Không đọc được file này, có thể file bị hỏng.", m)
+        }
+        OutputError::IoError(m) => {
+            with_error_detail("Không đọc được file, hãy kiểm tra ổ đĩa hoặc thư mục.", m)
+        }
+        OutputError::InvalidState(m) => with_error_detail("Trình phát đang bận, hãy thử lại.", m),
+        OutputError::Unsupported => with_error_detail(
+            "Thao tác hoặc định dạng này chưa được hỗ trợ.",
+            "Unsupported",
+        ),
+        OutputError::BackendError(m) => with_error_detail("Thiết bị âm thanh báo lỗi.", m),
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::wire::dto::{QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto};
+use crate::wire::output_error_translation::with_error_detail;
 use crate::wire::spec_formatting::{format_source_label, format_spec_mismatch};
 use bitmusic_engine_core::{SourceFormat, SpecField, TrackRef, analyze_source};
 use bitmusic_library::{
@@ -56,16 +57,15 @@ pub fn format_library_open_error(err: &LibraryError) -> String {
         LibraryError::DatabaseFromNewerVersion {
             db_version,
             supported_version,
-        } => format!(
-            "Thư viện được tạo bởi bản mới hơn; xem hướng dẫn khôi phục (phiên bản DB: {db_version}, phiên bản hỗ trợ: {supported_version})."
+        } => with_error_detail(
+            "Thư viện do bản 8bitMusic mới hơn tạo, hãy cài bản mới.",
+            format!("phiên bản DB: {db_version}, bản này hỗ trợ: {supported_version}"),
         ),
         LibraryError::Sqlite(msg) => {
-            format!("Không thể mở hoặc nâng cấp cơ sở dữ liệu thư viện (SQLite: {msg}).")
+            with_error_detail("Không mở được thư viện nhạc.", format!("SQLite: {msg}"))
         }
-        LibraryError::Io(msg) => {
-            format!("Lỗi đọc/ghi tệp cơ sở dữ liệu thư viện ({msg}).")
-        }
-        other => format!("Không thể khởi tạo thư viện nhạc: {other}"),
+        LibraryError::Io(msg) => with_error_detail("Không đọc được tệp thư viện nhạc.", msg),
+        other => with_error_detail("Không khởi tạo được thư viện nhạc.", other),
     }
 }
 

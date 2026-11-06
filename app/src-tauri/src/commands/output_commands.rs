@@ -30,8 +30,7 @@ pub fn core_output_set_dop_enabled(
 ) -> Result<AppSettings, String> {
     if enabled && is_wrapper_device_id(device_id) {
         return Err(
-            "Không thể bật DoP trên driver cầu nối ASIO (wrapper) để bảo vệ thính giác."
-                .to_string(),
+            "Không bật được DoP với driver ASIO trung gian, để tránh tiếng ồn.".to_string(),
         );
     }
     engine.set_dop_enabled(device_id, enabled)
@@ -89,7 +88,7 @@ mod tests {
 
         for wrapper in ["ASIO4ALL v2", "FlexASIO", "Realtek ASIO"] {
             let err = core_output_set_dop_enabled(&engine, wrapper, true).unwrap_err();
-            assert!(err.contains("wrapper"), "unexpected err: {err}");
+            assert!(err.contains("trung gian"), "unexpected err: {err}");
             assert!(!engine.settings().is_dop_enabled_for(Some(wrapper)));
             assert!(core_output_set_dop_enabled(&engine, wrapper, false).is_ok());
         }
