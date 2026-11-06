@@ -91,6 +91,8 @@ pub struct OutputDeviceDto {
     pub is_known_dop: bool,
     #[serde(default)]
     pub is_wrapper: bool,
+    #[serde(default)]
+    pub endpoint_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

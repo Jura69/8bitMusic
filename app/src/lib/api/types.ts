@@ -227,6 +227,7 @@ export interface OutputDeviceDto {
   dop_enabled: boolean
   is_known_dop: boolean
   is_wrapper?: boolean
+  endpoint_id?: string | null
 }
 export interface PlayerSnapshotDto {
   state: PlayerTransportState

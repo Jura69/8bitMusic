@@ -246,7 +246,7 @@ export class CompatStore {
     }
   }
 
-  async applyAction(action: CompatAction, deviceId?: string | null): Promise<void> {
+  async applyAction(action: CompatAction, deviceId?: string | null): Promise<boolean> {
     const targetDevice =
       deviceId !== undefined
         ? deviceId
@@ -263,16 +263,18 @@ export class CompatStore {
       }
       await playerStore.loadDevices(playerStore.backend)
       await this.refreshCompatState()
+      return true
     } catch (err) {
       playerStore.errorBanner = String(err)
       await this.refreshCompatState()
+      return false
     } finally {
       this.busyAction = null
     }
   }
 
-  async setSharedForDevice(deviceId: string, enabled: boolean): Promise<void> {
-    await this.applyAction(enabled ? 'use_shared' : 'use_exclusive', deviceId)
+  async setSharedForDevice(deviceId: string, enabled: boolean): Promise<boolean> {
+    return this.applyAction(enabled ? 'use_shared' : 'use_exclusive', deviceId)
   }
 }
 

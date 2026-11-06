@@ -1,29 +1,26 @@
 <script lang="ts">
+  import { ENDPOINT_VOLUME_COPY_VI as COPY } from '../../api/copy/endpoint-volume-copy-vi'
+  import { compatStore } from '../../stores/compat.svelte'
   import { endpointVolumeStore } from '../../stores/endpoint-volume.svelte'
   import { playerStore } from '../../stores/player.svelte'
+  import AsioEndpointPairPicker from '../settings/AsioEndpointPairPicker.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   const s = $derived(endpointVolumeStore.status)
   const asioName = $derived(playerStore.backend === 'asio' ? playerStore.deviceId : null)
-  let selected = $state('')
-
-  async function openLinkPicker(): Promise<void> {
-    await endpointVolumeStore.loadChoices()
-  }
-
-  async function saveLink(): Promise<void> {
-    if (!asioName) return
-    await endpointVolumeStore.link(asioName, selected || null)
-  }
+  const stateText = $derived(
+    endpointVolumeStore.windowsVolumeLabel ??
+      (compatStore.effectiveBackend === 'wasapi_shared' ? COPY.notApplicableShared : COPY.notApplicable),
+  )
 </script>
 
-<section class="ev-section" aria-label="Khóa volume Windows">
-  <h2>Volume Windows (đường tín hiệu)</h2>
-  <p class="ev-help">
-    Volume Windows giảm tín hiệu sau 8bitMusic, kể cả khi phát ASIO/Exclusive. Giữ ở 100% và chỉnh
-    âm lượng trên DAC để tín hiệu nguyên vẹn.
-  </p>
+<section class="ev-section" aria-labelledby="ev-section-title">
+  <h2 id="ev-section-title">
+    {COPY.sectionTitle}
+    <InfoTip text={COPY.sectionInfo} placement="down" />
+  </h2>
   <div class="ev-row">
-    <span class="ev-state">{endpointVolumeStore.windowsVolumeLabel ?? 'Không áp dụng cho đầu ra này'}</span>
+    <span class="ev-state">{stateText}</span>
     {#if s.endpoint_id}
       {#if endpointVolumeStore.isLocked}
         <button
@@ -32,81 +29,65 @@
           disabled={endpointVolumeStore.busy}
           onclick={() => void endpointVolumeStore.setLock(false)}
         >
-          Bỏ khóa thiết bị này
+          {COPY.unlockButton}
         </button>
       {:else}
         <button type="button" class="btn-primary" onclick={() => endpointVolumeStore.requestLock()}>
-          Khóa volume Windows 100%…
+          {COPY.lockButton}
         </button>
       {/if}
     {/if}
   </div>
   {#if asioName && s.integrity === 'unverified'}
-    <div class="ev-row">
-      <span>Ghép driver “{asioName}” với thiết bị Windows:</span>
-      {#if endpointVolumeStore.choices.length === 0}
-        <button type="button" class="btn-secondary" onclick={() => void openLinkPicker()}>
-          Chọn thiết bị…
-        </button>
-      {:else}
-        <select bind:value={selected} aria-label="Thiết bị Windows tương ứng">
-          <option value="">— Chọn —</option>
-          {#each endpointVolumeStore.choices as c (c.id)}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-        <button type="button" class="btn-primary" disabled={!selected} onclick={() => void saveLink()}>
-          Ghép
-        </button>
-      {/if}
-    </div>
+    <AsioEndpointPairPicker {asioName} />
   {/if}
 </section>
 
 <style>
   .ev-section {
-    background: var(--bg-panel);
+    background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     border-radius: 6px;
-    padding: 14px 16px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
   .ev-section h2 {
-    margin: 0 0 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-family: var(--font-display);
     font-size: 14px;
-  }
-  .ev-help {
-    margin: 0 0 10px;
-    font-size: 12.5px;
-    color: var(--text-secondary);
+    color: var(--text-primary);
   }
   .ev-row {
     display: flex;
-    gap: 10px;
     align-items: center;
+    gap: 10px;
     flex-wrap: wrap;
-    font-size: 12.5px;
-    margin-top: 6px;
   }
   .ev-state {
-    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .btn-primary,
+  .btn-secondary {
+    border-radius: 4px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    cursor: pointer;
   }
   .btn-primary {
     background: var(--accent-gold);
     color: #0b0d11;
     border: 1px solid var(--accent-gold);
-    border-radius: 4px;
-    padding: 5px 12px;
     font-weight: 600;
-    font-size: 12px;
-    cursor: pointer;
   }
   .btn-secondary {
     background: var(--bg-elevated);
     color: var(--text-primary);
     border: 1px solid var(--border-hairline);
-    border-radius: 4px;
-    padding: 5px 12px;
-    font-size: 12px;
-    cursor: pointer;
   }
 </style>

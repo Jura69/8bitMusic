@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::bridge::asio_endpoint_match::match_asio_driver_to_endpoint;
+use crate::bridge::asio_endpoint_match::asio_endpoint_for;
 use crate::bridge::effective_output::EffectiveOutput;
 use crate::bridge::endpoint_volume_guard_state::{
     EndpointReading, EndpointVolumeAccess, GuardDevice,
@@ -105,12 +105,8 @@ pub fn resolve_guard_device(
             let Some(name) = eff.device_id.as_deref() else {
                 return GuardDevice::Unmatched;
             };
-            if let Some(id) = s.endpoint_link(name) {
-                return GuardDevice::Endpoint(id.to_owned());
-            }
-            match_asio_driver_to_endpoint(name, endpoints).map_or(GuardDevice::Unmatched, |id| {
-                GuardDevice::Endpoint(id.to_owned())
-            })
+            asio_endpoint_for(name, s, endpoints)
+                .map_or(GuardDevice::Unmatched, GuardDevice::Endpoint)
         }
         BackendKind::WasapiShared | BackendKind::Null | BackendKind::File => {
             GuardDevice::NotApplicable

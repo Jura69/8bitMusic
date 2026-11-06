@@ -38,7 +38,8 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
       return true
     }
-    return tag === 'BUTTON' || target.getAttribute('role') === 'button'
+    const role = target.getAttribute('role')
+    return tag === 'BUTTON' || role === 'button' || role === 'radio' || role === 'tab'
   }
 
   function handleGlobalKeydown(e: KeyboardEvent): void {

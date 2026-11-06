@@ -33,6 +33,8 @@ mod tests_endpoint_volume_guard_engine;
 #[cfg(test)]
 mod tests_error_detail_split;
 #[cfg(test)]
+mod tests_output_choice_sequence;
+#[cfg(test)]
 mod tests_reason_code_fixture;
 #[cfg(test)]
 mod tests_startup_cover_backfill;

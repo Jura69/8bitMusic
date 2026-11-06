@@ -127,14 +127,16 @@ impl EngineHandle {
     }
 
     pub fn list_devices(&self, backend: BackendChoice) -> Result<Vec<OutputDeviceDto>, String> {
-        let out = enumerate_backend_devices(&self.settings(), backend)?;
+        let out = enumerate_backend_devices(&self.settings(), backend, || {
+            self.endpoint_guard.endpoints()
+        })?;
         if let Ok(mut g) = self.enumerated_devices.lock() {
             *g = out.iter().map(|d| d.id.clone()).collect();
         }
         if let Ok(mut w) = self.watch.lock() {
             for d in &out {
                 w.record_device_name(&d.id, &d.name);
-                if d.is_default {
+                if d.is_default && backend == BackendChoice::WasapiExclusive {
                     w.default_device_id = Some(d.id.clone());
                     w.default_device_label = Some(d.name.clone());
                 }

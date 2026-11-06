@@ -322,15 +322,17 @@ export class PlayerStore {
     backend: BackendChoice,
     deviceId: string | null,
     dsdMode: DsdModeChoice,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       this.errorBanner = null
       await this.loadDevices(backend)
       await apiOutputSelect(backend, deviceId, dsdMode)
       await this.loadDevices(backend)
       await this.refreshSnapshot()
+      return true
     } catch (err) {
       this.errorBanner = String(err)
+      return false
     }
   }
 

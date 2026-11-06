@@ -1,9 +1,8 @@
 <script lang="ts">
   import { SETTINGS_COPY_VI } from '../../api/copy/settings-copy-vi'
   import { uiPrefsStore, type SettingsTab } from '../../stores/ui-prefs.svelte'
-  import EndpointVolumeSection from '../device-settings/EndpointVolumeSection.svelte'
-  import ExclusiveOutputSection from '../device-settings/ExclusiveOutputSection.svelte'
-  import LibraryFoldersSection from '../device-settings/LibraryFoldersSection.svelte'
+  import AudioSettingsTab from './AudioSettingsTab.svelte'
+  import LibrarySettingsTab from './LibrarySettingsTab.svelte'
 
   const tabs: { id: SettingsTab; label: string }[] = [
     { id: 'audio', label: SETTINGS_COPY_VI.tabAudio },
@@ -61,10 +60,9 @@
     aria-labelledby={`settings-tab-${uiPrefsStore.settingsTab}`}
   >
     {#if uiPrefsStore.settingsTab === 'audio'}
-      <ExclusiveOutputSection />
-      <EndpointVolumeSection />
+      <AudioSettingsTab />
     {:else}
-      <LibraryFoldersSection />
+      <LibrarySettingsTab />
     {/if}
   </div>
 </section>
