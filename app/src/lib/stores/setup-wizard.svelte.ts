@@ -5,7 +5,15 @@ import { browserStorage, type PrefsStorage } from './ui-prefs.svelte'
 export const SETUP_COMPLETED_KEY = 'bitmusic.setupCompleted'
 export const STEP_CLICK_GUARD_MS = 500
 export type SetupStep = 1 | 2 | 3 | 'done'
-export type VolumeStepState = 'checking' | 'ready' | 'mismatch' | 'fine' | 'shared' | 'asio_unpaired' | 'mode_skipped'
+export type VolumeStepState =
+  | 'checking'
+  | 'ready'
+  | 'mismatch'
+  | 'unavailable'
+  | 'fine'
+  | 'shared'
+  | 'asio_unpaired'
+  | 'mode_skipped'
 
 export function isDefaultOutputSettings(s: AppSettings): boolean {
   return s.backend === 'wasapi_exclusive' && s.device_id === null && (s.shared_devices ?? []).length === 0
@@ -54,7 +62,8 @@ export function volumeStepState(input: VolumeStepInput): VolumeStepState {
   if (input.mode === 'asio' && !expectedEndpointId) return 'asio_unpaired'
   if (status.endpoint_id !== expectedEndpointId || expectedEndpointId === null) {
     if (!input.modeApplied && status.endpoint_id !== null && expectedEndpointId !== null) return 'mode_skipped'
-    return input.waitedOut ? 'mismatch' : 'checking'
+    if (!input.waitedOut) return 'checking'
+    return status.endpoint_id === null ? 'unavailable' : 'mismatch'
   }
   if (status.lock === 'locked') return 'fine'
   if (status.integrity === 'untouched' && !status.muted && (status.percent ?? 0) >= 100) return 'fine'

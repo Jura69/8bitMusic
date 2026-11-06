@@ -19,6 +19,7 @@ export const SETUP_COPY_VI = {
   volumeChecking: 'Đang kiểm tra thiết bị…',
   volumeOtherDevice: (deviceName: string) => `Đang thấy volume của ${deviceName}, không phải thiết bị bạn chọn.`,
   volumeOtherDeviceInfo: 'Bấm Bỏ qua, rồi khóa sau trong Cài đặt › Âm thanh khi đang phát qua đúng thiết bị.',
+  volumeUnavailable: 'Chưa đọc được volume Windows của thiết bị này.',
   volumeAlreadyFine: 'Volume Windows đã ở 100%, không cần làm gì thêm.',
   volumeSharedNotNeeded: 'Chế độ chia sẻ dùng volume Windows, không cần khóa.',
   volumeAsioUnpaired: 'Chưa biết driver này thuộc thiết bị nào.',

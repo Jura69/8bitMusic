@@ -84,6 +84,11 @@
         {COPY.volumeOtherDevice(endpointVolumeStore.status.name ?? '')}
         <InfoTip text={COPY.volumeOtherDeviceInfo} />
       </p>
+    {:else if stepState === 'unavailable'}
+      <p class="step-note">
+        {COPY.volumeUnavailable}
+        <InfoTip text={COPY.volumeModeSkippedInfo} />
+      </p>
     {:else if stepState === 'fine'}
       <p class="step-note step-ok">{COPY.volumeAlreadyFine}</p>
     {:else if stepState === 'shared'}

@@ -112,6 +112,13 @@ describe('Step 3 — Windows volume', () => {
     expect(canLockInVolumeStep(late, other, XI1)).toBe(false)
   })
 
+  it('says the Windows volume could not be read instead of naming an empty device', () => {
+    const unread = status({ endpoint_id: null, name: null, integrity: 'unverified' })
+    const base = { mode: 'exclusive' as const, modeApplied: false, expectedEndpointId: LAPTOP, status: unread }
+    expect(volumeStepState({ ...base, waitedOut: false })).toBe('checking')
+    expect(volumeStepState({ ...base, waitedOut: true })).toBe('unavailable')
+  })
+
   it('allows locking only the matching endpoint below 100%', () => {
     const s = status()
     const state = volumeStepState({ mode: 'asio', modeApplied: true, expectedEndpointId: XI1, status: s, waitedOut: false })
