@@ -38,9 +38,6 @@ const DEFAULT_REASON_VI: Readonly<Record<string, string>> = {
   LOSSY_TRANSPORT: 'Đường truyền thiết bị nén có suy hao (Bluetooth)',
 }
 
-/**
- * Maps a `NotBitPerfectReason::code()` identifier to the responsible node in the 5-stage signal path.
- */
 export function reasonCodeToNodeId(code: string): SignalNodeId | null {
   switch (code) {
     case 'LOSSY_SOURCE':
@@ -91,10 +88,6 @@ function formatDecoderNodeDetail(
   return sourceLabel ? 'Giải mã nguyên bản' : 'Chờ giải mã'
 }
 
-/**
- * Pure mapper converting DTO snapshot fields and `BitPerfectDto.reason_codes`
- * into the 5-node signal path model (`Nguồn → Decoder → Engine → Backend → Thiết bị`).
- */
 export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
   const { bitPerfect } = input
   const codes = bitPerfect.reason_codes ?? []

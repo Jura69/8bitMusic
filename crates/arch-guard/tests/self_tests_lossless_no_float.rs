@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for `lossless_no_float`: float words in a `no_float` zone, float aliases outside
-//! the allowed zones and calls into `crate::lossy` from unlisted files are red.
-
 pub mod support;
 
 use bitmusic_arch_guard::violation::Violation;

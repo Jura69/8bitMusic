@@ -173,7 +173,7 @@ export class CompatStore {
         this.syncFromSettings(settings, playerStore.deviceId)
       }
     } catch {
-      // Ignore non-fatal snapshot refresh failure
+      return
     }
   }
 

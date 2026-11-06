@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Dedicated STA driver thread (`CoInitializeEx(COINIT_APARTMENTTHREADED)`), Win32 message pump
-//! (`MsgWaitForMultipleObjects` + `PeekMessageW`), and safe teardown sequence for `IASIO`.
-
 use crate::control::asio_probe::{
     cleanup_win32_sta, co_create_asio_instance, create_asio_message_window, init_asio_ptr,
 };

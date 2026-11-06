@@ -16,8 +16,6 @@
     )
 )]
 
-//! Explicit WASAPI shared-mode (`EventsShared`) event-driven render loop.
-
 use crate::rt::render_loop::prepare_next_period;
 use crate::rt::render_session::is_device_invalidated_error;
 use bitmusic_engine_core::{

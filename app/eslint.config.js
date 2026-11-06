@@ -4,6 +4,29 @@ import svelteConfig from './svelte.config.js'
 
 const TAURI_ONLY_API = 'Chỉ src/lib/api được gọi Tauri (@tauri-apps/api, __TAURI_INTERNALS__).'
 const TAURI_FLOW = 'Luồng import một chiều: lib/api -> lib/stores -> lib/components.'
+const NO_COMMENTS =
+  'Không viết comment trong mã nguồn: đặt tên tự mô tả, ghi lý do vào plans/journals hoặc phase của plan.'
+
+const localPlugin = {
+  rules: {
+    'no-comments': {
+      meta: { type: 'problem', schema: [], messages: { comment: NO_COMMENTS } },
+      create(context) {
+        const sourceCode = context.sourceCode
+        return {
+          Program() {
+            for (const comment of sourceCode.getAllComments()) {
+              context.report({ loc: comment.loc, messageId: 'comment' })
+            }
+          },
+          SvelteHTMLComment(node) {
+            context.report({ node, messageId: 'comment' })
+          },
+        }
+      },
+    },
+  },
+}
 
 export default tseslint.config(
   ...tseslint.configs.recommended,
@@ -87,6 +110,11 @@ export default tseslint.config(
         { selector: 'ImportExpression', message: 'Không dùng import() động ngoài src/lib/api.' },
       ],
     },
+  },
+  {
+    files: ['src/**'],
+    plugins: { local: localPlugin },
+    rules: { 'local/no-comments': 'error' },
   },
   {
     ignores: ['dist/**', 'node_modules/**', 'src-tauri/**'],

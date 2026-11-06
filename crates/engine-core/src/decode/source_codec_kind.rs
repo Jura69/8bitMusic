@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Concrete audio codec classification extracted from container/stream parameters.
-
 use symphonia::core::codecs::audio::{AudioCodecId, well_known::*};
 
-/// Concrete audio codec family identified during container/stream probing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceCodecKind {
     Flac,
@@ -18,7 +15,6 @@ pub enum SourceCodecKind {
     Other,
 }
 
-/// Classifies a Symphonia `AudioCodecId` into a `SourceCodecKind`.
 #[must_use]
 pub fn classify_source_codec(codec: AudioCodecId) -> SourceCodecKind {
     if codec == CODEC_ID_FLAC {

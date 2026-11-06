@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 
 pub const PREFETCH_THRESHOLD: Duration = Duration::from_secs(5);
 
-/// Optional test hook returning a simulated delay before opening a decoder for a given path.
 pub type DecoderOpenHook = Arc<dyn Fn(&Path) -> Duration + Send + Sync>;
 
 pub fn open_decoder_with_hook(
@@ -33,7 +32,6 @@ pub fn open_decoder_with_hook(
     PcmDecoder::open(path, verify)
 }
 
-/// Asynchronous next-track `PcmDecoder` prefetcher triggered when the active track has `<= 5s` left.
 #[derive(Default)]
 pub struct DecoderPrefetch {
     pending_id: Option<TrackId>,
@@ -99,7 +97,6 @@ impl DecoderPrefetch {
     }
 }
 
-/// Real-time paced software `AudioOutput` driven by wall-clock periods (`period_frames / rate`).
 pub struct PacedOutput {
     period_frames: usize,
     running: Arc<AtomicBool>,

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Integration tests for Phase 1 Schema V2 migration and cover art pipeline (Scenarios 1-17).
-
 use bitmusic_library::{compute_cover_id as cid, *};
 use bitmusic_test_fixtures::{cover_fixtures::*, fixture_cache::fixture_cache_dir};
 use bitmusic_test_fixtures::{signal::hw_safe_signal, tagged_fixtures::*};

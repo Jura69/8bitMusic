@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and testable Rust core functions for music library browsing and FTS5 search.
-
 use crate::bridge::library_handle::LibraryHandle;
 use crate::wire::dto::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,

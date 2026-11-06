@@ -49,7 +49,6 @@ fn with_rt_guard<F: FnOnce()>(f: F) -> u64 {
 
 #[test]
 fn rt_ring_reader_and_hash_tap_perform_zero_heap_allocations() {
-    // 1. Self-check: verify the custom allocator catches an intentional allocation when IN_RT=true.
     let self_check = with_rt_guard(|| {
         let v: Vec<u8> = Vec::with_capacity(64);
         std::hint::black_box(v);
@@ -59,7 +58,6 @@ fn rt_ring_reader_and_hash_tap_perform_zero_heap_allocations() {
         "Counting allocator must detect heap activity"
     );
 
-    // 2. Test PCM 4B/32, PCM 3B/24, DoP 4B/32, and Native DSD 1B/8 on the RT path.
     let formats = [
         (
             DeviceFormat {
@@ -110,27 +108,22 @@ fn rt_ring_reader_and_hash_tap_perform_zero_heap_allocations() {
         let mut reader = RtRingReader::new(fmt, 2, 0);
         let mut period_buf = [0u8; 512];
 
-        // Pre-fill ring buffer on non-RT side
         prod.push_entire_slice(&[0x55u8; 2048])
             .expect("prefill ring");
 
         let allocs = with_rt_guard(|| {
-            // Pull & commit streaming data periods
             for _ in 0..3 {
                 let s =
                     reader.pull_period(&mut cons, &shared, Some(&mut tap), &mut period_buf, false);
                 reader.commit_period(&period_buf, s, &shared, Some(&mut tap));
             }
-            // Pull & commit a streaming underrun period
             let su = reader.pull_period(&mut cons, &shared, Some(&mut tap), &mut period_buf, true);
             reader.commit_period(&period_buf, su, &shared, Some(&mut tap));
 
-            // Trigger a flush epoch transition inside RT
             shared.flush_epoch_req.fetch_add(1, Ordering::AcqRel);
             let sf = reader.pull_period(&mut cons, &shared, Some(&mut tap), &mut period_buf, false);
             reader.commit_period(&period_buf, sf, &shared, Some(&mut tap));
 
-            // Trigger EOS & Draining inside RT
             shared.eos.store(true, Ordering::Release);
             for _ in 0..3 {
                 let sd =

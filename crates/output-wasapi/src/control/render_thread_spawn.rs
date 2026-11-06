@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Spawns the dedicated WASAPI RT thread: initializes the exclusive session on that thread,
-//! reports the open result back, allocates the period scratch, joins the MMCSS "Pro Audio"
-//! class, then hands control to the RT render loop.
-
 use crate::control::exclusive_output::init_exclusive_session;
 use crate::rt::render_loop::run_rt_loop;
 use crate::rt::render_session::RtOpenRequest;

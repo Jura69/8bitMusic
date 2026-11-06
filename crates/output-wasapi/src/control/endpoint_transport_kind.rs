@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Control-thread detection of lossy endpoint transports (such as Bluetooth A2DP / LE Audio)
-//! from MMDevice property stores (`PKEY_Device_EnumeratorName` and `PKEY_Device_InstanceId`).
-
 use crate::control::device_enumeration::{ensure_mta, open_render_device};
 use bitmusic_engine_core::OutputError;
 use wasapi::Device;
@@ -14,41 +11,30 @@ use windows::Win32::System::Com::StructuredStorage::{
 };
 use windows::core::GUID;
 
-/// `DEVPKEY_Device_EnumeratorName` / `PKEY_Device_EnumeratorName`:
-/// `{a45c254e-df1c-4efd-8020-67d146a850e0}, pid 24`.
 pub const PKEY_DEVICE_ENUMERATOR_NAME: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
     pid: 24,
 };
 
-/// `DEVPKEY_Device_InstanceId` / `PKEY_Device_InstanceId`:
-/// `{78c34fc8-104a-4aca-9ea4-524d52996e57}, pid 256`.
 pub const PKEY_DEVICE_INSTANCE_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x78c34fc8_104a_4aca_9ea4_524d52996e57),
     pid: 256,
 };
 
-/// Physical/logical transport classification of a Windows audio endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EndpointTransportKind {
-    /// Wired, USB, PCIe, I2S, or virtual PCM transport capable of bit-perfect delivery.
     #[default]
     WiredOrUsb,
-    /// Bluetooth transport (`BTHENUM` / `BTHLEDevice`) which applies lossy codec compression
-    /// (SBC, AAC, aptX, LDAC, LC3) even when `IAudioClient::Initialize` accepts Exclusive mode.
     BluetoothLossy,
 }
 
 impl EndpointTransportKind {
-    /// Returns `true` if the transport re-encodes audio with a lossy wireless codec.
     #[must_use]
     pub const fn is_lossy_transport(self) -> bool {
         matches!(self, Self::BluetoothLossy)
     }
 }
 
-/// Pure classifier inspecting Windows device enumerator name (`PKEY_Device_EnumeratorName`)
-/// and/or device instance/endpoint ID (`PKEY_Device_InstanceId`).
 #[must_use]
 pub fn classify_endpoint_transport(
     enumerator_name: Option<&str>,
@@ -92,7 +78,6 @@ fn read_prop_string(device: &Device, key: &PROPERTYKEY) -> Option<String> {
     value
 }
 
-/// Queries the transport kind of an open `wasapi::Device` on the control thread (never RT).
 #[must_use]
 pub fn query_device_transport_kind(device: &Device) -> EndpointTransportKind {
     let enum_name = read_prop_string(device, &PKEY_DEVICE_ENUMERATOR_NAME);
@@ -104,8 +89,6 @@ pub fn query_device_transport_kind(device: &Device) -> EndpointTransportKind {
     )
 }
 
-/// Opens `device_id` (or the default render endpoint if `None`) on the control thread and
-/// returns its `EndpointTransportKind`.
 pub fn query_endpoint_transport_kind(
     device_id: Option<&str>,
 ) -> Result<EndpointTransportKind, OutputError> {

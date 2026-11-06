@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! SQLite connection setup, WAL pragmas, `VACUUM INTO` backup, and `PRAGMA user_version` migrations.
-
 use crate::store::schema_v2_covers_queue::SCHEMA_V2;
 use rusqlite::Connection;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// Typed errors returned by `bitmusic-library`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LibraryError {
     DatabaseFromNewerVersion {

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Setup side of the ASIO RT context: the process-wide single-instance guard, the allocating
-//! `AsioRtContext` constructor, and IO-format/buffer configuration on the STA thread.
-
 use crate::ffi::ffi_iasio_vtable::*;
 use crate::ffi::sample_type_mapping::{
     AsioSpecificError, device_format_matches_asio_sample_type, map_sample_type_err,
@@ -87,9 +84,7 @@ unsafe fn query_ch_sample_type(asio: *mut IAsio, channel: i32) -> Result<i32, Ou
         .then_some(ci.sample_type)
         .ok_or_else(|| AsioSpecificError::DriverError("getChannelInfo".into()).into())
 }
-/// # Safety
-/// `asio` must be an initialized `*mut IAsio` on the calling STA thread.
-pub unsafe fn configure_asio_pcm_buffers(
+pub(crate) unsafe fn configure_asio_pcm_buffers(
     asio: *mut IAsio,
     fmt: &DeviceFormat,
 ) -> Result<PcmBuffersConfig, OutputError> {

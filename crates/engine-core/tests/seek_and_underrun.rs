@@ -16,7 +16,6 @@ use std::time::Duration;
 
 #[test]
 fn seek_to_mid_packet_frame_matches_prng_tail_md5() {
-    // Spec 0 is flac_16_44100 (block size 4096); frame 12_345 is inside packet 3.
     let spec = &MATRIX_SPECS[0];
     let fix = generate_fixture(spec);
     let samples = spec_samples(spec);
@@ -41,7 +40,6 @@ fn seek_to_mid_packet_frame_matches_prng_tail_md5() {
 
 #[test]
 fn rapid_100_random_seeks_then_play_to_end_matches_oracle() {
-    // Test across both FLAC (packet-based) and WAV (PCM frame-based)
     for spec_idx in [2usize, 6usize] {
         let spec = &MATRIX_SPECS[spec_idx];
         let fix = generate_fixture(spec);
@@ -124,7 +122,6 @@ fn free_run_underrun_at_cycle_50_records_telemetry_and_silence_inside_data() {
         (50 * DEFAULT_FILE_PERIOD_FRAMES) as u64
     );
     assert!(tap.silence_inside_data >= DEFAULT_FILE_PERIOD_FRAMES as u64);
-    // All actual audio frames are still delivered intact around the underrun gap.
     assert_eq!(tap.data_frames, fix.frames as u64);
     assert_eq!(tap.md5_native, fix.expected_prng_md5);
 }
@@ -152,7 +149,6 @@ fn small_ring_wrap_around_preserves_bit_perfect_md5() {
     };
     let cand = negotiate(&src_fmt, &ctx).expect("negotiate")[0];
 
-    // 257 frames * 6 bytes/frame: non-power-of-two capacity forcing 37+ wrap-around splits.
     let mut out = FileOutput::lockstep().with_period_frames(113);
     let rep = run_file_with_candidate(&path, cand, &mut out, true, Some(257 * 6))
         .expect("wrap-around run");
@@ -169,15 +165,13 @@ fn small_ring_wrap_around_preserves_bit_perfect_md5() {
 fn corrupted_and_truncated_files_return_typed_error_without_panic() {
     let dir = fixture_cache_dir();
 
-    // 1. Garbage header
     let garbage_path = dir.join("corrupted_header.flac");
     fs::write(&garbage_path, b"NOT_A_VALID_AUDIO_FILE_HEADER_1234567890").expect("write garbage");
     let mut out1 = FileOutput::lockstep();
     let res1 = run_file_to_completion(&garbage_path, &mut out1, true);
     assert!(matches!(res1, Err(OutputError::DecodeError(_))));
 
-    // 2. Truncated lossless file
-    let spec = &MATRIX_SPECS[6]; // wav_16_44100
+    let spec = &MATRIX_SPECS[6];
     let fix = generate_fixture(spec);
     let raw = fs::read(&fix.path).expect("read valid wav");
     let trunc_path = dir.join("truncated_16_44100.wav");

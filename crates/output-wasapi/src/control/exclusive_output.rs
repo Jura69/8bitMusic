@@ -47,7 +47,6 @@ pub(crate) fn init_exclusive_session(
     })
 }
 
-/// Windows WASAPI Exclusive event-driven `AudioOutput` backend.
 #[derive(Default)]
 pub struct WasapiExclusiveOutput {
     device_id: Option<String>,

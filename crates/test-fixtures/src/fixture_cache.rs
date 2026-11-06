@@ -22,8 +22,6 @@ fn sanitize_tag(input: &str) -> String {
         .collect()
 }
 
-/// Returns the versioned fixture cache directory:
-/// `target/fixtures/<GENERATOR_VERSION>-<flac_version>/`.
 #[must_use]
 pub fn fixture_cache_dir() -> PathBuf {
     let (_, raw_ver) = require_flac_cli();
@@ -36,8 +34,6 @@ pub fn fixture_cache_dir() -> PathBuf {
     dir
 }
 
-/// Atomically materializes `target_path` by invoking `builder` on a temporary file in the same
-/// directory and renaming it into place.
 pub fn ensure_cached_file<F>(target_path: &Path, builder: F) -> Result<PathBuf, String>
 where
     F: FnOnce(&Path) -> Result<(), String>,

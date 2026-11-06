@@ -13,7 +13,6 @@ pub fn is_valid_dsd_rate(rate: u32) -> bool {
     VALID_DSD_RATES.contains(&rate)
 }
 
-/// Typed error produced by defensive DSF / DFF container parsing and DSD decoding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DsdError {
     InvalidMagic,
@@ -82,7 +81,6 @@ fn u64_le(b: &[u8], i: usize) -> u64 {
     u64::from_le_bytes(b[i..i + 8].try_into().unwrap())
 }
 
-/// Parses and validates a Sony DSF v1.01 header (`'DSD '`, `'fmt '`, `'data'`) from `reader`.
 pub fn parse_dsf_header<R: Read + Seek>(reader: &mut R) -> Result<DsdSourceInfo, DsdError> {
     let io_err = |e: std::io::Error| DsdError::Io(e.to_string());
     let file_len = reader.seek(SeekFrom::End(0)).map_err(io_err)?;
@@ -163,7 +161,6 @@ pub fn parse_dsf_header<R: Read + Seek>(reader: &mut R) -> Result<DsdSourceInfo,
     })
 }
 
-/// De-interleaves `[s..e]` from one DSF block group into MSB-first byte-frames.
 pub fn decode_dsf_block_range(
     grp: &[u8],
     ch: usize,
@@ -180,7 +177,6 @@ pub fn decode_dsf_block_range(
     }
 }
 
-/// Parses an in-memory DSF byte slice and returns `(DsdSourceInfo, canonical_msb_byte_frames)`.
 pub fn parse_dsf_bytes(bytes: &[u8]) -> Result<(DsdSourceInfo, Vec<u8>), DsdError> {
     let info = parse_dsf_header(&mut Cursor::new(bytes))?;
     let (ch, mut rem) = (info.channels as usize, info.byte_frames as usize);

@@ -18,7 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// High-level bit-perfect transport & gapless controller (`Player`).
 pub struct Player {
     pub(crate) ctrl_tx: Sender<CtrlMsg>,
     shared: Arc<OutputShared>,

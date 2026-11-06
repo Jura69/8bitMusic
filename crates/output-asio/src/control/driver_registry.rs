@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Windows Registry enumeration for ASIO drivers (`HKLM\SOFTWARE\ASIO`) and HKCU COM hijack guard.
-
 pub use crate::control::asio_wrapper_detection::{
     KNOWN_ASIO_WRAPPER_PATTERNS, is_asio_wrapper_driver,
 };
@@ -43,7 +41,6 @@ fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Parses `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}` into `windows::core::GUID` and canonical string.
 pub fn parse_braced_guid(s: &str) -> Option<(GUID, String)> {
     let inner = s.trim().strip_prefix('{')?.strip_suffix('}')?;
     let p: Vec<&str> = inner.split('-').collect();
@@ -110,7 +107,6 @@ fn read_reg_string(hkey: HKEY, value_name: Option<&str>) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-/// Rejects loading an ASIO CLSID if `HKCU\Software\Classes\CLSID\{clsid}` exists (per-user COM hijack).
 pub fn verify_clsid_not_overridden(clsid: &str) -> Result<GUID, AsioSpecificError> {
     let (guid, canonical) = parse_braced_guid(clsid)
         .ok_or_else(|| AsioSpecificError::DriverError(format!("invalid CLSID: {clsid}")))?;
@@ -122,7 +118,6 @@ pub fn verify_clsid_not_overridden(clsid: &str) -> Result<GUID, AsioSpecificErro
     Ok(guid)
 }
 
-/// Enumerates valid ASIO drivers registered under `HKLM\SOFTWARE\ASIO`, skipping broken entries.
 #[must_use]
 pub fn list_asio_drivers() -> Vec<AsioDriverInfo> {
     let Some(asio_key) = open_reg_key(HKEY_LOCAL_MACHINE, "SOFTWARE\\ASIO") else {
@@ -166,7 +161,6 @@ pub fn list_asio_drivers() -> Vec<AsioDriverInfo> {
     drivers
 }
 
-/// Resolves a driver strictly from the enumerated `HKLM\SOFTWARE\ASIO` list and verifies HKCU guard.
 pub fn resolve_registered_driver(
     driver_id: Option<&str>,
 ) -> Result<AsioDriverInfo, AsioSpecificError> {

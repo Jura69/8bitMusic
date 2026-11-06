@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Embedded cover picture selection for `lofty::file::TaggedFile` and `id3::Tag`
-//! with `CoverFront > Other > first` priority, magic-byte sniffing, and 16 MiB size ceiling.
-
 use id3::frame::PictureType as Id3PicType;
 use lofty::file::TaggedFile;
 use lofty::picture::PictureType as LoftyPicType;
 use lofty::prelude::TaggedFileExt;
 
-/// Maximum allowed raw cover art size (16 MiB). Blobs larger than this are ignored before hashing.
 pub const MAX_COVER_BYTES: usize = 16 * 1024 * 1024;
 
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_MAGIC: &[u8; 3] = &[0xFF, 0xD8, 0xFF];
 
-/// Returns `true` iff `bytes` starts with JPEG (`FF D8 FF`) or PNG (`89 50 4E 47 0D 0A 1A 0A`) magic bytes.
 #[must_use]
 pub fn has_jpeg_or_png_magic(bytes: &[u8]) -> bool {
     bytes.starts_with(JPEG_MAGIC) || bytes.starts_with(PNG_MAGIC)
 }
 
-/// Validates that `bytes` is non-empty, within [`MAX_COVER_BYTES`], and starts with JPEG/PNG magic bytes.
 #[must_use]
 pub fn is_acceptable_cover_bytes(bytes: &[u8]) -> bool {
     !bytes.is_empty() && bytes.len() <= MAX_COVER_BYTES && has_jpeg_or_png_magic(bytes)
@@ -42,7 +36,6 @@ const fn id3_rank(pt: Id3PicType) -> u8 {
     }
 }
 
-/// Selects the highest-priority valid cover picture across all tags in `tagged`.
 #[must_use]
 pub fn select_lofty_picture(tagged: &TaggedFile) -> Option<Vec<u8>> {
     let mut best: Option<(u8, &[u8])> = None;
@@ -64,7 +57,6 @@ pub fn select_lofty_picture(tagged: &TaggedFile) -> Option<Vec<u8>> {
     best.map(|(_, d)| d.to_vec())
 }
 
-/// Selects the highest-priority valid cover picture from an `id3::Tag`.
 #[must_use]
 pub fn select_id3_picture(tag: &id3::Tag) -> Option<Vec<u8>> {
     let mut best: Option<(u8, &[u8])> = None;

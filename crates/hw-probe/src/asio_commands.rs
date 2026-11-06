@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! CLI commands for inspecting registered ASIO drivers (`list`, `asio-info`, and `asio-dsd`).
-
 use bitmusic_output_asio::{
     STANDARD_DSD_RATES, STANDARD_PCM_RATES,
     ffi_iasio_vtable::{

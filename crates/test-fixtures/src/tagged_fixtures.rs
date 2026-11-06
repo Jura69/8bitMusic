@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Helpers to generate WAV, FLAC, DSF, and DFF test fixtures with embedded metadata tags.
-
 use crate::dff_writer::build_dff_bytes_full;
 use crate::dsf_writer::build_dsf_bytes;
 use crate::flac_cli::encode_wav_to_flac;
@@ -15,7 +13,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Textual metadata fields to embed into a generated audio fixture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixtureTags {
     pub title: String,
@@ -44,7 +41,6 @@ impl FixtureTags {
     }
 }
 
-/// Serializes `tags` into an ID3v2.4 byte vector for DSF/DFF embedding.
 #[must_use]
 pub fn build_id3v2_bytes(tags: &FixtureTags) -> Vec<u8> {
     let mut tag = id3::Tag::new();
@@ -70,7 +66,6 @@ pub fn build_id3v2_bytes(tags: &FixtureTags) -> Vec<u8> {
     buf
 }
 
-/// Applies `tags` to an existing PCM/lossless container (`WAV`, `FLAC`, `AIFF`, `M4A`) via `lofty`.
 pub fn apply_lofty_tags(path: &Path, tags: &FixtureTags) -> io::Result<()> {
     let tagged = Probe::open(path)
         .map_err(io::Error::other)?
@@ -99,7 +94,6 @@ pub fn apply_lofty_tags(path: &Path, tags: &FixtureTags) -> io::Result<()> {
         .map_err(io::Error::other)
 }
 
-/// Writes a PCM WAV file and embeds `tags` via `lofty`.
 pub fn write_tagged_wav(
     path: &Path,
     sample_rate: u32,
@@ -115,7 +109,6 @@ pub fn write_tagged_wav(
     apply_lofty_tags(path, tags)
 }
 
-/// Encodes a FLAC file via the official `flac` CLI and embeds Vorbis Comments via `lofty`.
 pub fn write_tagged_flac(
     path: &Path,
     sample_rate: u32,
@@ -135,7 +128,6 @@ pub fn write_tagged_flac(
     apply_lofty_tags(path, tags)
 }
 
-/// Writes a Sony DSF v1.01 file with an embedded ID3v2.4 metadata block at `metadata_pointer`.
 pub fn write_tagged_dsf(
     path: &Path,
     dsd_rate_hz: u32,
@@ -158,7 +150,6 @@ pub fn write_tagged_dsf(
     fs::write(path, bytes)
 }
 
-/// Writes a Philips DSDIFF 1.5 (`.dff`) file with optional `'DIIN'` (`DITI`/`DIAR`) and/or `'ID3 '` chunks.
 pub fn write_tagged_dff(
     path: &Path,
     dsd_rate_hz: u32,

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Violation record and the canonical message format every rule prints:
-//! `[arch-guard:<rule>] <file>:<line>: <what>. Sửa: <how>. Luật: crates/arch-guard/architecture.toml [<rule>]`
-
 use crate::manifest::{Exception, MANIFEST_REL};
 use std::fmt;
 
@@ -11,7 +8,6 @@ pub struct Violation {
     pub rule: &'static str,
     pub path: String,
     pub line: usize,
-    /// Item the violation is scoped to; `None` means it can never be excepted.
     pub item: Option<String>,
     pub lint: Option<String>,
     pub what: String,
@@ -44,7 +40,6 @@ impl Violation {
         self
     }
 
-    /// True when `e` names exactly this violation (rule, path, item and lint).
     #[must_use]
     pub fn matches(&self, e: &Exception) -> bool {
         e.rule == self.rule
@@ -68,7 +63,6 @@ impl fmt::Display for Violation {
     }
 }
 
-/// Removes violations covered by an exception and returns `(remaining, matches_per_exception)`.
 #[must_use]
 pub fn apply_exceptions(
     violations: Vec<Violation>,
@@ -91,7 +85,6 @@ pub fn apply_exceptions(
     (remaining, hits)
 }
 
-/// Joins violations into one assertion message (one per line) for test output.
 #[must_use]
 pub fn render(violations: &[Violation]) -> String {
     violations

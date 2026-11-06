@@ -10,7 +10,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use symphonia::core::errors::Error as SymphoniaError;
 
-/// Header/container field compared against actual decoded audio measurements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpecField {
     SampleRate,
@@ -19,7 +18,6 @@ pub enum SpecField {
     TotalFrames,
 }
 
-/// Discrepancy between a container/header declaration and the measured audio stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpecMismatch {
     pub field: SpecField,
@@ -35,7 +33,6 @@ pub(crate) const fn mm(field: SpecField, declared: u64, measured: u64) -> SpecMi
     }
 }
 
-/// Returns `true` if `path` has a `.dsf`/`.dff` extension or starts with `'DSD '`/`'FRM8'` magic.
 #[must_use]
 pub fn is_dsd_file(path: &Path) -> bool {
     let ext_dsd = path
@@ -52,7 +49,6 @@ pub fn is_dsd_file(path: &Path) -> bool {
     std::io::Read::read_exact(&mut f, &mut m).is_ok() && matches!(&m, b"DSD " | b"FRM8")
 }
 
-/// True technical specification measured by decoding the audio stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeasuredSpec {
     pub format: SourceFormat,

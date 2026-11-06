@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Quantization of float (`f32`/`f64`) decoder output to left-aligned `i32` PCM, used only for
-//! `SourceKind::Float` and `SourceKind::Lossy` sources.
-
 use crate::codec::sample_packing::{impl_pack_planar, pack_left_aligned_i32};
 
-/// Quantizes a normalized `f32` sample (`[-1.0, 1.0]`) to a left-aligned `i32` (clamp, no dither).
-/// Used exclusively for `SourceKind::Float` and `SourceKind::Lossy`.
 #[inline]
 #[must_use]
 pub fn quantize_f32_to_left_aligned_i32(sample: f32, container_bytes: u8) -> i32 {
@@ -29,7 +24,6 @@ pub fn quantize_f32_to_left_aligned_i32(sample: f32, container_bytes: u8) -> i32
 
 impl_pack_planar!(pack_planar_f32, f32, quantize_f32_to_left_aligned_i32);
 
-/// Packs `f64` planes by narrowing each sample to `f32` and quantizing it (Symphonia `F64`).
 pub fn pack_planar_f64_via_f32(
     pl: &[&[f64]],
     off: usize,

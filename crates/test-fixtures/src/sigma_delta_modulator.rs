@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! 2nd-order 1-bit Sigma-Delta modulator that converts `hw_safe_signal()` (≤ -40 dBFS) into
-//! a hearing-safe MSB-first DSD bitstream for physical DAC hardware tests.
-
 use crate::signal::{assert_hw_safe_peak, hw_safe_signal};
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -36,9 +33,6 @@ impl SecondOrderModulator {
     }
 }
 
-/// Generates a hardware-safe canonical MSB-first interleaved DSD stream (`byte_frames * channels` bytes)
-/// by generating a 24-bit PCM base signal with `hw_safe_signal()` (asserted ≤ -40 dBFS) and modulating
-/// it with a 2nd-order 1-bit Sigma-Delta loop.
 #[must_use]
 pub fn hw_safe_dsd_stream(
     seed: u64,
@@ -48,7 +42,7 @@ pub fn hw_safe_dsd_stream(
 ) -> Vec<u8> {
     let ch = channels as usize;
     assert!((1..=8).contains(&ch), "invalid channel count: {channels}");
-    let osr_bytes = 8usize; // 64x oversampling (8 DSD byte-frames per base PCM frame)
+    let osr_bytes = 8usize;
     let pcm_rate = (dsd_rate_hz / 64).max(44_100);
     let pcm_frames = byte_frames.div_ceil(osr_bytes).max(1);
     let pcm = hw_safe_signal(seed, pcm_rate, pcm_frames, channels, 24);
@@ -70,8 +64,6 @@ pub fn hw_safe_dsd_stream(
     out
 }
 
-/// Computes the peak sliding-window baseband amplitude (in `[0.0, 1.0]`, where `0.01` = -40 dBFS)
-/// of a canonical MSB-first interleaved DSD stream using a 64-byte (512-bit) window per channel.
 #[must_use]
 pub fn measure_dsd_baseband_peak(canonical_msb_bytes: &[u8], channels: u16) -> f64 {
     let ch = channels as usize;
@@ -103,8 +95,6 @@ pub fn measure_dsd_baseband_peak(canonical_msb_bytes: &[u8], channels: u16) -> f
     max_abs_dc
 }
 
-/// Asserts that the baseband peak of `canonical_msb_bytes` does not exceed the -40 dBFS (`0.01` +
-/// sigma-delta quantization ripple margin `0.006` = `0.016`) ceiling.
 pub fn assert_dsd_hw_safe(canonical_msb_bytes: &[u8], channels: u16) {
     let peak = measure_dsd_baseband_peak(canonical_msb_bytes, channels);
     assert!(

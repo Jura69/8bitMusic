@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Audio metadata reader combining `engine_core::analyze_source` (for all stream technical specs)
-//! with `lofty` (PCM/lossy tags + pictures) and `id3` + DSF/DFF parsers (DSD tags + pictures).
-
 use crate::cover::cover_picture_select::{select_id3_picture, select_lofty_picture};
 use crate::scan::dsd_tag_reader::{
     default_tags_for_path, lower_ext, read_dsd_id3_only, read_dsd_tags_and_id3,
@@ -107,7 +104,6 @@ fn read_lofty_tags_and_pic(path: &Path, mut t: TrackTags) -> (TrackTags, Option<
     (t, pic)
 }
 
-/// Reads only the embedded cover picture from `path` without calling `analyze_source`.
 pub fn read_embedded_picture(path: &Path) -> Option<Vec<u8>> {
     TAGS_READ_COUNT.fetch_add(1, Ordering::SeqCst);
     check_simulated_panic(path);

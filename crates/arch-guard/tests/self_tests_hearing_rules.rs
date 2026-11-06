@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for hearing-safety rules: default-deny fixture imports on hardware paths and
-//! the independent peak measurement behind `hearing_threshold_pinned`.
-
 pub mod support;
 
 use bitmusic_arch_guard::rules_hearing::{dsd_peak_dbfs, pcm_peak_dbfs, threshold_violation};

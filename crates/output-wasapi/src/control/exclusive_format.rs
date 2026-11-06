@@ -10,7 +10,6 @@ use wasapi::{
 use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Media::Audio::AUDCLNT_E_UNSUPPORTED_FORMAT;
 
-/// Returns `true` if `err` is `AUDCLNT_E_UNSUPPORTED_FORMAT` or `E_INVALIDARG`.
 #[must_use]
 pub fn is_unsupported_format_error(err: &WasapiError) -> bool {
     match err {
@@ -20,8 +19,6 @@ pub fn is_unsupported_format_error(err: &WasapiError) -> bool {
     }
 }
 
-/// Probes `wf` on `endpoint` in Exclusive mode, preserving non-format `HRESULT`s and only
-/// running quirk fallbacks when the driver returns `AUDCLNT_E_UNSUPPORTED_FORMAT`.
 pub fn probe_endpoint_exclusive_format(
     endpoint: &dyn ExclusiveEndpoint,
     f: Option<&DeviceFormat>,
@@ -67,7 +64,6 @@ pub(crate) fn probe_exclusive_format(
     probe_endpoint_exclusive_format(&ep, f, wf, with_quirks).map(|opt| opt.is_some())
 }
 
-/// Returns the preferred `WAVEFORMATEXTENSIBLE` channel mask for `channels` (`1..=8`).
 #[must_use]
 pub fn channel_mask_for_count(channels: u16) -> u32 {
     match channels {
@@ -77,7 +73,6 @@ pub fn channel_mask_for_count(channels: u16) -> u32 {
     }
 }
 
-/// Maps an engine `DeviceFormat` into an exclusive-mode `WAVEFORMATEXTENSIBLE` (`WaveFormat`).
 pub fn device_format_to_wave_format(f: &DeviceFormat) -> Result<WaveFormat, OutputError> {
     if f.rate == 0 || f.channels == 0 || f.channels > 8 {
         return Err(OutputError::FormatNotSupported(*f));
@@ -107,7 +102,6 @@ pub fn device_format_to_wave_format(f: &DeviceFormat) -> Result<WaveFormat, Outp
     ))
 }
 
-/// Builds an arbitrary `WAVEFORMATEXTENSIBLE` descriptor for `hw-probe` format matrix probing.
 #[must_use]
 pub fn build_probe_wave_format(
     rate: u32,

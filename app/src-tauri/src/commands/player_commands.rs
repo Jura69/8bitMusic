@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and testable Rust core functions for `Player` transport control,
-//! hardware volume adjustment, rich snapshot queries, and `Channel<PlaybackTick>` subscription.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::playback_ticker::PlaybackSubscriberState;

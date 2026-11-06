@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Hearing safety (AGENTS.md §4). `hearing_safety`: code that can reach real hardware
-//! (files gated by `feature = "hw-tests"`, non-test `hw-probe` code) may only import fixture
-//! items on an explicit allowlist — default deny. `hearing_threshold_pinned` helpers measure
-//! the generators' peak independently of the fixture crate's own asserts.
-
 use crate::Repo;
 use crate::source_files::glob_match;
 use crate::text_scan::token_lines;
@@ -71,8 +66,6 @@ pub fn hearing_safety(repo: &Repo) -> Vec<Violation> {
     out
 }
 
-/// Files mentioning `feature = "hw-tests"` plus module files declared under such a cfg
-/// (`#[cfg(feature = "hw-tests")] mod hw_tests;` gates a file that never names the feature).
 fn hw_gated_files(repo: &Repo) -> BTreeSet<String> {
     let mut set = BTreeSet::new();
     for (idx, f) in repo.rust.iter().enumerate() {
@@ -104,7 +97,6 @@ fn hw_gated_files(repo: &Repo) -> BTreeSet<String> {
     set
 }
 
-/// Peak of `samples` in dBFS for right-aligned signed `bits`-bit PCM (`-inf` for silence).
 #[must_use]
 pub fn pcm_peak_dbfs(samples: &[i32], bits: u8) -> f64 {
     let full_scale = ((1i64 << (bits - 1)) - 1) as f64;
@@ -116,9 +108,6 @@ pub fn pcm_peak_dbfs(samples: &[i32], bits: u8) -> f64 {
     20.0 * (peak / full_scale).log10()
 }
 
-/// Baseband peak (dBFS) of a canonical MSB-first interleaved DSD stream, measured with a
-/// two-stage moving average whose length tracks the DSD rate (≈ 90 µs per stage), an
-/// estimator independent of `sigma_delta_modulator::measure_dsd_baseband_peak`.
 #[must_use]
 pub fn dsd_peak_dbfs(bytes: &[u8], channels: u16, dsd_rate_hz: u32) -> f64 {
     let ch = usize::from(channels.max(1));
@@ -147,7 +136,6 @@ pub fn dsd_peak_dbfs(bytes: &[u8], channels: u16, dsd_rate_hz: u32) -> f64 {
     20.0 * peak.log10()
 }
 
-/// Violation when a measured peak exceeds `limit_dbfs`.
 #[must_use]
 pub fn threshold_violation(label: &str, peak_dbfs: f64, limit_dbfs: f64) -> Option<Violation> {
     (peak_dbfs > limit_dbfs).then(|| {

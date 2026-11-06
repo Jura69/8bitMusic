@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Compatibility recovery actions (`CompatAction`) invoked from `IncompatibilityDialog`
-//! or `DeviceSettings` via `output_apply_compat_action`.
-//!
-//! Enforces strict allowlisting of action variants, validates `device_id` against the
-//! enumerated device list, stops playback without auto-replay on mode/device switches,
-//! and launches fixed `control.exe mmsys.cpl` for `OpenSoundSettings`.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::settings::app_settings::AppSettings;
 #[cfg(test)]

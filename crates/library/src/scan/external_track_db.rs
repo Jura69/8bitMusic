@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! On-demand external track import (`external = 1, folder_id = NULL`) for `Open with`, CLI `argv`,
-//! and OS drag-drop of files outside library folders, including quarantined-row detection.
-
 use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
 use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
 use crate::scan::cover_backfill::upsert_cover_record;
@@ -14,7 +11,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-/// Status of a file path in `tracks` when queried without filtering out `quarantined`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrackPathStatus {
     Active {
@@ -26,14 +22,12 @@ pub enum TrackPathStatus {
     NotFound,
 }
 
-/// Successfully resolved or imported track ready for `player_load`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalImportedTrack {
     pub id: i64,
     pub path: PathBuf,
 }
 
-/// Summary of importing a batch of external audio files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExternalImportReport {
     pub imported: Vec<ExternalImportedTrack>,
@@ -41,8 +35,6 @@ pub struct ExternalImportReport {
     pub failed: Vec<(PathBuf, String)>,
 }
 
-/// Queries `tracks` by `path` WITHOUT filtering `quarantined = 0` so quarantined rows can be
-/// detected and skipped before `INSERT .. ON CONFLICT(path)` would touch them.
 pub fn lookup_track_path_status(
     conn: &Connection,
     path: &Path,
@@ -69,8 +61,6 @@ pub fn lookup_track_path_status(
     })
 }
 
-/// Inserts or updates a non-quarantined track opened from outside library folders (`external = 1`,
-/// `folder_id = NULL` on insert; preserves existing `folder_id` and `external = 0` if in folder).
 pub fn upsert_external_track(
     conn: &mut Connection,
     path: &Path,
@@ -142,9 +132,6 @@ pub fn upsert_external_track(
     Ok(id)
 }
 
-/// Imports a batch of external files: reuses existing non-missing DB rows (both library and
-/// `external = 1`), skips and reports `quarantined = 1` rows, and parses + inserts new files under
-/// `catch_unwind`.
 pub fn import_external_files(
     conn: &mut Connection,
     paths: &[PathBuf],

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Phase 8 Windows integration tests covering Test Scenario Matrix rows 1–11.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::external_track_import::{process_open_batch, setup_startup_queue_or_argv};
 use crate::bridge::library_handle::LibraryHandle;

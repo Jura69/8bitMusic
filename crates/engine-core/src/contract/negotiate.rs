@@ -7,34 +7,26 @@ use std::fmt;
 
 pub const MAX_DOP_PCM_RATE_HZ: u32 = 768_000;
 
-/// Context provided by the player/device manager when negotiating output format candidates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NegotiateCtx {
     pub backend: BackendKind,
     pub dsd_mode: DsdMode,
     pub dop_enabled_for_device: bool,
-    /// The device is a known ASIO wrapper (ASIO4ALL, FlexASIO, ...) that may route audio through
-    /// the Windows mixer: DSD (DoP or native) is refused before the device is opened.
     pub device_is_wrapper: bool,
 }
 
-/// An ordered format candidate returned by `negotiate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Candidate {
     pub format: DeviceFormat,
     pub bit_perfect_possible: bool,
 }
 
-/// Reason why format negotiation could not produce any valid candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NegotiateError {
     DsdRateRequiresNativeAsio,
     DopNotEnabledForDevice,
     UnsupportedChannelCount,
-    UnsupportedBitDepth {
-        bits: u8,
-    },
-    /// DSD needs a verified exclusive path; refused on ASIO wrappers (and on shared mode).
+    UnsupportedBitDepth { bits: u8 },
     DsdRequiresExclusive,
 }
 
@@ -70,11 +62,6 @@ const fn cand(rate: u32, ch: u16, cb: u8, vb: u8, enc: Encoding, bp: bool) -> Ca
     }
 }
 
-/// Produces the ordered list of `Candidate` device formats for `src` under `ctx`.
-/// `24-in-32` (`container_bytes = 4, valid_bits = 24`) is only ever the last candidate, and only
-/// for PCM sources of at most 24 bits and for DoP; 25..=32-bit sources never get it.
-/// DSD (DoP or native) is refused with `DsdRequiresExclusive` on ASIO wrappers and on
-/// `BackendKind::WasapiShared`, before any candidate is produced.
 pub fn negotiate(src: &SourceFormat, ctx: &NegotiateCtx) -> Result<Vec<Candidate>, NegotiateError> {
     if let SourceKind::Pcm { bits } = src.kind
         && (bits == 0 || bits > 32)

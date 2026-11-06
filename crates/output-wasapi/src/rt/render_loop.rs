@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Exclusive-mode render loop: pulls one period from the ring (data or encoding-correct
-//! silence), writes it to the device and commits it to the hash tap.
-
 use crate::rt::events_watchdog::{EventsWatchdog, WatchdogDecision};
 use crate::rt::render_session::{RtOpenRequest, RtSession, is_device_invalidated_error};
 use bitmusic_engine_core::{
@@ -11,7 +8,6 @@ use bitmusic_engine_core::{
 use std::sync::atomic::Ordering::{Acquire, Relaxed};
 use wasapi::{AudioClient, WasapiError};
 
-/// Pulls the next period (data or encoding-appropriate silence) into `scratch` without COM.
 pub fn prepare_next_period(
     reader: &mut RtRingReader,
     consumer: &mut rtrb::Consumer<u8>,
@@ -64,8 +60,6 @@ fn stop_and_reset(c: &AudioClient, st: &mut bool, wd: &mut EventsWatchdog) {
     }
 }
 
-/// Runs the exclusive-mode period loop until shutdown. `buf` is the pre-allocated period
-/// scratch (`pf * device_frame_bytes`); the caller owns thread setup such as MMCSS.
 pub(crate) fn run_rt_loop(
     ses: RtSession,
     req: &mut RtOpenRequest,

@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Resolves `crate::…` / `super::…` paths of one crate to the file that defines the target
-//! module. Items re-exported flat at the crate root (`pub use m::{X}`, `pub use m::*`) are
-//! mapped back to their defining module so `crate::X` lands in the right zone.
-
 use crate::Repo;
 use crate::manifest::CrateRule;
 use crate::rust_paths::{Origin, PathRef};
 use crate::zones::{deepest_module, module_file};
 use std::collections::BTreeMap;
 
-/// Result of resolving one path.
 #[derive(Debug, Clone)]
 pub struct Resolved {
-    /// Repo-relative file of the deepest module the path names.
     pub file: String,
-    /// Module segments of that file (empty = crate root).
     pub module: Vec<String>,
-    /// The path's first segment is a crate-root name standing for a whole module (an old
-    /// flat module name kept as a facade), not a flat re-exported item.
     pub via_facade: bool,
 }
 
-/// Name → full module path for everything the crate root re-exports or defines.
 #[must_use]
 pub fn root_names(repo: &Repo, krate: &CrateRule) -> BTreeMap<String, Vec<String>> {
     let mut names = BTreeMap::new();
@@ -70,14 +60,11 @@ fn strip_crate_prefix(segs: &[String]) -> Vec<String> {
     }
 }
 
-/// Number of leading `super` segments.
 #[must_use]
 pub fn leading_supers(segs: &[String]) -> usize {
     segs.iter().take_while(|s| *s == "super").count()
 }
 
-/// Resolves `p`, written in module `from`, to its target module file. Returns `None` for
-/// paths that stay inside the current file (inline `mod` + `super`) or leave the crate.
 #[must_use]
 pub fn resolve(
     repo: &Repo,

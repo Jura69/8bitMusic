@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(windows)]
 
-//! Counts heap activity on the WASAPI RT period path (`prepare_next_period` + commit to the
-//! hash tap) without opening a device: PCM and DoP, priming, streaming, underrun and draining.
-
 use bitmusic_engine_core::{
     DeviceFormat, Encoding, HashTap, OutputShared, RtRingReader, device_frame_bytes,
     ring_frame_bytes,
@@ -85,7 +82,6 @@ fn prepare_next_period_and_commit_perform_zero_heap_allocations() {
         let payload = vec![0x5Au8; pf * ring_fb];
         let mut total = 0u64;
         for round in 0..1_200usize {
-            // Producer side (non-RT): keep the ring fed except for periodic underruns.
             if round % 7 != 6 {
                 let _ = prod.push_entire_slice(&payload);
             }

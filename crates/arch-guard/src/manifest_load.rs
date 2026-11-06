@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Loading and self-validation of [`Manifest`]: a malformed rule file (unknown crate in a
-//! zone, file-wide or reason-less exception, unknown rule name) fails loudly.
-
 use crate::manifest::{CrateRule, MANIFEST_REL, Manifest, TokenRule};
 use std::path::Path;
 
 impl Manifest {
-    /// Parses and validates a manifest; panics with the offending entry on any defect.
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let m: Self = toml::from_str(text).unwrap_or_else(|e| panic!("architecture.toml: {e}"));
@@ -15,7 +11,6 @@ impl Manifest {
         m
     }
 
-    /// Loads `crates/arch-guard/architecture.toml` under `root`; a missing file is fatal.
     #[must_use]
     pub fn load(root: &Path) -> Self {
         let path = root.join(MANIFEST_REL);

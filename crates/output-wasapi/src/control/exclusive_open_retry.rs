@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Control-thread bounded retry logic for `IAudioClient::Initialize` in WASAPI Exclusive mode:
-//! - `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`: 1 retry with HD Audio 128-byte aligned period from `GetBufferSize`.
-//! - `AUDCLNT_E_INVALID_DEVICE_PERIOD` / `AUDCLNT_E_BUFFER_SIZE_ERROR` /
-//!   `AUDCLNT_E_BUFDURATION_PERIOD_NOT_EQUAL`: 1 retry with `default_period` from `GetDevicePeriod`.
-//! - `AUDCLNT_E_DEVICE_IN_USE`: up to 3 retries with `1 ms -> 10 ms -> 100 ms` backoff.
-
 use crate::control::device_enumeration::map_wasapi_error;
 use crate::control::exclusive_endpoint_seam::ExclusiveEndpoint;
 use crate::control::exclusive_format::{
@@ -21,17 +15,14 @@ use windows::Win32::Media::Audio::{
     AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_INVALID_DEVICE_PERIOD,
 };
 
-/// Backoff delays in milliseconds for `AUDCLNT_E_DEVICE_IN_USE` retries during exclusive open.
 pub const DEVICE_IN_USE_BACKOFF_MS: [u64; 3] = [1, 10, 100];
 
-/// Converts a buffer frame count at `rate` Hz into 100-nanosecond `REFERENCE_TIME` (`hns`) units.
 #[must_use]
 pub const fn frames_to_hns(frames: u32, rate: u32) -> i64 {
     let r = if rate == 0 { 1 } else { rate as u64 };
     ((frames as u64 * 10_000_000 + r / 2) / r) as i64
 }
 
-/// Outcome of a successful exclusive-mode endpoint initialization.
 #[derive(Debug, Clone)]
 pub struct InitializedExclusive {
     pub wave_format: WaveFormat,
@@ -39,7 +30,6 @@ pub struct InitializedExclusive {
     pub buffer_frames: u32,
 }
 
-/// Probes `fmt` and initializes `endpoint` in event-driven Exclusive mode with bounded retries.
 pub fn open_exclusive_with_retry<E: ExclusiveEndpoint>(
     endpoint: &mut E,
     fmt: &DeviceFormat,
@@ -112,7 +102,6 @@ pub fn open_exclusive_with_retry<E: ExclusiveEndpoint>(
     }
 }
 
-/// Negotiates the first supported `Candidate` for `src` against `endpoint`.
 pub fn negotiate_on_endpoint<E: ExclusiveEndpoint>(
     src: &SourceFormat,
     ctx: &NegotiateCtx,

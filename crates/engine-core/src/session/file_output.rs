@@ -19,7 +19,6 @@ use std::time::Duration;
 
 pub const DEFAULT_FILE_PERIOD_FRAMES: usize = 256;
 
-/// Execution mode for `FileOutput`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum FileOutputMode {
     #[default]
@@ -29,7 +28,6 @@ pub enum FileOutputMode {
     },
 }
 
-/// Deterministic `AudioOutput` backend driven by `RtRingReader` and `HashTap`.
 pub struct FileOutput {
     mode: FileOutputMode,
     period_frames: usize,

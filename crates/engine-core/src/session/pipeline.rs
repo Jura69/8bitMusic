@@ -52,7 +52,6 @@ pub(crate) fn handle_decode_cmd(
     true
 }
 
-/// Result of running an audio file through an `AudioOutput` backend.
 #[derive(Debug)]
 pub struct PipelineRunReport {
     pub candidate: Candidate,
@@ -62,7 +61,6 @@ pub struct PipelineRunReport {
     pub shared: Arc<OutputShared>,
 }
 
-/// Allocates a new SPSC ring buffer whose capacity is aligned to `ring_frame_bytes(format)`.
 #[must_use]
 pub fn create_session_ring(
     format: &DeviceFormat,
@@ -74,7 +72,6 @@ pub fn create_session_ring(
     rtrb::RingBuffer::new(aligned)
 }
 
-/// Negotiates the first supported candidate for `src_fmt` on `output`.
 pub(crate) fn select_supported_candidate<O: AudioOutput>(
     src_fmt: &SourceFormat,
     output: &mut O,
@@ -98,7 +95,6 @@ pub(crate) fn select_supported_candidate<O: AudioOutput>(
         .ok_or_else(|| OutputError::BackendError("no supported candidate".into()))
 }
 
-/// Waits up to 10 seconds for `shared.drained` to become `true`, then stops and closes `output`.
 pub(crate) fn wait_for_drain_and_close<O: AudioOutput>(
     output: &mut O,
     shared: &OutputShared,
@@ -120,7 +116,6 @@ pub(crate) fn wait_for_drain_and_close<O: AudioOutput>(
     output.close()
 }
 
-/// Negotiates the first supported candidate for `path` on `output` and runs it to completion.
 pub fn run_file_to_completion<O: AudioOutput>(
     path: &Path,
     output: &mut O,
@@ -131,7 +126,6 @@ pub fn run_file_to_completion<O: AudioOutput>(
     run_decoder_with_candidate(decoder, candidate, output, None)
 }
 
-/// Runs `path` through `output` using an explicit `Candidate` and optional custom ring size.
 pub fn run_file_with_candidate<O: AudioOutput>(
     path: &Path,
     candidate: Candidate,

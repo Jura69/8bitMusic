@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `ddl_confined`: schema DDL and migration statements (`CREATE/ALTER/DROP … TABLE|INDEX|
-//! TRIGGER|VIEW`, `PRAGMA user_version`, `pragma_update`, `include_str!` of `.sql`) live only
-//! in the library `store` zone. Matching is case-insensitive and spans line breaks; test
-//! zones and `#[cfg(test)]` items are exempt.
-
 use crate::Repo;
 use crate::text_scan::{string_literals_on_line, token_lines};
 use crate::violation::Violation;
@@ -44,12 +39,9 @@ pub fn ddl_confined(repo: &Repo) -> Vec<Violation> {
     out
 }
 
-/// `(normalized phrase, line)` for every DDL/migration construct in `code`.
 #[must_use]
 pub fn find_ddl(code: &str) -> Vec<(String, usize)> {
     let words = words(code);
-    // A following word only continues the phrase when separated by whitespace alone, so
-    // Rust such as `drop(index)` never reads as `DROP INDEX`.
     let next_is = |j: usize, set: &[&str]| {
         words
             .get(j)
@@ -82,8 +74,6 @@ pub fn find_ddl(code: &str) -> Vec<(String, usize)> {
     out
 }
 
-/// Upper-cased identifier-like words with their 1-based line and whether only whitespace
-/// separates them from the previous word.
 fn words(code: &str) -> Vec<(String, usize, bool)> {
     let mut out = Vec::new();
     let (mut line, mut cur_line) = (1usize, 1usize);

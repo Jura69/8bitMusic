@@ -6,7 +6,6 @@ use crate::decode::bit_perfect_status::BitPerfectStatus;
 use crate::playback::play_queue::TrackId;
 use std::sync::atomic::Ordering::Acquire;
 
-/// Returns the number of ring/stream frames per second for `fmt`.
 #[must_use]
 pub const fn stream_frames_per_sec(fmt: &DeviceFormat) -> u64 {
     match fmt.encoding {
@@ -15,7 +14,6 @@ pub const fn stream_frames_per_sec(fmt: &DeviceFormat) -> u64 {
     }
 }
 
-/// Non-RT record of a track segment within a continuous hardware stream session.
 #[derive(Debug, Clone)]
 pub struct TrackBoundary {
     pub track_id: TrackId,
@@ -38,8 +36,6 @@ pub(crate) struct TrackLedger {
     pub(crate) telemetry: [u64; 4],
 }
 
-/// Tracks stream-frame boundaries across gapless transitions, computes track position/duration,
-/// and attributes RT underruns and session telemetry to the exact track.
 #[derive(Debug, Clone)]
 pub struct TrackBoundaries {
     pub(crate) backend: BackendKind,

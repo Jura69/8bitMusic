@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![forbid(unsafe_code)]
 
-//! Music library scanner, SQLite FTS5 catalog, cover art pipeline, and M3U8 playlist management.
-
 mod cover;
 mod playlist;
 mod query;
 mod scan;
 mod store;
 
-// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
 pub use cover::{
     cover_cache_store, cover_image_processing, cover_picture_select, cover_source_resolver,
 };

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Cover art test fixtures: valid RGB/grayscale PNG & JPEG generators, malformed/oversized blobs,
-//! and helpers to embed pictures into FLAC, MP3, M4A (ALAC), and DSF containers.
-
 use crate::tagged_fixtures::{FixtureTags, apply_lofty_tags, write_tagged_flac};
 use crate::{committed_fixtures_dir, dsf_writer::build_dsf_bytes, wav_writer::write_wav_pcm};
 use id3::frame::{Content, Picture as Id3Picture, PictureType as Id3PictureType};
@@ -40,7 +37,6 @@ fn ihdr_bytes(w: u32, h: u32) -> [u8; 13] {
     ]
 }
 
-/// Builds a valid uncompressed-deflate 8-bit RGB PNG with dimensions `width x height` filled with `(r, g, b)`.
 #[must_use]
 pub fn build_rgb_png(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
     let mut row = vec![0u8; 1 + (width as usize) * 3];
@@ -73,7 +69,6 @@ pub fn build_rgb_png(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
     out
 }
 
-/// Builds a PNG whose `IHDR` declares `60000 x 60000` pixels (exceeding the 6000x6000 limit).
 #[must_use]
 pub fn build_oversized_dim_png_60000() -> Vec<u8> {
     let mut png = build_rgb_png(4, 4, 200, 50, 50);
@@ -83,7 +78,6 @@ pub fn build_oversized_dim_png_60000() -> Vec<u8> {
     png
 }
 
-/// Builds a minimal valid baseline 8x8 grayscale/tinted JPEG with a custom comment byte `tag_byte`.
 #[must_use]
 pub fn build_minimal_jpeg(tag_byte: u8) -> Vec<u8> {
     let mut out = vec![0xFF, 0xD8, 0xFF, 0xFE, 0x00, 0x04, tag_byte, tag_byte];
@@ -111,7 +105,6 @@ pub fn build_20mib_blob() -> Vec<u8> {
     v
 }
 
-/// Builds a ~15.0 MiB valid RGB PNG (`2300 x 2280`) for RSS pressure testing.
 #[must_use]
 pub fn build_15mib_valid_png(seed_r: u8) -> Vec<u8> {
     build_rgb_png(2300, 2280, seed_r, 80, 180)

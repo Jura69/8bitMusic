@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri command `output_apply_compat_action` and testable Rust core helpers for applying
-//! compatibility dialog actions and per-device WASAPI Shared mode toggles.
-
 use crate::bridge::compat_actions::CompatAction;
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::commands::library_commands::run_blocking;

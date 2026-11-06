@@ -7,7 +7,6 @@ use crate::rt::hash_tap::HashTap;
 use crate::rt::rt_bytes::{copy_into, sub};
 use std::sync::atomic::Ordering::Relaxed;
 
-/// Summary of a single rendered period returned by `RtRingReader::pull_period`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PeriodSummary {
     pub data_frames: usize,
@@ -27,7 +26,6 @@ impl PeriodSummary {
     }
 }
 
-/// Commits a rendered period to `HashTap` and updates violation counters in `OutputShared`.
 #[inline]
 pub fn commit_period_to_tap(
     format: &DeviceFormat,
@@ -62,8 +60,6 @@ pub fn commit_period_to_tap(
     }
 }
 
-/// Reads `frames` from `consumer` into `dst` (wrapping with DoP markers when `Encoding::Dop`).
-/// Returns the updated `dop_marker`.
 #[inline]
 pub fn read_ring_frames(
     format: &DeviceFormat,
@@ -95,8 +91,6 @@ pub fn read_ring_frames(
     dop_marker
 }
 
-/// Fills `dst` with `frames` of encoding-appropriate silence (`0x00` for PCM, `0x69` for DSD,
-/// and `0x69` payload with alternating `0x05`/`0xFA` markers for DoP).
 #[inline]
 pub fn fill_encoding_silence(
     format: &DeviceFormat,
@@ -120,8 +114,6 @@ pub fn fill_encoding_silence(
     dop_marker
 }
 
-/// Pushes whole frames (`fb` bytes/frame) from `src` into `producer` on the non-RT decode thread.
-/// Returns `false` if stopped before completion.
 pub fn push_slice_to_ring(
     src: &[u8],
     fb: usize,

@@ -46,7 +46,6 @@ fn hw_three_tracks_same_format_gapless_zero_reopen_zero_underrun() {
     let dir = fixture_cache_dir();
     let rate = 96_000u32;
     let bits = 24u8;
-    // Unaligned track frame lengths (none divisible by 4096) summing to 96_000 frames (1.0 s at 24/96)
     let lens = [31_111usize, 33_223usize, 31_666usize];
     let total_frames: usize = lens.iter().sum();
 

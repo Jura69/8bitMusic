@@ -4,8 +4,6 @@ use crate::prng::{SplitMix64, compute_native_pcm_md5};
 use md5::{Digest, Md5};
 use std::f64::consts::TAU;
 
-/// Generates full-scale deterministic PRNG samples (right-aligned signed `i32` for `bits` in `1..=32`).
-/// For CI/in-memory hash tests only; NEVER send full-scale signals to physical hardware.
 #[must_use]
 pub fn prng_full_scale_signal(seed: u64, frames: usize, channels: u16, bits: u8) -> Vec<i32> {
     assert!(
@@ -25,8 +23,6 @@ pub fn prng_full_scale_signal(seed: u64, frames: usize, channels: u16, bits: u8)
     out
 }
 
-/// Generates deterministic `bits`-bit right-aligned PCM samples whose active dynamic range uses
-/// exactly `effective_bits` MSBs (with the low `bits - effective_bits` bits zero-padded).
 #[must_use]
 pub fn prng_signal_with_effective_bits(
     seed: u64,
@@ -50,8 +46,6 @@ pub fn prng_signal_with_effective_bits(
     out
 }
 
-/// Computes the FLAC `STREAMINFO`-convention MD5 (signed, right-aligned, `ceil(bits/8)` LE bytes)
-/// for any `bits` in `1..=32`, completely independent of `engine-core`.
 #[must_use]
 pub fn compute_pcm_md5(samples: &[i32], bits: u8) -> [u8; 16] {
     match bits {
@@ -79,8 +73,6 @@ pub fn compute_pcm_md5(samples: &[i32], bits: u8) -> [u8; 16] {
     }
 }
 
-/// Returns the maximum allowed hardware-safe peak amplitude (-40.0 dBFS, i.e. 1% of full scale)
-/// for a right-aligned signed sample of `bits` (`1..=32`).
 #[must_use]
 pub const fn hw_safe_max_peak(bits: u8) -> i64 {
     assert!(bits >= 1 && bits <= 32, "unsupported PCM bit depth");
@@ -88,7 +80,6 @@ pub const fn hw_safe_max_peak(bits: u8) -> i64 {
     full_scale / 100
 }
 
-/// Asserts that every sample in `samples` has an absolute peak amplitude <= -40.0 dBFS.
 pub fn assert_hw_safe_peak(samples: &[i32], bits: u8) {
     let limit = hw_safe_max_peak(bits);
     let mut max_seen: i64 = 0;
@@ -104,8 +95,6 @@ pub fn assert_hw_safe_peak(samples: &[i32], bits: u8) {
     );
 }
 
-/// Generates a hardware-safe test signal (-42 dBFS 997 Hz sine + low-bit TPDF dither).
-/// Immediately asserts that peak amplitude is <= -40 dBFS before returning.
 #[must_use]
 pub fn hw_safe_signal(
     seed: u64,

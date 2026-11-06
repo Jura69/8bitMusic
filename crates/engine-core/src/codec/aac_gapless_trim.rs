@@ -6,7 +6,6 @@ use std::path::Path;
 
 const MAX_MOOV_ATOM_BYTES: u64 = 8 * 1024 * 1024;
 
-/// Gapless playback trim parameters parsed from an MP4/M4A `----:com.apple.iTunes:iTunSMPB` atom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ItunSmpb {
     pub encoder_delay: u32,
@@ -14,7 +13,6 @@ pub struct ItunSmpb {
     pub original_sample_count: u64,
 }
 
-/// Defensively parses the hex payload of an `iTunSMPB` atom.
 #[must_use]
 pub fn parse_itunsmpb_hex(raw: &str) -> Option<ItunSmpb> {
     let trimmed = raw.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\0');
@@ -87,7 +85,6 @@ fn parse_freeform_atom(mut body: &[u8]) -> Option<ItunSmpb> {
     (mean_ok && name_ok).then(|| parse_itunsmpb_hex(data_str?))?
 }
 
-/// Walks an MP4/M4A atom hierarchy (`moov` -> `udta` -> `meta` -> `ilst` -> `----`) defensively.
 #[must_use]
 pub fn parse_mp4_itunsmpb(bytes: &[u8]) -> Option<ItunSmpb> {
     fn walk(mut slice: &[u8], depth: u8) -> Option<ItunSmpb> {
@@ -112,7 +109,6 @@ pub fn parse_mp4_itunsmpb(bytes: &[u8]) -> Option<ItunSmpb> {
     walk(bytes, 0)
 }
 
-/// Probes `path` for an `iTunSMPB` atom by seeking across top-level MP4 atoms without loading `mdat`.
 #[must_use]
 pub fn probe_m4a_itunsmpb(path: &Path) -> Option<ItunSmpb> {
     let mut file = File::open(path).ok()?;
@@ -148,7 +144,6 @@ pub fn probe_m4a_itunsmpb(path: &Path) -> Option<ItunSmpb> {
     None
 }
 
-/// Appends a `----:com.apple.iTunes:iTunSMPB` atom into a trailing `moov -> udta -> meta -> ilst` tree.
 #[must_use]
 pub fn inject_itunsmpb_into_m4a(m4a_bytes: &[u8], smpb_hex: &str) -> Option<Vec<u8>> {
     fn atom(fourcc: &[u8; 4], prefix: &[u8], body: &[u8]) -> Vec<u8> {

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Paginated album and artist summary queries for `library_queries`.
-
 use crate::query::library_queries::{opt_int, query_rows};
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, params};
@@ -23,9 +21,6 @@ pub struct ArtistSummary {
     pub track_count: usize,
 }
 
-/// Lists non-quarantined, non-external albums ordered by `(album_artist, album)`,
-/// selecting the cover of the earliest track (`COALESCE(disc_no, 1), COALESCE(track_no, 0), title, id`)
-/// in that album that has a cover.
 pub fn list_albums(
     conn: &Connection,
     offset: usize,

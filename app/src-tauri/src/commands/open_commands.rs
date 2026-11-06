@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and runtime event handlers for draining buffered external open requests
-//! (`pending_open_requests`), confirming dropped folders via one-time 60-second `u64` tokens
-//! (`library_add_dropped_folder`), single-instance forwarding, OS drag-drop, and exit persistence.
-//! No command in this module accepts a filesystem path from the webview.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::external_track_import::{setup_startup_queue_or_argv, spawn_open_paths_worker};
 use crate::bridge::library_handle::LibraryHandle;
@@ -20,15 +15,11 @@ use tauri::{
     App, AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, Window, WindowEvent,
 };
 
-/// Returns and drains pending open notices, active dropped-folder prompts, and startup restored
-/// queue metadata buffered before or after the webview mounted.
 #[must_use]
 pub fn core_pending_open_requests(open_state: &OpenRequestState) -> PendingOpenRequestsDto {
     open_state.drain_pending()
 }
 
-/// Consumes a one-time `60 s` dropped-folder `token` and scans the associated canonical folder into
-/// the library under the process-wide scan mutex.
 pub fn core_library_add_dropped_folder<F: FnMut(usize, usize)>(
     lib: &LibraryHandle,
     covers: &CoverContext,
@@ -73,8 +64,6 @@ pub async fn library_add_dropped_folder(
     .await
 }
 
-/// Callback registered with `tauri-plugin-single-instance`: focuses the main window and enqueues
-/// any file/folder paths from the second instance's `argv`.
 pub fn handle_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -93,7 +82,6 @@ pub fn handle_second_instance(app: &AppHandle, argv: Vec<String>, cwd: String) {
     }
 }
 
-/// Handles `WindowEvent::DragDrop(DragDropEvent::Drop)` on the main window.
 pub fn handle_window_drag_drop(window: &Window, event: &WindowEvent) {
     if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
         && let Some(open_state) = window.app_handle().try_state::<OpenRequestState>()
@@ -105,7 +93,6 @@ pub fn handle_window_drag_drop(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Persists queue and playback position when `RunEvent::ExitRequested` fires.
 pub fn handle_run_event(app_handle: &AppHandle, event: &RunEvent) {
     if let RunEvent::ExitRequested { .. } = event
         && let (Some(e), Some(l)) = (
@@ -117,8 +104,6 @@ pub fn handle_run_event(app_handle: &AppHandle, event: &RunEvent) {
     }
 }
 
-/// Initializes `OpenRequestState`, runs startup `argv`-vs-restore coordination, and spawns
-/// `"bitmusic-open-paths"` and `"bitmusic-smtc"`.
 pub fn init_open_and_smtc_workers(
     app: &App,
     engine_handle: &EngineHandle,

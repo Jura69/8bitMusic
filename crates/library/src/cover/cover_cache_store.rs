@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Content-addressed cover art cache (`<covers_dir>/<md5>-<xs|s|l>.jpg`),
-//! process-wide `CoverInFlight` deduplication (`OnceLock`), and atomic unique-temp file writes.
-
 use crate::cover::cover_image_processing::process_cover_image;
 use crate::cover::cover_picture_select::is_acceptable_cover_bytes;
 use md5::{Digest, Md5};
@@ -15,7 +12,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 static TMP_NONCE: AtomicU64 = AtomicU64::new(1);
 
-/// Small metadata record returned by worker threads after ensuring cache files exist on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoverRecord {
     pub id: String,
@@ -26,7 +22,6 @@ pub struct CoverRecord {
 
 type InFlightCell = Arc<OnceLock<Option<CoverRecord>>>;
 
-/// Process-wide deduplication map (`id -> OnceLock<Option<CoverRecord>>`) shared across scans.
 #[derive(Debug, Default)]
 pub struct CoverInFlight {
     map: Mutex<HashMap<String, InFlightCell>>,
@@ -62,7 +57,6 @@ impl CoverInFlight {
     }
 }
 
-/// Context passed into library scan operations holding the resolved cache directory and in-flight map.
 #[derive(Debug, Clone)]
 pub struct CoverContext {
     pub covers_dir: PathBuf,
@@ -87,7 +81,6 @@ impl CoverContext {
     }
 }
 
-/// Computes the 32-character lowercase hex MD5 digest of `bytes`.
 #[must_use]
 pub fn compute_cover_id(bytes: &[u8]) -> String {
     let digest = Md5::digest(bytes);
@@ -112,7 +105,6 @@ pub fn is_valid_cover_size(size: &str) -> bool {
     matches!(size, "xs" | "s" | "l")
 }
 
-/// Validates `id` (`32` lowercase hex chars) and `size` (`xs|s|l`), returning `<covers_dir>/<id>-<size>.jpg`.
 #[must_use]
 pub fn cover_file_path(covers_dir: &Path, id: &str, size: &str) -> Option<PathBuf> {
     if !is_valid_cover_id(id) || !is_valid_cover_size(size) {
@@ -121,7 +113,6 @@ pub fn cover_file_path(covers_dir: &Path, id: &str, size: &str) -> Option<PathBu
     Some(covers_dir.join(format!("{id}-{size}.jpg")))
 }
 
-/// Returns `true` iff all three size variants (`xs`, `s`, `l`) exist and are non-empty files.
 #[must_use]
 pub fn has_all_cover_files(covers_dir: &Path, id: &str) -> bool {
     ["xs", "s", "l"].into_iter().all(|sz| {
@@ -179,8 +170,6 @@ fn decode_and_store(covers_dir: &Path, id: &str, bytes: &[u8]) -> Option<CoverRe
     })
 }
 
-/// Hashes `bytes`, deduplicates via `ctx.in_flight`, decodes & writes `xs`/`s`/`l` JPEGs if needed,
-/// and returns a compact [`CoverRecord`]. Removes failed entries from `in_flight`.
 #[must_use]
 pub fn ensure_cover(ctx: &CoverContext, bytes: &[u8]) -> Option<CoverRecord> {
     if !is_acceptable_cover_bytes(bytes) {

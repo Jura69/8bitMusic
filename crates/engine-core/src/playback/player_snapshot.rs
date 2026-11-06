@@ -13,7 +13,6 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Transport state of `Player`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PlayerState {
     #[default]
@@ -23,7 +22,6 @@ pub enum PlayerState {
     Error,
 }
 
-/// Commands accepted by the `Player` control loop (used by Phase 4/7 tests and Phase 9 Tauri IPC).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerCommand {
     Load {
@@ -51,7 +49,6 @@ pub enum PlayerCommand {
         db: f32,
     },
 }
-/// Events emitted by `Player` on transport transitions, format reopens, and backend errors.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
     TrackChanged { track_id: TrackId, index: usize },
@@ -61,7 +58,6 @@ pub enum PlayerEvent {
     BitPerfectChanged(BitPerfectStatus),
     VolumeCapsChanged(VolumeCaps),
 }
-/// Point-in-time snapshot of `Player` combining non-RT metadata and lock-free `OutputShared` atomics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerSnapshot {
     pub state: PlayerState,
@@ -99,7 +95,6 @@ impl PlayerSnapshot {
         }
     }
 }
-/// Configuration options for `Player`.
 #[derive(Clone)]
 pub struct PlayerOptions {
     pub backend: BackendKind,

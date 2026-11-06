@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(windows)]
-//! Windows ASIO audio output backend via custom COM `IASIO` vtable FFI.
 
 mod control;
 mod ffi;
@@ -8,13 +7,11 @@ mod rt;
 #[cfg(feature = "fake-driver")]
 mod testing;
 
-// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
 pub use control::{asio_output, asio_probe, driver_registry, driver_thread};
 pub use ffi::ffi_iasio_vtable;
 #[cfg(feature = "fake-driver")]
 pub use testing::fake_asio_driver;
 
-/// Old `sample_type_mapping` path: type mapping plus the interleavers now in `rt`.
 pub mod sample_type_mapping {
     pub use crate::ffi::sample_type_mapping::*;
     pub use crate::rt::channel_interleave::{
@@ -22,15 +19,11 @@ pub mod sample_type_mapping {
     };
 }
 
-/// Old `rt_context` path: the RT context and its setup helpers.
 pub mod rt_context {
-    pub use crate::control::rt_context_alloc::{
-        AsioInstanceGuard, PcmBuffersConfig, configure_asio_pcm_buffers,
-    };
+    pub use crate::control::rt_context_alloc::{AsioInstanceGuard, PcmBuffersConfig};
     pub use crate::rt::rt_context::AsioRtContext;
 }
 
-/// Old `rt_callbacks` path: callback table, in-flight counter and the RT slot API.
 pub mod rt_callbacks {
     pub use crate::rt::rt_callbacks::{asio_callbacks_table, in_callback_count};
     pub use crate::rt::rt_context_slot::{publish_rt_context, reclaim_rt_context};

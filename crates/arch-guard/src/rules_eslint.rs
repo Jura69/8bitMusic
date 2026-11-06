@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Part of `lint_config_intact`: the frontend import boundary (`lib/api → lib/stores →
-//! lib/components`, Tauri only in `lib/api`) lives in `app/eslint.config.js`. This asks ESLint
-//! itself (`--print-config`) which rules are effective for one sample file per directory, so
-//! a flat-config override that silently replaces options turns red. Without `node_modules`
-//! the check is mandatory on Windows (CI installs them) and skipped with a warning elsewhere.
-
 use crate::Repo;
 use crate::manifest::EslintExpect;
 use crate::violation::Violation;
@@ -73,7 +67,6 @@ fn is_error(level: &Value) -> bool {
     level == 2 || level == "error"
 }
 
-/// Problems with one sample's printed config against its expectations (pure; self-tested).
 #[must_use]
 pub fn eslint_problems(sample: &str, cfg: &Value, expects: &[&EslintExpect]) -> Vec<Violation> {
     let mut problems = Vec::new();

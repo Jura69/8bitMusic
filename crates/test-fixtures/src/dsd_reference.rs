@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Independent PRNG-based DSD stream generator and DoP v1.1 reference packer for hash verification.
-
 use crate::prng::SplitMix64;
 use md5::{Digest, Md5};
 
-/// Generates a deterministic canonical MSB-first byte-interleaved DSD stream (`[L0, R0, L1, R1, ...]`)
-/// directly from `SplitMix64(seed)`, completely independent of `engine-core`'s DSF/DFF parsers.
 #[must_use]
 pub fn prng_dsd_stream(seed: u64, byte_frames: usize, channels: u16) -> Vec<u8> {
     assert!(
@@ -30,14 +26,11 @@ pub fn prng_dsd_stream(seed: u64, byte_frames: usize, channels: u16) -> Vec<u8> 
     out
 }
 
-/// Computes the expected `md5_native` digest directly over a canonical MSB-first DSD byte stream.
 #[must_use]
 pub fn compute_dsd_md5(canonical_msb_bytes: &[u8]) -> [u8; 16] {
     Md5::digest(canonical_msb_bytes).into()
 }
 
-/// Independent reference packer that wraps a canonical MSB-first interleaved DSD byte stream
-/// (`[L0, R0, L1, R1, ...]`) into a raw DoP (`3B/24` or `4B/32` little-endian) device byte stream.
 #[must_use]
 pub fn reference_pack_dop_stream(
     canonical_msb_bytes: &[u8],
@@ -80,7 +73,6 @@ pub fn reference_pack_dop_stream(
     out
 }
 
-/// Computes the expected `md5_device_raw` digest for a DoP (`3B/24` or `4B/32`) stream.
 #[must_use]
 pub fn compute_reference_dop_md5(
     canonical_msb_bytes: &[u8],
@@ -102,16 +94,15 @@ mod tests {
         assert_eq!(
             dop3,
             vec![
-                0x33, 0x11, 0x05, 0x44, 0x22, 0x05, // frame 0 (marker 0x05)
-                0x77, 0x55, 0xFA, 0x88, 0x66, 0xFA, // frame 1 (marker 0xFA)
+                0x33, 0x11, 0x05, 0x44, 0x22, 0x05, 0x77, 0x55, 0xFA, 0x88, 0x66, 0xFA,
             ]
         );
         let dop4 = reference_pack_dop_stream(&dsd, 2, 4);
         assert_eq!(
             dop4,
             vec![
-                0x00, 0x33, 0x11, 0x05, 0x00, 0x44, 0x22, 0x05, // frame 0
-                0x00, 0x77, 0x55, 0xFA, 0x00, 0x88, 0x66, 0xFA, // frame 1
+                0x00, 0x33, 0x11, 0x05, 0x00, 0x44, 0x22, 0x05, 0x00, 0x77, 0x55, 0xFA, 0x00, 0x88,
+                0x66, 0xFA,
             ]
         );
     }

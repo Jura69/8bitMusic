@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Philips DSDIFF 1.5 (`.dff`) container writer for CI and hardware test fixtures.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -15,8 +13,6 @@ fn push_chunk(out: &mut Vec<u8>, id: &[u8; 4], payload: &[u8]) {
     }
 }
 
-/// Builds a Philips DSDIFF 1.5 (`'FRM8'` / `'DSD '`) file in memory with configurable `'CMPR'`
-/// compression ID (`b"DSD "` or `b"DST "`), optional `'DIIN'` (`'DITI'`/`'DIAR'`) metadata, and `'ID3 '`.
 #[must_use]
 pub fn build_dff_bytes_full(
     dsd_rate_hz: u32,
@@ -81,7 +77,6 @@ pub fn build_dff_bytes_full(
     out
 }
 
-/// Builds an uncompressed (`CMPR = 'DSD '`) DFF file in memory.
 #[must_use]
 pub fn build_dff_bytes(dsd_rate_hz: u32, channels: u16, canonical_msb_bytes: &[u8]) -> Vec<u8> {
     build_dff_bytes_full(
@@ -94,7 +89,6 @@ pub fn build_dff_bytes(dsd_rate_hz: u32, channels: u16, canonical_msb_bytes: &[u
     )
 }
 
-/// Writes an uncompressed DFF file to `path`.
 pub fn write_dff_file(
     path: &Path,
     dsd_rate_hz: u32,
@@ -110,7 +104,6 @@ pub fn write_dff_file(
     )
 }
 
-/// Writes a DST-compressed DFF stub (`CMPR = 'DST '`) to `path` for testing `DsdError::UnsupportedDst`.
 pub fn write_dff_dst_stub(path: &Path, dsd_rate_hz: u32, channels: u16) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

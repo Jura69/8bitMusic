@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Real-time ASIO session context read by `bufferSwitch`: pre-allocated scratch, ring
-//! consumer, hash tap and the driver buffer pointers. Built in `control::rt_context_alloc`.
-
 use crate::ffi::ffi_iasio_vtable::IAsio;
 use bitmusic_engine_core::{DeviceFormat, HashTap, OutputShared, RtRingReader};
 use std::sync::Arc;

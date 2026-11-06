@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Per-sample inspection behind `HashTap`: padding/marker checks and the native-resolution
-//! MD5 (PCM with padding stripped, DoP payload, Native DSD bytes), panic-free for the RT path.
-
 use crate::codec::dop_packing::{next_dop_marker, unpack_dop_sample};
 use crate::contract::format::Encoding;
 use crate::rt::hash_tap::HashTap;
@@ -79,8 +76,6 @@ impl HashTap {
     }
 }
 
-/// Feeds `buf[..len]` to `md5`; returns 1 (a tap violation) instead of panicking when `len`
-/// exceeds the buffer, which the callers never produce.
 #[inline]
 fn md5_prefix(md5: &mut Md5, buf: &[u8], len: usize) -> u64 {
     match buf.get(..len) {

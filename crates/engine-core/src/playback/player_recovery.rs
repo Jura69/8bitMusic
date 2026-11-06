@@ -17,9 +17,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 impl Player {
-    /// Notifies the player control loop that the active output device was removed (hot-plug).
-    /// Stops playback, clears `OutputShared::error_code`, and deduplicates `DeviceInvalidated`
-    /// with the RT error path so exactly one `OutputError::DeviceInvalidated` event is emitted.
     pub fn notify_device_removed(&self) {
         let (tx, rx) = mpsc::sync_channel(1);
         if self.ctrl_tx.send(CtrlMsg::DeviceRemoved(tx)).is_ok() {
@@ -45,7 +42,6 @@ impl Player {
 }
 
 impl<O: AudioOutput> PlayerCore<O> {
-    /// Single control-loop deduplication point for device removal / invalidation (Scenario G).
     pub fn handle_device_invalidated_once(&mut self) {
         self.prefetch.cancel();
         self.draining_eof = false;

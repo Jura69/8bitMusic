@@ -37,7 +37,6 @@ pub const COMMITTED_MP3_44100_FRAMES: usize = 22_050;
 pub const COMMITTED_AAC_44100_SEED: u64 = 0xC044_0016_4410;
 pub const COMMITTED_AAC_44100_FRAMES: usize = 22_050;
 
-/// Returns the path to `fixtures/committed/` in the workspace.
 #[must_use]
 pub fn committed_fixtures_dir() -> PathBuf {
     flac_cli::workspace_root()
@@ -45,11 +44,8 @@ pub fn committed_fixtures_dir() -> PathBuf {
         .join("committed")
 }
 
-/// Committed fixtures encoded from `hw_safe_signal` (≤ -40 dBFS): the only committed files a
-/// hardware test may play. The FLAC/ALAC ones are full-scale PRNG and must never reach a DAC.
 pub const COMMITTED_HW_SAFE_FIXTURES: &[&str] = &["mp3_lame_44100.mp3", "aac_lc_44100.m4a"];
 
-/// Path of a committed fixture that is safe to send to real hardware; panics for any other.
 #[must_use]
 pub fn committed_hw_safe_fixture(name: &str) -> PathBuf {
     assert!(
@@ -59,7 +55,6 @@ pub fn committed_hw_safe_fixture(name: &str) -> PathBuf {
     committed_fixtures_dir().join(name)
 }
 
-/// Writes deterministic source WAV files into `out_dir` for `tools/regenerate-committed-fixtures.ps1`.
 pub fn write_committed_wav_sources(out_dir: &Path) -> io::Result<()> {
     fs::create_dir_all(out_dir)?;
 

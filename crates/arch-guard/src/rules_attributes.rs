@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `no_allow_attributes`: no `allow(` in any attribute form (outer, inner, `cfg_attr`, inside
-//! macro bodies), which clippy's `allow_attributes` cannot see. In expect-controlled zones
-//! (`rt`, `codec`) every `#[expect(lint)]` is itself a violation unless an `[[exception]]`
-//! names its item and lint.
-
 use crate::Repo;
 use crate::text_scan::{attributes, calls_word};
 use crate::violation::Violation;
@@ -59,7 +54,6 @@ pub fn no_allow_attributes(repo: &Repo) -> Vec<Violation> {
     out
 }
 
-/// Lint paths listed in an `expect(...)` token string, excluding `reason = "..."`.
 #[must_use]
 pub fn expect_lints(tokens: &str) -> Vec<String> {
     let lints = tokens.find("reason").map_or(tokens, |p| &tokens[..p]);

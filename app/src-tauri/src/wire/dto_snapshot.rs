@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Snapshot, Playlist, Scan Report, and Output Device DTOs for Tauri IPC.
-
 use crate::settings::app_settings::{BackendChoice, DsdModeChoice};
 use crate::wire::dto::{BitPerfectDto, VolumeCapsDto};
 pub use crate::wire::dto_library::{

@@ -2,41 +2,30 @@
 
 use crate::contract::output::OutputError;
 
-/// Hardware support bitmask flag for endpoint volume (`ENDPOINT_HARDWARE_SUPPORT_VOLUME`).
 pub const ENDPOINT_HARDWARE_SUPPORT_VOLUME: u32 = 0x0000_0001;
 
-/// Hardware support bitmask flag for endpoint mute (`ENDPOINT_HARDWARE_SUPPORT_MUTE`).
 pub const ENDPOINT_HARDWARE_SUPPORT_MUTE: u32 = 0x0000_0002;
 
-/// Minimum dB span (`max_db - min_db`) required to enable hardware volume control.
-/// Devices with narrower spans (such as SHANLING ONIX Alpha XI1 at ~0.25 dB) are locked at 100%.
 pub const MIN_HARDWARE_VOLUME_SPAN_DB: f32 = 20.0;
 
-/// Reason why hardware volume is locked at 100% (0 dB).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum VolumeLockReason {
-    /// ASIO protocol has no standard hardware volume control interface.
     AsioNoVolume,
-    /// Endpoint does not report `ENDPOINT_HARDWARE_SUPPORT_VOLUME` or reports invalid range/step.
     NoHardwareVolume,
-    /// Endpoint reports hardware volume support, but the dB range is narrower than 20.0 dB.
     RangeTooSmall {
         min_db: f32,
         max_db: f32,
         span_db: f32,
     },
-    /// Software/test backend (`FileOutput` or `NullOutput`) without hardware volume.
     NonHardwareBackend,
-    /// Output format does not allow volume control.
     UnsupportedFormat,
 }
 
-/// Hardware volume capabilities of an output backend.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum VolumeCaps {
-    /// Volume is locked at 100% (0 dB); the application never touches device volume level.
-    Locked { reason: VolumeLockReason },
-    /// True hardware volume control is supported with a usable dB range (`>= 20.0 dB`).
+    Locked {
+        reason: VolumeLockReason,
+    },
     Hardware {
         min_db: f32,
         max_db: f32,
@@ -44,7 +33,6 @@ pub enum VolumeCaps {
     },
 }
 
-/// Alias for `VolumeCaps` for callers referring to `VolumeControlInfo`.
 pub type VolumeControlInfo = VolumeCaps;
 
 impl VolumeCaps {
@@ -67,13 +55,6 @@ impl Default for VolumeCaps {
     }
 }
 
-/// Pure decision rule determining `VolumeCaps` from `IAudioEndpointVolume` hardware support flags
-/// and dB range (`min_db`, `max_db`, `step_db`).
-///
-/// Hardware volume is enabled ONLY when `(support_flags & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0`,
-/// all parameters are finite with `step_db > 0.0`, and `(max_db - min_db) >= 20.0`.
-/// `max_db` is clamped to `0.0` first, so the app never boosts above unity gain and the span
-/// counts only the usable attenuation range.
 #[must_use]
 pub fn decide_volume_caps(
     support_flags: u32,
@@ -114,8 +95,6 @@ pub fn decide_volume_caps(
     }
 }
 
-/// Validates and clamps a requested hardware volume `db` against `caps`.
-/// Returns `Err(OutputError::VolumeLocked)` if volume is locked.
 pub fn clamp_hardware_volume(caps: &VolumeCaps, requested_db: f32) -> Result<f32, OutputError> {
     match *caps {
         VolumeCaps::Locked { .. } => Err(OutputError::VolumeLocked),

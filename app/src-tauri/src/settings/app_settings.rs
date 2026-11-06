@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Persistent JSON settings for output backend, selected device, DSD mode, and per-device DoP opt-in.
-
 use bitmusic_engine_core::{BackendKind, DsdMode, is_known_dop_device};
 use serde::{Deserialize, Serialize};
 use std::fs;

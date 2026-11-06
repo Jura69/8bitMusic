@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Serializable IPC data transfer objects (`DTO`s) for Tauri commands, channels, and events.
-
 use crate::wire::bit_perfect_reason_translation::translate_bit_perfect_reason;
 pub use crate::wire::dto_library::{
     AlbumDto, ArtistDto, FolderDto, QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto,

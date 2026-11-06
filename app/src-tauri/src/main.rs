@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
@@ -9,7 +8,6 @@ mod protocol;
 mod settings;
 mod wire;
 
-// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
 pub use bridge::{
     compat_actions, device_watch_bridge, dropped_folder_tokens, dynamic_output, effective_output,
     engine_bridge, engine_event_fanout, external_track_import, library_handle, open_requests,

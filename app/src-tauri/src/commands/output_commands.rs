@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and testable Rust core functions for audio output device enumeration,
-//! backend/device selection (`WASAPI Exclusive` / `ASIO`), DSD mode, and per-device DoP opt-in.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::output_device_enumeration::is_wrapper_device_id;
 use crate::commands::library_commands::run_blocking;

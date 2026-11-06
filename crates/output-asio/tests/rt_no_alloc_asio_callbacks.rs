@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(windows)]
 
-//! Counts heap activity inside the ASIO `bufferSwitch` callback. The context is published as
-//! the driver thread would, then the callback is invoked directly on the test thread (the
-//! counter is thread-local) for PCM 32-bit and DoP, streaming, underrun and draining.
-
 use bitmusic_engine_core::{
     DeviceFormat, Encoding, HashTap, OutputShared, device_frame_bytes, ring_frame_bytes,
 };

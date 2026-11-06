@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Bridges `bitmusic_output_wasapi::DeviceWatchHandle` events into `EngineHandle`:
-//! routes active-device removal through `Player::notify_device_removed` (single dedupe point),
-//! tracks reconnected device prompt (`"Phát tiếp trên X"` without auto-play), and updates
-//! the Windows default label on `DefaultRenderChanged` without switching active output.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::wire::incompat_payload::ReconnectPromptDto;
 use bitmusic_output_wasapi::{DeviceWatchHandle, WasapiDeviceEvent};

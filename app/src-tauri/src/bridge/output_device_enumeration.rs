@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Lists output devices of one backend (WASAPI endpoints, registered ASIO drivers or the null
-//! output) as wire DTOs, marking per-device DoP opt-in, known-DoP devices, and ASIO wrappers.
-
 use crate::settings::app_settings::{AppSettings, BackendChoice};
 use crate::wire::dto::OutputDeviceDto;
 use crate::wire::spec_formatting::translate_output_error;

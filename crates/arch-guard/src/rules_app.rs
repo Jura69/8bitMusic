@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `product_name`: product identity never contains "asio" (Steinberg trademark terms).
-
 use crate::Repo;
 use crate::violation::Violation;
 

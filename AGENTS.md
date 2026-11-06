@@ -42,6 +42,7 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
 - **Ranh giới đa nền tảng:** `bitmusic-engine-core` hoàn toàn độc lập nền tảng, không chứa bất kỳ kiểu hay phụ thuộc riêng nào của Windows (được bảo vệ bởi job CI `core-portability` trên Ubuntu).
 - **FFI & Unsafe:** Không dùng crate `asio-sys`; tự viết FFI tối thiểu qua vtable COM `IASIO`. Mọi khối `unsafe` bắt buộc có chú thích `// SAFETY:` giải thích điều kiện bất biến; bật `unsafe_op_in_unsafe_fn = "deny"`.
 - **DoP Opt-in:** Chỉ gửi khung DoP tới thiết bị đã được bật cờ opt-in DoP theo thiết bị (`dop_enabled_for_device`).
+- **Không comment trong mã nguồn:** Không viết comment (kể cả `///`, `//!`, `/* */`, `#[doc]`, `<!-- -->`, `/* */` trong CSS/`<style>`) trong `.rs`, `app/src/**/*.{ts,js,svelte,css}`. Ngoại lệ duy nhất: SPDX ở dòng 1, khối `// SAFETY:` ngay trên câu lệnh chứa `unsafe`, khối `/// # Safety` ngay trên `pub unsafe fn` không thu hẹp được. Lý do/bối cảnh ghi vào `plans/journals/` hoặc phase của plan. TOML/YAML/PS1/JSON/Markdown và file cấu hình ở gốc `app/` nằm ngoài phạm vi. Chi tiết: `docs/code-standards.md` §1.1.
 
 ## 3. Đặc tính phần cứng mục tiêu (SHANLING ONIX Alpha XI1)
 
@@ -100,4 +101,5 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
 | §5 Worker không commit/push `main`; chặn force-push | ruleset GitHub chờ repo public | — | Mềm — PM audit |
 | §5 `.rs` ≤ 200 dòng, thuộc đúng một zone, không đi ngược rank | arch-guard `file_length`, `zone_membership`, `module_layering` (cấm `super::super`, cấm đường qua facade cũ), `crate_layering`, `no_path_or_include` | `cargo test -p bitmusic-arch-guard` | Cứng |
 | Ranh giới app / library / frontend | arch-guard `app_output_import_confined` (chỉ `bridge/`), `ddl_confined` (chỉ `store/`), `decode_catch_unwind`, `tauri_command_registration` (5 nơi); ESLint `no-restricted-imports`/`no-restricted-syntax` (api → stores → components), kiểm lại bằng `lint_config_intact` | `cargo test -p bitmusic-arch-guard`; `npm run lint` | Cứng |
+| §2 Không comment trong mã nguồn (ngoại lệ SPDX dòng 1, `// SAFETY:`, `/// # Safety` trên `pub unsafe fn`) | arch-guard `no_comments` (`.rs`, `.css`, `<style>` của `.svelte`); ESLint `local/no-comments` (JS/TS, `<!-- -->`), ghim bởi `lint_config_intact` | `cargo test -p bitmusic-arch-guard`; `npm run lint` | Cứng |
 | Không nới lint lặng lẽ | clippy `allow_attributes`, `allow_attributes_without_reason`, `unfulfilled_lint_expectations`; arch-guard `no_allow_attributes`, `lint_config_intact`, `exception_still_needed` | `cargo clippy …`; `cargo test -p bitmusic-arch-guard` | Cứng |

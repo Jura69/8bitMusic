@@ -167,7 +167,7 @@ export class PlayerStore {
     try {
       await apiLibraryDismissDroppedFolder(token)
     } catch {
-      // Ignore dismiss IPC failure; prompt is already removed locally.
+      return
     }
   }
 

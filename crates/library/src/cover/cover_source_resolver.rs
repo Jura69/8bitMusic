@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Resolves cover art bytes for a track: prefers embedded picture bytes, falling back to
-//! directory sidecar files (`cover|folder|front` x `.jpg|.jpeg|.png`, case-insensitive) with per-folder memoization.
-
 use crate::cover::cover_picture_select::{MAX_COVER_BYTES, is_acceptable_cover_bytes};
 use std::collections::HashMap;
 use std::fs;
@@ -12,7 +9,6 @@ use std::sync::Mutex;
 const STEMS: &[&str] = &["cover", "folder", "front"];
 const EXTS: &[&str] = &["jpg", "jpeg", "png"];
 
-/// Thread-safe per-scan memo mapping a directory path to its resolved sidecar image file path (if any).
 #[derive(Debug, Default)]
 pub struct FolderSidecarMemo {
     inner: Mutex<HashMap<PathBuf, Option<PathBuf>>>,
@@ -67,7 +63,6 @@ fn find_sidecar_in_dir(dir: &Path) -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-/// Resolves raw cover image bytes: returns `embedded` if valid, otherwise reads the memoized folder sidecar.
 #[must_use]
 pub fn resolve_cover_bytes(
     track_path: &Path,

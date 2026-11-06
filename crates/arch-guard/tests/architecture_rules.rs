@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Every arch-guard rule against the real repository (tracked + untracked files). One test
-//! per rule so a red run names the broken rule; each message says the file, line, fix and
-//! the `architecture.toml` section that owns the rule.
-
 use bitmusic_arch_guard::rules_hearing::{dsd_peak_dbfs, pcm_peak_dbfs, threshold_violation};
 use bitmusic_arch_guard::violation::render;
 use bitmusic_arch_guard::{Repo, check_with_exceptions, exception_violations};
@@ -59,6 +55,7 @@ rule_tests!(
     zone_lint_attributes,
     rt_functions_marked,
     lossless_no_float,
+    no_comments,
 );
 
 #[test]

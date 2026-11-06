@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Stream and buffer lifecycle entries of the fake ASIO driver vtable (`createBuffers`,
-//! `start`, `stop`, `disposeBuffers`). Same precondition as `fake_asio_driver_vtable`: the
-//! host passes a live `FakeAsioDriver` `this` pointer and valid out-pointers.
-
 use crate::ffi::ffi_iasio_vtable::{
     ASE_OK, ASIO_TRUE, AsioBufferInfo, AsioCallbacks, AsioError, kAsioLatenciesChanged,
     kAsioOverload, kAsioResetRequest,

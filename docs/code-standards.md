@@ -15,6 +15,21 @@ Tài liệu này quy định các tiêu chuẩn lập trình, an toàn bộ nh�
   - Tên tệp và module Rust dùng `snake_case` mô tả rõ chức năng (ví dụ: `rt_ring_reader.rs`, `sample_packing.rs`).
 - **Giới hạn kích thước tệp:** Mỗi tệp mã nguồn không vượt quá **200 dòng**. Khi tệp vượt ngưỡng này, phải tách thành các module con theo ranh giới trách nhiệm rõ ràng.
 
+### 1.1. Không comment trong mã nguồn
+
+Code là nguồn sự thật; comment dễ lỗi thời. Không viết comment trong mã nguồn, kể cả doc comment. Đặt tên hàm, biến, kiểu và hằng số tự mô tả; lý do, bối cảnh, quirk phần cứng và liên kết tới phase ghi vào `plans/journals/` hoặc phase file của plan. Tri thức từ comment đã gỡ ngày 2026-11-06 nằm ở [`plans/journals/2026-11-06-code-comment-knowledge-harvest.md`](../plans/journals/2026-11-06-code-comment-knowledge-harvest.md).
+
+| Loại file | Cấm | Ngoại lệ duy nhất | Enforcer |
+|---|---|---|---|
+| `**/*.rs` (gồm `build.rs`, tests, examples) | `//`, `///`, `//!`, `/* */`, `/** */`, `/*! */`, `#[doc …]`, `#![doc …]`, `doc` trong `cfg_attr` | SPDX ở dòng 1; khối `//` liền nhau mở đầu bằng `// SAFETY:` ngay trên câu lệnh chứa `unsafe`; khối `///` mở đầu bằng `/// # Safety` ngay trên `pub unsafe fn` (attribute ở giữa được phép) | arch-guard `no_comments` |
+| `app/src/**/*.css`, `<style>` trong `app/src/**/*.svelte` | `/* */` | không | arch-guard `no_comments` |
+| `app/src/**/*.ts`, `*.js`, `<script>` của `.svelte` | mọi comment JS/TS | không | ESLint `local/no-comments` |
+| Template `.svelte` | `<!-- -->` | không | ESLint `local/no-comments` |
+
+Ngoài phạm vi: TOML, YAML, PS1, JSON, Markdown và file cấu hình ở gốc `app/` (`eslint.config.js`, `vite.config.ts`, `svelte.config.js`).
+
+`pub unsafe fn` chỉ được giữ khi thật sự dùng ngoài crate (tests, examples, crate khác); khi đó `clippy::missing_safety_doc` đòi khối `/// # Safety`. Hàm chỉ dùng trong crate thì đặt `pub(crate)` và không có doc.
+
 ---
 
 ## 2. Lints và Quy tắc `unsafe`

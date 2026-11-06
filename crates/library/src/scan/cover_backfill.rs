@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Parallel cover-only backfill for unchanged v0.1 tracks (`cover_scanned = 0` or missing cache files)
-//! with `scan_journal` crash protection and `BATCH_SIZE` chunked transactions.
-
 use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
 use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
 use crate::scan::folder_scanner::{BATCH_SIZE, ScanReport};

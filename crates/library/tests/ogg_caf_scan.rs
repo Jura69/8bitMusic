@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Integration tests for Phase 4 OGG Vorbis and CAF library scanning, tag/cover extraction,
-//! unsupported `.ogg` (Opus) non-quarantine handling, and `SUPPORTED_EXTENSIONS` lock (Scenarios 5-6).
-
 use bitmusic_library::{
     CoverContext, CoverInFlight, SUPPORTED_EXTENSIONS, add_folder, compute_cover_id,
     has_all_cover_files, is_supported_audio_file, list_tracks, open_and_migrate, scan_folder,

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for structural rules: zone membership, module layering (use trees, inline
-//! paths, macro bodies, flat root re-exports, facades, `super::super`), `forbid(unsafe)`,
-//! app output import confinement and stale exceptions.
-
 pub mod support;
 
 use bitmusic_arch_guard::exception_violations;
@@ -78,7 +74,6 @@ fn module_layering_red_for_super_super_and_facade_paths() {
         "crates/demo/src/high/widget.rs",
     );
 
-    // Old flat module name kept as a root facade: allowed until the crate is relaid out.
     let t = layered();
     let path = "crates/demo/src/high/widget.rs";
     t.rs(LIB, "mod low;\nmod high;\npub use low::base_mod;\n");
@@ -160,8 +155,6 @@ fn unparsable_file_is_a_violation_not_a_silent_skip() {
 
 #[test]
 fn module_lookup_is_case_exact_on_case_insensitive_filesystems() {
-    // `crate::High` must resolve through the root re-export, never to `src/high/mod.rs`
-    // just because Windows reports `src/High/mod.rs` as existing.
     let t = layered();
     t.rs(
         LIB,

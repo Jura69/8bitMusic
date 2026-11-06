@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! SQLite V2 schema migration (`user_version` 1 -> 2): `covers` table, `tracks` cover/external columns,
-//! narrowed `tracks_au` FTS5 trigger, and `queue_items` / `playback_state` persistence tables.
-
 pub const SCHEMA_V2: &str = "
 CREATE TABLE covers (
     id TEXT PRIMARY KEY,

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! App-side playback queue copy (`AppQueueState`), transactional SQLite persistence
-//! (`queue_items` + `playback_state`), `"Đã dừng tại m:ss"` label formatting, and `Stopped`
-//! startup restoration.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::open_requests::OpenRequestState;
@@ -16,11 +12,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Interval (`10 s`) between periodic playback position writes while playing (Requirement 8).
 pub const PERSIST_INTERVAL: Duration = Duration::from_secs(10);
 
-/// App-side authoritative copy of the loaded queue (`(track_id, path)`), updated on every
-/// `player_load`, external track import, and startup restore without querying the engine back.
 #[derive(Clone, Default)]
 pub struct AppQueueState {
     items: Arc<Mutex<Vec<PersistedQueueItem>>>,
@@ -42,7 +35,6 @@ impl AppQueueState {
     }
 }
 
-/// Formats a `Stopped` restore offset as `"Đã dừng tại m:ss"` (Requirement 1).
 #[must_use]
 pub fn format_stopped_at_vi(position_ms: u64) -> String {
     let total_secs = position_ms / 1_000;
@@ -57,8 +49,6 @@ fn current_queue_index(engine: &EngineHandle, items: &[PersistedQueueItem]) -> O
     })
 }
 
-/// Atomically persists the full `AppQueueState` and current playback state (`current_index`,
-/// `position_ms`) in a single SQLite transaction.
 pub fn persist_queue_snapshot(engine: &EngineHandle, lib: &LibraryHandle) -> Result<(), String> {
     let items = engine.queue_state().items();
     let snap = engine.player().snapshot();
@@ -66,8 +56,6 @@ pub fn persist_queue_snapshot(engine: &EngineHandle, lib: &LibraryHandle) -> Res
     lib.with_conn(|c| save_queue_and_state(c, &items, idx, snap.position_ms))
 }
 
-/// Persists only `playback_state` (`current_index`, `position_ms`) for periodic ~10 s / state
-/// updates on the control thread.
 pub fn persist_progress_only(engine: &EngineHandle, lib: &LibraryHandle) -> Result<(), String> {
     let items = engine.queue_state().items();
     if items.is_empty() {
@@ -78,7 +66,6 @@ pub fn persist_progress_only(engine: &EngineHandle, lib: &LibraryHandle) -> Resu
     lib.with_conn(|c| update_playback_progress(c, idx, snap.position_ms))
 }
 
-/// Handles fan-out events and ~10 s periodic progress persistence without touching the RT thread.
 pub fn poll_persistence_subscriber(
     rx: &Receiver<PlayerEvent>,
     engine: &EngineHandle,
@@ -104,8 +91,6 @@ pub fn poll_persistence_subscriber(
     }
 }
 
-/// Restores the saved queue on startup in `Stopped` state at `position_ms` WITHOUT opening the
-/// output device (`open()` is not called). Missing/quarantined files are skipped and reported.
 pub fn restore_queue_on_startup(
     engine: &EngineHandle,
     lib: &LibraryHandle,

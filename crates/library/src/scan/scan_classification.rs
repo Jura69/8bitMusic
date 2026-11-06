@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! File discovery, classification, quarantine/relink batching, and missing-track marking for `folder_scanner`.
-
 use crate::cover::cover_cache_store::{CoverContext, has_all_cover_files};
 use crate::scan::folder_scanner::{ScanReport, is_supported_audio_file};
 use crate::scan::folder_scanner_db::{ExistingTrackRow, ParseItem};

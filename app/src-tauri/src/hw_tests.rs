@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Physical hardware integration tests (`[HW]`) for Phase 9 (`EngineHandle` + `LibraryHandle`)
-//! targeting SHANLING ONIX Alpha XI1 (`--features hw-tests -- --test-threads=1`).
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::*;
@@ -40,7 +37,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     let music_dir = dir.join("music");
     fs::create_dir_all(&music_dir).expect("create music dir");
 
-    // 1. Generate hearing-safe (<= -40 dBFS) FLAC album (2 gapless tracks, 24/96) + DSD128 DSF + copy MP3
     let (flac_a, flac_b) = (music_dir.join("01_a.flac"), music_dir.join("02_b.flac"));
     let sig_a = hw_safe_signal(0x9001, 96_000, 96_000 * 2, 2, 24);
     let sig_b = hw_safe_signal(0x9002, 96_000, 96_000 * 2, 2, 24);
@@ -58,7 +54,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     let mp3_src = committed_hw_safe_fixture("mp3_lame_44100.mp3");
     fs::copy(&mp3_src, music_dir.join("04_lossy_44100.mp3")).expect("copy mp3");
 
-    // 2. Scan folder into LibraryHandle
     let lib = LibraryHandle::open(dir.join("lib.sqlite3")).expect("open lib");
     let cover_ctx = bitmusic_library::CoverContext::new(dir.join("covers"));
     let scan_rep =
@@ -83,7 +78,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
 
     let engine = EngineHandle::new(dir.join("settings.json")).expect("init engine");
 
-    // 3. WASAPI Exclusive on XI1: play full 2-track FLAC album gaplessly
     let wasapi_devs =
         core_output_devices(&engine, BackendChoice::WasapiExclusive).expect("wasapi devs");
     assert!(wasapi_devs.iter().any(|d| d.id == XI1_WASAPI_ID));
@@ -108,7 +102,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     assert!(engine.player().wait_until_stopped(Duration::from_secs(10)));
     assert_eq!(engine.player().reopen_count(), 0);
 
-    // 4. MP3 on XI1 WASAPI: yellow badge "Không bit-perfect" with reason "Nguồn lossy"
     core_player_load(&engine, &lib, &[id_mp3], 0).expect("load mp3");
     core_player_play(&engine).expect("play mp3");
     thread::sleep(Duration::from_millis(200));
@@ -124,7 +117,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     );
     assert!(engine.player().wait_until_stopped(Duration::from_secs(5)));
 
-    // 5. DeviceBusy check: hold XI1 exclusive externally and verify clear error without shared fallback
     {
         let mut holder = WasapiExclusiveOutput::for_device(XI1_WASAPI_ID);
         let fmt = DeviceFormat {
@@ -146,7 +138,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
         let _ = holder.close();
     }
 
-    // 6. Switch backend to ASIO ("ONIX_XI1 ASIO") and play DSF DSD128 in Native mode
     let asio_devs = core_output_devices(&engine, BackendChoice::Asio).expect("asio devs");
     let xi1_asio = asio_devs
         .iter()
@@ -167,7 +158,6 @@ fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
     );
     assert!(engine.player().wait_until_stopped(Duration::from_secs(6)));
 
-    // 7. Measure CPU during 60s continuous playback (< 2% logical processor budget)
     core_output_devices(&engine, wasapi).expect("re-list WASAPI");
     core_output_select(&engine, wasapi, xi1_w, DsdModeChoice::Dop).expect("re-select WASAPI");
     let tracks_q: Vec<i64> = [id_flac1, id_flac2].into_iter().cycle().take(30).collect();

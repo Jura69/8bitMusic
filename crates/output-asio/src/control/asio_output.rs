@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `AsioOutput`: `AudioOutput` implementation for Windows ASIO via STA driver thread & custom vtable.
-
 use crate::control::asio_probe::{AsioDriverDetails, probe_asio_driver_with_factory};
 use crate::control::asio_wrapper_detection::{
     check_asio_supports_format, check_device_is_wrapper, validate_asio_open_format,
@@ -17,7 +15,6 @@ use bitmusic_engine_core::{
 use std::sync::mpsc;
 use std::sync::{Arc, OnceLock};
 
-/// Windows ASIO output backend (`BackendKind::Asio`).
 #[derive(Default)]
 pub struct AsioOutput {
     driver_id: Option<String>,

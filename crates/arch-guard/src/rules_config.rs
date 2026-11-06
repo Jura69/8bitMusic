@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `lint_config_intact`: the lint and build configuration that every other rule relies on
-//! cannot be loosened quietly — workspace lint levels, members, per-crate `[lints]`, release
-//! overflow checks, no stray `clippy.toml`/`.cargo/config*`, and the protected-path list.
-
 use crate::Repo;
 use crate::rules_config_files::{protected_list, stray_config_files};
 use crate::violation::Violation;

@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Text helpers shared by token rules: whitespace/case-insensitive token search with line
-//! mapping, and bracket-balanced extraction of `#[…]` / `#![…]` attributes (including
-//! attributes written inside macro bodies, which `syn` never sees).
-
 use crate::code_text::line_of;
 
-/// Lines where `token` occurs in `text`, ignoring ASCII case and all whitespace.
 #[must_use]
 pub fn token_lines(text: &str, token: &str) -> Vec<usize> {
     let needle: Vec<u8> = normalize(token.as_bytes())
@@ -44,16 +39,13 @@ fn normalize(bytes: &[u8]) -> Vec<(u8, usize)> {
         .collect()
 }
 
-/// One attribute found in source text.
 #[derive(Debug, Clone)]
 pub struct TextAttr {
     pub line: usize,
     pub inner: bool,
-    /// Text between the brackets, e.g. `cfg_attr(test, allow(dead_code))`.
     pub body: String,
 }
 
-/// Every `#[…]` and `#![…]` in `bare` (comments and string contents already blanked).
 #[must_use]
 pub fn attributes(bare: &str) -> Vec<TextAttr> {
     let b = bare.as_bytes();
@@ -91,7 +83,6 @@ fn skip_ws(b: &[u8], mut i: usize) -> usize {
     i
 }
 
-/// Offset just past the `]` matching the `[` at `open`.
 fn matching_bracket(b: &[u8], open: usize) -> usize {
     let mut depth = 0i32;
     for (k, &c) in b.iter().enumerate().skip(open) {
@@ -109,7 +100,6 @@ fn matching_bracket(b: &[u8], open: usize) -> usize {
     b.len()
 }
 
-/// True when `body` invokes `name(` as a word (e.g. `allow(` inside `cfg_attr(x, allow(y))`).
 #[must_use]
 pub fn calls_word(body: &str, name: &str) -> bool {
     let b = body.as_bytes();
@@ -131,7 +121,6 @@ fn is_ident(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_'
 }
 
-/// String literal contents in `code` on line `line` (1-based), in order.
 #[must_use]
 pub fn string_literals_on_line(code: &str, line: usize) -> Vec<String> {
     let Some(text) = code.lines().nth(line.saturating_sub(1)) else {

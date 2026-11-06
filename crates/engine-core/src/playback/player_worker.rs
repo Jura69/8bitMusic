@@ -13,7 +13,6 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// Internal message delivered to the `Player` control thread.
 pub(crate) enum CtrlMsg {
     UserCmd(PlayerCommand, Option<SyncSender<Result<(), OutputError>>>),
     WorkerNeedPrefetch {
@@ -31,7 +30,6 @@ pub(crate) enum CtrlMsg {
     Shutdown,
 }
 
-/// Command sent from the `Player` control thread to the active session decode worker.
 pub(crate) enum WorkerCmd {
     PauseForSeek,
     SeekAndResume {
@@ -45,7 +43,6 @@ pub(crate) enum WorkerCmd {
     Shutdown,
 }
 
-/// Handle to the active session decode thread.
 pub(crate) struct SessionDecodeWorker {
     pub stop_flag: Arc<AtomicBool>,
     pub cmd_tx: Sender<WorkerCmd>,

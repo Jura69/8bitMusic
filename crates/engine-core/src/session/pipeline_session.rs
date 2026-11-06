@@ -71,7 +71,6 @@ fn spawn_decode_worker(
         .map_err(|e| OutputError::IoError(e.to_string()))
 }
 
-/// Interactive decode + output session supporting the 4-step seek/flush protocol.
 pub struct PipelineSession<O: AudioOutput> {
     output: O,
     candidate: Candidate,
@@ -85,7 +84,6 @@ pub struct PipelineSession<O: AudioOutput> {
 }
 
 impl<O: AudioOutput> PipelineSession<O> {
-    /// Opens `path`, negotiates format with `output`, starts `output`, and launches the decode thread.
     pub fn open(path: &Path, mut output: O, verify: bool) -> Result<Self, OutputError> {
         let decoder = PcmDecoder::open(path, verify)?;
         let (source_format, streaminfo_md5) = (decoder.source_format(), decoder.streaminfo_md5());
@@ -140,7 +138,6 @@ impl<O: AudioOutput> PipelineSession<O> {
         self.output.stop()
     }
 
-    /// Executes the 4-step Seek/Flush protocol and returns the time taken to receive `flush_epoch_ack`.
     pub fn seek(&mut self, target_frame: u64) -> Result<Duration, OutputError> {
         self.stop_flag.store(true, Release);
         if let Some(ref w) = self.decode_worker {
@@ -176,7 +173,6 @@ impl<O: AudioOutput> PipelineSession<O> {
         Ok(ack_elapsed)
     }
 
-    /// Waits for decoding to reach EOF and the backend to drain, then closes the session.
     pub fn finish(mut self) -> Result<PipelineRunReport, OutputError> {
         let _ = self.cmd_tx.send(DecodeCmd::FinishToEof);
         if let Some(w) = self.decode_worker.take() {

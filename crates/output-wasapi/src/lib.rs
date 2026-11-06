@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! WASAPI Exclusive Mode output backend for 8bitMusic.
-//!
-//! Only WASAPI Exclusive event-driven mode (`StreamMode::EventsExclusive`) is permitted.
-
 mod control;
 mod rt;
 mod shared;
 
-// Facade: the old flat module paths stay public; code inside the crate uses zone paths.
 #[cfg(feature = "mock-endpoint")]
 pub use control::mock_exclusive_endpoint;
 pub use control::{
@@ -18,7 +13,6 @@ pub use control::{
 pub use rt::events_watchdog;
 pub use shared::shared_output;
 
-/// Old `render_thread` path: the period pump shared with tests and the probe.
 pub mod render_thread {
     pub use crate::rt::render_loop::prepare_next_period;
 }

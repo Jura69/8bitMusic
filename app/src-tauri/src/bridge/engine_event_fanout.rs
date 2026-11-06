@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Single-drain `PlayerEvent` fan-out hub: `playback_ticker` is the sole consumer of
-//! `Player::drain_events()` and broadcasts drained events to internal subscribers (SMTC,
-//! queue persistence, and tests).
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::{
     LibraryHandle, inspect_track_spec_warnings, resolve_source_label,
@@ -18,8 +14,6 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-/// Builds `PlayerSnapshotDto` for `EngineHandle::rich_snapshot`, displaying `"Đã dừng tại m:ss"`
-/// in `device_label` when a track is cued in `Stopped` state with a non-zero offset.
 #[must_use]
 pub(crate) fn build_rich_snapshot(engine: &EngineHandle, lib: &LibraryHandle) -> PlayerSnapshotDto {
     let snap = engine.player.snapshot();
@@ -77,7 +71,6 @@ pub(crate) fn build_rich_snapshot(engine: &EngineHandle, lib: &LibraryHandle) ->
     }
 }
 
-/// Broadcast hub for `PlayerEvent`s drained exclusively by `EngineHandle::drain_player_events`.
 #[derive(Clone, Default)]
 pub struct EngineEventFanout {
     subscribers: Arc<Mutex<Vec<Sender<PlayerEvent>>>>,
@@ -90,8 +83,6 @@ impl EngineEventFanout {
         Self::default()
     }
 
-    /// Registers a new internal subscriber channel (used by SMTC bridge, queue persistence, and
-    /// integration tests).
     #[must_use]
     pub fn subscribe(&self) -> Receiver<PlayerEvent> {
         let (tx, rx) = mpsc::channel();
@@ -101,8 +92,6 @@ impl EngineEventFanout {
         rx
     }
 
-    /// Broadcasts events drained from `Player::drain_events()` to all live subscribers, pruning
-    /// disconnected receivers.
     pub fn broadcast(&self, events: &[PlayerEvent]) {
         self.drain_calls.fetch_add(1, Relaxed);
         if events.is_empty() {
@@ -114,13 +103,11 @@ impl EngineEventFanout {
         guard.retain(|tx| events.iter().all(|ev| tx.send(ev.clone()).is_ok()));
     }
 
-    /// Number of times `EngineHandle::drain_player_events` has been invoked.
     #[must_use]
     pub fn drain_call_count(&self) -> usize {
         self.drain_calls.load(Relaxed)
     }
 
-    /// Number of active internal subscribers.
     #[must_use]
     pub fn subscriber_count(&self) -> usize {
         self.subscribers.lock().map_or(0, |g| g.len())

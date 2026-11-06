@@ -16,7 +16,6 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Validated metadata and layout information extracted from a DSF or DFF container.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DsdSourceInfo {
     pub dsd_rate_hz: u32,
@@ -44,7 +43,6 @@ impl DsdSourceInfo {
     }
 }
 
-/// Streaming reader that normalizes DSF/DFF audio into MSB-first byte-frames (`[L0, R0, ...]`).
 pub struct DsdDecoder {
     reader: BufReader<File>,
     info: DsdSourceInfo,

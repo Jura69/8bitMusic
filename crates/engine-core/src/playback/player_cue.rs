@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Cued-offset loading (`Load { start_position_ms }`) and deferred frame-accurate seek when
-//! `Play` transitions from `Stopped` without opening the audio device during startup restore.
-
 use crate::contract::output::{AudioOutput, OutputError};
 use crate::decode::pcm_decoder::PcmDecoder;
 use crate::playback::play_queue::{TrackId, TrackRef};
@@ -56,8 +53,6 @@ pub fn decoder_duration_ms(dec: &PcmDecoder) -> Option<u64> {
         .map(|tf| ((u128::from(tf) * 1_000) / u128::from(fps)) as u64)
 }
 
-/// Converts a millisecond offset into a decoder frame index (`PCM` frames or `DSD` byte-frames),
-/// clamping to total track frames when known.
 #[must_use]
 pub fn ms_to_decoder_seek_frame(dec: &PcmDecoder, pos_ms: u64) -> u64 {
     if pos_ms == 0 {
@@ -78,8 +73,6 @@ pub fn ms_to_decoder_seek_frame(dec: &PcmDecoder, pos_ms: u64) -> u64 {
 }
 
 impl Player {
-    /// Loads a queue at `start_index` with a cued `start_position_ms` in `Stopped` state without
-    /// opening the output device until `play()` is called.
     pub fn load_at(
         &self,
         queue: Vec<TrackRef>,

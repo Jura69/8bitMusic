@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Real-time ASIO callbacks (`bufferSwitch`, `bufferSwitchTimeInfo`, `asioMessage`)
-//! and `IN_CALLBACK` teardown barrier.
-
 use crate::ffi::ffi_iasio_vtable::{
     AsioBool, AsioCallbacks, AsioSampleRate, AsioTime, kAsioBufferSizeChange, kAsioEngineVersion,
     kAsioLatenciesChanged, kAsioOverload, kAsioResetRequest, kAsioResyncRequest,

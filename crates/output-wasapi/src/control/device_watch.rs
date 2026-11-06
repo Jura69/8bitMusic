@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! WASAPI `IMMNotificationClient` hot-plug watcher (`bitmusic-device-watch` MTA thread).
-//! Holds and drops `DeviceEventRegistration` on the watcher thread itself; COM callbacks only
-//! `try_send` into a bounded channel without locking or re-entering `DeviceEnumerator`.
-
 use crate::control::device_enumeration::ensure_mta;
 use bitmusic_engine_core::OutputError;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread::{self, JoinHandle};
 use wasapi::{DeviceEnumerator, DeviceEventCallbacks, DeviceState, Direction, Role};
 
-/// Simplified endpoint state reported by `IMMNotificationClient::OnDeviceStateChanged`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndpointState {
     Active,
@@ -30,7 +25,6 @@ impl From<DeviceState> for EndpointState {
     }
 }
 
-/// Hot-plug event emitted by the WASAPI device notification callback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WasapiDeviceEvent {
     Added {
@@ -49,7 +43,6 @@ pub enum WasapiDeviceEvent {
 }
 
 impl WasapiDeviceEvent {
-    /// Returns `true` if this event indicates `target_id` was removed or became non-Active.
     #[must_use]
     pub fn is_loss_of(&self, target_id: &str) -> bool {
         match self {
@@ -61,7 +54,6 @@ impl WasapiDeviceEvent {
         }
     }
 
-    /// Returns `Some(device_id)` if this event indicates an endpoint was added or became Active.
     #[must_use]
     pub fn active_or_added_id(&self) -> Option<&str> {
         match self {
@@ -77,7 +69,6 @@ impl WasapiDeviceEvent {
     }
 }
 
-/// Owns the `bitmusic-device-watch` MTA thread and receives hot-plug events.
 pub struct DeviceWatchHandle {
     event_rx: Receiver<WasapiDeviceEvent>,
     stop_tx: Option<SyncSender<()>>,
@@ -85,7 +76,6 @@ pub struct DeviceWatchHandle {
 }
 
 impl DeviceWatchHandle {
-    /// Spawns the `bitmusic-device-watch` MTA thread and registers `IMMNotificationClient`.
     pub fn spawn() -> Result<Self, OutputError> {
         let (event_tx, event_rx) = mpsc::sync_channel(64);
         let (stop_tx, stop_rx) = mpsc::sync_channel(1);
@@ -113,7 +103,6 @@ impl DeviceWatchHandle {
         }
     }
 
-    /// Creates a deterministic mock `DeviceWatchHandle` paired with an event injector for tests.
     #[cfg(any(test, feature = "mock-endpoint"))]
     #[must_use]
     pub fn new_mock() -> (Self, SyncSender<WasapiDeviceEvent>) {
@@ -126,7 +115,6 @@ impl DeviceWatchHandle {
         (h, event_tx)
     }
 
-    /// Drains all pending `WasapiDeviceEvent`s without blocking.
     #[must_use]
     pub fn drain_events(&self) -> Vec<WasapiDeviceEvent> {
         let mut out = Vec::new();

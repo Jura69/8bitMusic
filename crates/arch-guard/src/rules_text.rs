@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Line/token rules over raw source text: SPDX header, file length, `forbid(unsafe_code)`
-//! at crate roots, `#[path]`/`include!`, shared-mode tokens and `catch_unwind` in decode.
-
 use crate::Repo;
 use crate::source_files::glob_match;
 use crate::text_scan::{attributes, string_literals_on_line, token_lines};
@@ -96,8 +93,6 @@ pub fn no_path_or_include(repo: &Repo) -> Vec<Violation> {
         for (mac, rs_only) in [("include!(", false), ("include_str!(", true)] {
             for line in token_lines(&f.bare, mac) {
                 let arg = string_literals_on_line(&f.code, line).into_iter().next();
-                // Reading a `.rs` file as text in a test zone loads no code; `include!` and
-                // `#[path]` stay banned everywhere in `src/`.
                 if rs_only && (z.is_test() || !arg.as_deref().is_some_and(|a| a.ends_with(".rs"))) {
                     continue;
                 }

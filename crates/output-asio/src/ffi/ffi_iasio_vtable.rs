@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Minimal custom COM `IASIO` vtable and C struct FFI declarations for 64-bit Windows.
-//! Derived from Steinberg ASIO SDK 2.3.4 (`common/asio.h`, `common/iasiodrv.h`) under GPLv3.
-
 #[cfg(not(target_arch = "x86_64"))]
 compile_error!("bitmusic-output-asio only supports x86_64 Windows ABI");
 

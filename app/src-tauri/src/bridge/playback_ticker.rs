@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! 10 Hz (`100 ms`) non-RT UI bridge thread streaming `PlaybackTick` over `tauri::ipc::Channel`
-//! and emitting discrete `PlayerEvent`s and device/incompatibility events via `tauri::Emitter`.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::queue_persistence::poll_persistence_subscriber;

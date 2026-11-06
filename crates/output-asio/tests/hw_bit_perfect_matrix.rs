@@ -33,8 +33,6 @@ struct HwFlacFixture {
 fn ensure_hw_safe_flac(rate: u32, bits: u8, seed: u64) -> HwFlacFixture {
     let frames = rate as usize;
     let samples = if bits == 32 {
-        // Keep R=0 so libFLAC chooses Independent (32-bit) subframes instead of 33-bit Side subframes
-        // that trigger symphonia-core 0.6.1's `bit_width <= u32::BITS` assertion.
         let mut s32 = hw_safe_signal(seed, rate, frames, 2, 32);
         for r in s32.iter_mut().skip(1).step_by(2) {
             *r = 0;
@@ -134,7 +132,6 @@ fn xi1_asio_two_tracks_gapless_24_96_matches_combined_md5_with_zero_silence() {
     std::fs::create_dir_all(&dir).expect("create hw_safe cache dir");
     let rate = 96_000u32;
     let bits = 24u8;
-    // Unaligned split point (47_111 is not divisible by 4096) summing to 96_000 frames (1.0s)
     let lens = [47_111usize, 48_889usize];
     let total_frames: usize = lens.iter().sum();
 

@@ -4,7 +4,6 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
-/// Encodes a positive integer sample rate into an 80-bit IEEE 754 extended big-endian float.
 fn encode_ieee80_u32(value: u32) -> [u8; 10] {
     if value == 0 {
         return [0u8; 10];
@@ -19,8 +18,6 @@ fn encode_ieee80_u32(value: u32) -> [u8; 10] {
     out
 }
 
-/// Writes right-aligned signed PCM samples (`1..=32` bit) to a big-endian AIFF file.
-/// Odd bit depths are MSB-aligned inside `ceil(bits/8)` bytes per the Apple AIFF specification.
 pub fn write_aiff_pcm(
     path: &Path,
     sample_rate: u32,

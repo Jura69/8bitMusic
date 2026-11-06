@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Windows SMTC bridge on dedicated `"bitmusic-smtc"` thread via `souvlaki` 0.9.3.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::open_requests::normalize_canonical_path;
@@ -59,7 +57,6 @@ pub fn map_smtc_event(event: &souvlaki::MediaControlEvent) -> Option<SmtcAction>
     }
 }
 
-/// Dispatches an `SmtcAction` exclusively through the `EngineHandle` control channel.
 pub fn apply_smtc_action(engine: &EngineHandle, action: SmtcAction) -> Result<(), String> {
     let p = engine.player();
     match action {
@@ -157,7 +154,6 @@ fn run_smtc_loop(
     }
 }
 
-/// Spawns the dedicated `"bitmusic-smtc"` thread after obtaining the main window's Win32 `HWND`.
 #[cfg(target_os = "windows")]
 pub fn spawn_smtc_bridge(
     hwnd_raw: isize,

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Folder scanning, tag reading (incl. DSD tags), scan classification and cover backfill.
-//! May use `store`, `cover`, `query`.
-
 pub mod cover_backfill;
 pub(crate) mod dsd_tag_reader;
 pub mod external_track_db;

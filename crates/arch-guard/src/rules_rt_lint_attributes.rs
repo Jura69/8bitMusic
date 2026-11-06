@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Keeps the RT lint fence in place. `zone_lint_attributes`: every zone with `inner_attrs`
-//! carries them verbatim (whitespace aside) as inner attributes of its `mod.rs`.
-//! `rt_functions_marked`: every `[[rt_function]]` outside `rt/` still exists and is covered by
-//! the RT deny block, either on the function or as an inner attribute of its file.
-
 use crate::Repo;
 use crate::text_scan::{attributes, token_lines};
 use crate::violation::Violation;

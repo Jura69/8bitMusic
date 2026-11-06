@@ -2,8 +2,6 @@
 
 use md5::{Digest, Md5};
 
-/// Deterministic SplitMix64 pseudo-random number generator.
-/// Used as an independent signal source for bit-perfect audio fixtures.
 #[derive(Debug, Clone)]
 pub struct SplitMix64 {
     state: u64,
@@ -23,7 +21,6 @@ impl SplitMix64 {
         z ^ (z >> 31)
     }
 
-    /// Generates a signed PCM sample right-aligned to `bits` (16, 24, or 32).
     pub fn next_pcm_sample(&mut self, bits: u8) -> i32 {
         let raw = self.next_u64() as i32;
         match bits {
@@ -35,12 +32,6 @@ impl SplitMix64 {
     }
 }
 
-/// Computes the native little-endian PCM MD5 directly from right-aligned integer samples.
-///
-/// This oracle is completely independent of `engine-core`'s sample packer and hash tap.
-/// - 16-bit: 2 bytes little-endian per sample
-/// - 24-bit: 3 bytes little-endian per sample
-/// - 32-bit: 4 bytes little-endian per sample
 #[must_use]
 pub fn compute_native_pcm_md5(samples: &[i32], bits: u8) -> [u8; 16] {
     let mut hasher = Md5::new();

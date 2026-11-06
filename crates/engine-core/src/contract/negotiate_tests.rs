@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Unit tests for `negotiate` candidate ordering and DSD rules.
-
 use crate::contract::format::{BackendKind, DsdMode, Encoding, SourceFormat, SourceKind};
 use crate::contract::negotiate::{Candidate, NegotiateCtx, NegotiateError, negotiate};
 

@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/// Classification of the source audio stream prior to hardware format negotiation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
-    /// Lossless integer PCM; `bits` is the true sample width from the stream (`1..=32`).
-    Pcm {
-        bits: u8,
-    },
-    Float {
-        bits: u8,
-    },
+    Pcm { bits: u8 },
+    Float { bits: u8 },
     Lossy,
-    Dsd {
-        dsd_rate_hz: u32,
-    },
+    Dsd { dsd_rate_hz: u32 },
 }
 
-/// Canonical description of a decoded audio source stream.
-/// For DSD sources, `rate` equals `dsd_rate_hz`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceFormat {
     pub rate: u32,
@@ -26,14 +16,11 @@ pub struct SourceFormat {
 }
 
 impl SourceFormat {
-    /// Returns `true` if the source is lossless integer PCM or DSD.
     #[must_use]
     pub const fn lossless(&self) -> bool {
         matches!(self.kind, SourceKind::Pcm { .. } | SourceKind::Dsd { .. })
     }
 
-    /// Returns `Some(bits)` if this is a lossless `Pcm` source, or `None` for
-    /// `Float`, `Lossy`, and `Dsd` sources (so `HashTap` defaults to `DeviceFormat::valid_bits`).
     #[must_use]
     pub const fn native_pcm_bits(&self) -> Option<u8> {
         match self.kind {
@@ -43,7 +30,6 @@ impl SourceFormat {
     }
 }
 
-/// Wire encoding delivered to the output backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encoding {
     Pcm,
@@ -51,7 +37,6 @@ pub enum Encoding {
     NativeDsd,
 }
 
-/// Hardware/driver stream format negotiated for an output session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceFormat {
     pub rate: u32,
@@ -61,29 +46,21 @@ pub struct DeviceFormat {
     pub encoding: Encoding,
 }
 
-/// Output backend identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendKind {
     File,
     Null,
     WasapiExclusive,
-    /// Explicit WASAPI shared mode, chosen per device by the user; never bit-perfect, never DSD.
     WasapiShared,
     Asio,
 }
 
-/// Preferred DSD transport mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DsdMode {
     Dop,
     Native,
 }
 
-/// Single source of truth for the number of bytes per frame inside the SPSC ring buffer.
-///
-/// - `Encoding::Pcm`: `container_bytes * channels` (already packed to device container).
-/// - `Encoding::Dop`: `2 * channels` (2 DSD payload bytes per channel; RT wraps with DoP marker).
-/// - `Encoding::NativeDsd`: `1 * channels` (1 DSD byte per channel).
 #[must_use]
 pub const fn ring_frame_bytes(f: &DeviceFormat) -> usize {
     let ch = f.channels as usize;
@@ -94,7 +71,6 @@ pub const fn ring_frame_bytes(f: &DeviceFormat) -> usize {
     }
 }
 
-/// Number of bytes per frame written into the hardware/driver buffer.
 #[must_use]
 pub const fn device_frame_bytes(f: &DeviceFormat) -> usize {
     let ch = f.channels as usize;
@@ -104,8 +80,6 @@ pub const fn device_frame_bytes(f: &DeviceFormat) -> usize {
     }
 }
 
-/// Computes the ring buffer capacity in bytes for ~1 second of audio,
-/// rounded down to an exact multiple of `ring_frame_bytes(f)`.
 #[must_use]
 pub const fn ring_capacity_one_second(f: &DeviceFormat) -> usize {
     let fb = ring_frame_bytes(f);

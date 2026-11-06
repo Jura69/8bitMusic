@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Paginated catalog browse queries (albums, artists, tracks) hiding `quarantined = 1`
-//! and `external = 1` entries from browse lists while keeping `get_track_by_id`/`get_track_by_path` accessible.
-
 pub use crate::query::library_album_queries::{
     AlbumSummary, ArtistSummary, list_albums, list_artists,
 };

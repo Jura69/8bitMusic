@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Playlist CRUD, multi-track append, item removal, and contiguous `0..n-1` reordering.
-
 use crate::scan::folder_scanner_db::now_unix_secs;
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};

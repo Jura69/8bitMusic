@@ -4,8 +4,6 @@ use crate::contract::format::{BackendKind, DeviceFormat, Encoding, SourceFormat,
 use crate::contract::negotiate::MAX_DOP_PCM_RATE_HZ;
 use crate::decode::dsd::dsd_decoder::is_valid_dsd_rate;
 
-/// Stable machine-readable reason why the current session or track is not bit-perfect.
-/// Used by the Phase 9 UI to render localized Vietnamese explanations on the Bit-Perfect badge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotBitPerfectReason {
     NoActiveSession,
@@ -22,11 +20,9 @@ pub enum NotBitPerfectReason {
     DopMarkerViolation { count: u64 },
 }
 
-/// Backward-compatible alias for `NotBitPerfectReason`.
 pub type NonBitPerfectReason = NotBitPerfectReason;
 
 impl NotBitPerfectReason {
-    /// Stable identifier code for UI translation and telemetry.
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
@@ -46,14 +42,11 @@ impl NotBitPerfectReason {
     }
 }
 
-/// Truthful bit-perfect status computed on a non-RT thread from real format and RT telemetry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BitPerfectStatus {
     pub ok: bool,
     pub reasons: Vec<NotBitPerfectReason>,
-    /// Structural invariant: engine has no software volume attenuation anywhere.
     pub software_volume_untouched: bool,
-    /// Structural invariant: engine has no DSP, EQ, or resampler anywhere.
     pub dsp_bypassed: bool,
 }
 
@@ -95,7 +88,6 @@ impl Default for BitPerfectStatus {
     }
 }
 
-/// Telemetry and format inputs used to evaluate `BitPerfectStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BitPerfectInput {
     pub backend: BackendKind,
@@ -110,7 +102,6 @@ pub struct BitPerfectInput {
     pub unverified_asio_wrapper: bool,
 }
 
-/// Returns `true` if `dev` preserves all bits of `src` without resampling or truncation.
 #[must_use]
 pub fn is_format_bit_perfect_match(src: &SourceFormat, dev: &DeviceFormat) -> bool {
     if src.channels == 0 || src.channels > 8 || dev.channels != src.channels {
@@ -150,7 +141,6 @@ pub fn is_format_bit_perfect_match(src: &SourceFormat, dev: &DeviceFormat) -> bo
     }
 }
 
-/// Pure evaluator computing `BitPerfectStatus` from `BitPerfectInput`.
 #[must_use]
 pub fn evaluate_bit_perfect_status(input: &BitPerfectInput) -> BitPerfectStatus {
     let (Some(src), Some(dev)) = (input.source_format, input.device_format) else {

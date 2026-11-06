@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Folder mutation and scanning commands (`library_add_folder`, `library_remove_folder`, `library_rescan`)
-//! serialized by an application-wide scan mutex and wired to `CoverContext`.
-
 use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::library_commands::{LibState, run_blocking};
 use crate::wire::dto::{ScanProgressPayload, ScanReportDto};
@@ -16,7 +13,6 @@ type CoverState<'a> = State<'a, CoverContext>;
 
 static APP_SCAN_MUTEX: Mutex<()> = Mutex::new(());
 
-/// Acquires the process-wide scan/import lock so at most one scan or external import runs at a time.
 pub fn lock_app_scan() -> MutexGuard<'static, ()> {
     APP_SCAN_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -54,7 +50,6 @@ pub fn core_library_rescan<F: FnMut(usize, usize)>(
         .map_err(|e| e.to_string())
 }
 
-/// Opens a native OS folder picker dialog on the Rust side (no path accepted from JS).
 #[tauri::command]
 pub async fn library_add_folder(
     app: AppHandle,

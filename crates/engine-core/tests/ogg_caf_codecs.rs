@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Integration tests for Phase 4 OGG/Vorbis and CAF (ALAC/PCM) codecs (Scenarios 1–4).
-
 use bitmusic_engine_core::{
     BackendKind, BitPerfectInput, DsdMode, Encoding, FileOutput, NegotiateCtx, NotBitPerfectReason,
     OutputError, PcmDecoder, SourceCodecKind, SourceFormat, SourceKind, analyze_source,

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Command surface exposed to the Tauri webview (explicitly allowlisted in `build.rs`).
-
 pub mod compat_commands;
 pub mod library_commands;
 pub mod library_scan_commands;

@@ -53,7 +53,6 @@ fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
     let dir = fixture_cache_dir().join("hw_asio_dsd_tests");
     std::fs::create_dir_all(&dir).expect("create fixture dir");
 
-    // 1. Native DSD64, DSD128, DSD256, DSD512 (sampleType == 33 verified after createBuffers)
     let native_tiers: [(&str, u32, usize, bool); 4] = [
         ("asio_native_dsd64.dsf", 2_822_400, 35_280, false),
         ("asio_native_dsd128.dsf", 5_644_800, 70_560, false),
@@ -103,7 +102,6 @@ fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
         assert_eq!(underruns, 0);
     }
 
-    // 2. ASIO DoP (4B/32, ASIOSTInt32LSB) for DSD64, DSD128, DSD256
     for (name, dsd_rate, byte_frames) in [
         ("asio_dop_dsd64.dsf", 2_822_400u32, 35_280usize),
         ("asio_dop_dsd128.dsf", 5_644_800, 70_560),
@@ -147,7 +145,6 @@ fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
         );
     }
 
-    // 3. DSD1024 rejection + immediate PCM 44.1 kHz recovery
     let dsd1024_fmt = DeviceFormat {
         rate: 45_158_400,
         channels: 2,

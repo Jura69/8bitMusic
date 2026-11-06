@@ -65,7 +65,7 @@ fn file_24bit_containing_16bit_data_reports_effective_16_and_plays_24bit() {
 fn wav_declaring_20_valid_bits_with_leading_silence_and_24bit_data_plays_untruncated() {
     let dir = fixture_cache_dir();
     let path = dir.join("wav_declared20_leading_silence_actual24.wav");
-    let silent_frames = 96_000usize * 3; // 3 full seconds of absolute silence at 96 kHz (>250 packets)
+    let silent_frames = 96_000usize * 3;
     let active_frames = 4_096usize;
     let total_frames = silent_frames + active_frames;
     let mut samples = vec![0i32; silent_frames * 2];
@@ -98,7 +98,6 @@ fn wav_declaring_20_valid_bits_with_leading_silence_and_24bit_data_plays_untrunc
     assert_eq!(tap.md5_native, expected_md5_24);
     assert_eq!(tap.padding_violations, 0);
 
-    // Also verify measured == effective_bits (e.g. 22 effective bits in 24-bit word when 20 declared)
     let path22 = dir.join("wav_declared20_effective22.wav");
     let samples22 = prng_signal_with_effective_bits(0x2022_CAFE, 2_048, 2, 24, 22);
     write_wav_extensible_custom(&path22, 96_000, 2, 24, 20, None, &samples22).expect("write 22eff");
@@ -141,7 +140,6 @@ fn wav_header_declaring_more_frames_than_actual_data_records_total_frames_mismat
 fn silence_and_lossy_and_float_and_missing_codec_params_follow_contract() {
     let dir = fixture_cache_dir();
 
-    // 1. All-silence PCM -> effective_bits = None
     let silent_path = dir.join("wav_16_silent.wav");
     write_wav_pcm(&silent_path, 44_100, 2, 16, &[0i32; 2_000]).expect("write silent wav");
     let silent_spec = analyze_source(&silent_path).expect("analyze silent wav");
@@ -149,7 +147,6 @@ fn silence_and_lossy_and_float_and_missing_codec_params_follow_contract() {
     assert_eq!(silent_spec.effective_bits, None);
     assert_eq!(silent_spec.total_frames, 1_000);
 
-    // 2. Float32 WAV -> effective_bits = None, SourceKind::Float { bits: 32 }
     let flt_path = dir.join("wav_f32_spec.wav");
     write_wav_f32(&flt_path, 48_000, 2, &[0.25f32; 2_000]).expect("write f32 wav");
     let flt_spec = analyze_source(&flt_path).expect("analyze f32 wav");
@@ -157,7 +154,6 @@ fn silence_and_lossy_and_float_and_missing_codec_params_follow_contract() {
     assert_eq!(flt_spec.effective_bits, None);
     assert_eq!(flt_spec.total_frames, 1_000);
 
-    // 3. Committed MP3 and AAC -> effective_bits = None, SourceKind::Lossy
     for name in ["mp3_lame_44100.mp3", "aac_lc_44100.m4a"] {
         let p = committed_fixtures_dir().join(name);
         let s = analyze_source(&p).expect("analyze lossy fixture");
@@ -166,7 +162,6 @@ fn silence_and_lossy_and_float_and_missing_codec_params_follow_contract() {
         assert!(s.total_frames > 0);
     }
 
-    // 4. Codec classification without bits_per_sample on variable-bit codec rejects guessing
     let mut params = AudioCodecParameters::new();
     params
         .for_codec(CODEC_ID_FLAC)

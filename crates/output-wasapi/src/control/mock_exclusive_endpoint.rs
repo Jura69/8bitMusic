@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Deterministic mock implementation of `ExclusiveEndpoint` modeling Windows audio hardware
-//! profiles (XI1, Realtek HDA `24-in-32`, 7.1 surround, `WAVEFORMATEX`, Bluetooth, and retries).
-
 use crate::control::device_enumeration::wasapi_error_from_hresult;
 use crate::control::endpoint_transport_kind::{EndpointTransportKind, classify_endpoint_transport};
 use crate::control::exclusive_endpoint_seam::ExclusiveEndpoint;
@@ -24,7 +21,6 @@ struct FormatRule {
     required_mask: Option<u32>,
 }
 
-/// Deterministic mock `ExclusiveEndpoint` for CI/offline testing without physical audio hardware.
 #[derive(Debug, Clone)]
 pub struct MockExclusiveEndpoint {
     accepted: Vec<FormatRule>,

@@ -7,7 +7,6 @@ use bitmusic_engine_core::{
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-/// Result of scanning an entire audio file for sample peak loudness.
 #[derive(Debug, Clone)]
 pub struct LoudnessReport {
     pub measured: MeasuredSpec,
@@ -19,7 +18,6 @@ pub struct LoudnessReport {
 }
 
 impl LoudnessReport {
-    /// Returns `true` if the measured sample peak is within the `-40 dBFS` hardware safety ceiling.
     #[must_use]
     pub const fn is_within_safe_ceiling(&self) -> bool {
         self.max_abs <= self.ceiling
@@ -55,13 +53,10 @@ fn measure_dsd_file_max_abs(path: &Path, full_scale: u64) -> Result<u64, OutputE
             frames_seen += 1;
         }
     }
-    // Subtract sigma-delta idle-tone ripple margin (0.006) so a -40 dBFS (0.01) modulated stream maps <= 0.01.
     let effective = (max_dc - 0.006).max(max_dc * 0.6);
     Ok((effective * (full_scale as f64)).round() as u64)
 }
 
-/// Decodes the entire file at `path`, determines its true specification via `analyze_source`,
-/// and measures the maximum sample peak across all channels and frames.
 pub fn measure_file_peak(path: &Path) -> Result<LoudnessReport, OutputError> {
     let measured = analyze_source(path)?;
     let true_bits = match measured.format.kind {
@@ -127,7 +122,6 @@ pub fn measure_file_peak(path: &Path) -> Result<LoudnessReport, OutputError> {
     })
 }
 
-/// Verifies that the audio file at `path` does not exceed `-40 dBFS` unless `allow_loud` is set.
 pub fn verify_file_loudness(path: &Path, allow_loud: bool) -> Result<LoudnessReport, String> {
     let report = measure_file_peak(path).map_err(|e| format!("failed to analyze loudness: {e}"))?;
     if !report.is_within_safe_ceiling() && !allow_loud {

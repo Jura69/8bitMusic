@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `EngineHandle`: thread-safe bridge between Tauri commands/UI ticker and `bitmusic_engine_core::Player`.
-
 use crate::bridge::device_watch_bridge::DeviceWatchState;
 use crate::bridge::dynamic_output::{AppAudioOutput, OutputTargetConfig};
 use crate::bridge::effective_output::{resolve_effective_output, resolve_startup_device_id};

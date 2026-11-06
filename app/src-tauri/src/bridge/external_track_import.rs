@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Background worker (`"bitmusic-open-paths"`) and startup `argv`-vs-restore coordinator for
-//! importing external audio files under the application scan mutex and starting playback.
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::open_requests::{OpenRequestState, ValidatedOpenBatch, validate_open_paths};
@@ -16,9 +13,6 @@ use std::sync::mpsc::Receiver;
 use std::thread;
 use tauri::{AppHandle, Emitter, Runtime};
 
-/// Imports a validated batch of external files (serialized by `lock_fn`), updates `AppQueueState`,
-/// loads the queue at index `0`, and starts playback (`Open with` / `argv` / `DragDrop` = explicit
-/// user play action, Requirement 6).
 pub fn process_open_batch(
     batch: ValidatedOpenBatch,
     engine: &EngineHandle,
@@ -69,9 +63,6 @@ pub fn process_open_batch(
     Ok(ids)
 }
 
-/// Coordinates startup priority (Requirement 7): if `raw_argv_paths` contains valid audio files or
-/// folders, `argv` wins and replaces/skips queue restoration; otherwise restores the persisted
-/// queue in `Stopped` state without opening the audio device.
 pub fn setup_startup_queue_or_argv(
     raw_argv_paths: &[PathBuf],
     engine: &EngineHandle,
@@ -98,8 +89,6 @@ pub fn setup_startup_queue_or_argv(
     }
 }
 
-/// Spawns the dedicated `"bitmusic-open-paths"` worker thread that drains `rx` and processes
-/// external file/folder batches off the main event loop.
 pub fn spawn_open_paths_worker<R: Runtime>(
     app: AppHandle<R>,
     rx: Receiver<ValidatedOpenBatch>,

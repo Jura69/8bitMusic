@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Phase 5 Step 0 Spike: Streams 2.5 seconds of PCM silence (`0x00`) to `ONIX_XI1 ASIO`
-//! on a dedicated STA thread with a message-only window (`HWND_MESSAGE`) and message pump.
-
 use bitmusic_output_asio::asio_probe::{co_create_asio_instance, create_asio_message_window};
 use bitmusic_output_asio::driver_registry::resolve_registered_driver;
 use bitmusic_output_asio::ffi_iasio_vtable::{

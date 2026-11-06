@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `syn` does not parse macro bodies, so paths written inside `macro_rules!` arms or macro
-//! calls (`vec![crate::x::Y]`, `assert!(super::f())`) are recovered from raw tokens.
-
 use crate::rust_paths::is_tracked_root;
 use proc_macro2::{Spacing, TokenStream, TokenTree};
 
 enum Tok {
     Ident(String, usize),
-    /// `::` (two joint colons).
     PathSep,
     Dollar,
     Other,
 }
 
-/// Every `root::a::b…` sequence in `tokens` whose root is tracked (`crate`, `super`,
-/// `bitmusic_*`), skipping `$crate`. Returns `(segments, line)`.
 #[must_use]
 pub fn scan_macro_tokens(tokens: TokenStream) -> Vec<(Vec<String>, usize)> {
     let mut flat = Vec::new();

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Control plane: device enumeration, endpoint volume, transport classification, exclusive
-//! format negotiation, endpoint seam/mock, bounded open retry, `AudioOutput` and RT spawning.
-
 pub mod device_enumeration;
 pub mod device_watch;
 pub mod endpoint_hardware_volume;

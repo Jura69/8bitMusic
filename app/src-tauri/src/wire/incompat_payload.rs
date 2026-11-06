@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Single source of truth for mapping `OutputError` into `IncompatPayload` (`map_incompat`).
-//! Used by both synchronous command results (`EngineHandle::record_command_result`) and the
-//! asynchronous 20 ms playback ticker (`playback_ticker::emit_player_events`).
-
 use crate::wire::spec_formatting::format_rate_khz_short;
 use bitmusic_engine_core::{BackendKind, DeviceFormat, Encoding, NegotiateError, OutputError};
 use serde::{Deserialize, Serialize};
@@ -11,7 +7,6 @@ use serde::{Deserialize, Serialize};
 pub const VOLUME_WARNING_VI: &str =
     "Exclusive bỏ qua âm lượng Windows — kiểm tra âm lượng trên DAC trước khi phát";
 
-/// Prompt shown when a previously disconnected playback device is re-attached (`Added`/`Active`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReconnectPromptDto {
     pub device_id: String,
@@ -32,7 +27,6 @@ impl ReconnectPromptDto {
     }
 }
 
-/// Structured incompatibility payload for `IncompatibilityDialog.svelte`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IncompatPayload {
     pub kind: String,
@@ -91,7 +85,6 @@ fn build_payload(
     }
 }
 
-/// Single mapper turning an `OutputError` and effective `BackendKind` into an `Option<IncompatPayload>`.
 #[must_use]
 pub fn map_incompat(
     err: &OutputError,

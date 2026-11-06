@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Custom URI scheme `"cover"` (`http://cover.localhost/<32-hex>/<xs|s|l>` on WebView2)
-//! serving cached JPEG cover thumbnails asynchronously from `CoverContext` state.
-
 use bitmusic_library::{CoverContext, cover_file_path};
 use std::path::{Path, PathBuf};
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
-/// Parses and validates a cover URI path of the exact form `/<32 lowercase hex>/<xs|s|l>`.
 #[must_use]
 pub fn parse_cover_uri_path(raw_path: &str) -> Option<(&str, &str)> {
     let rest = raw_path.strip_prefix('/')?;
@@ -31,7 +27,6 @@ pub fn parse_cover_uri_path(raw_path: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// Validates HTTP method, query, and path, then resolves the target file via `bitmusic_library::cover_file_path`.
 #[must_use]
 pub fn resolve_cover_request_path(
     covers_dir: &Path,
@@ -67,7 +62,6 @@ pub fn ok_jpeg_response(bytes: Vec<u8>) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| not_found_response())
 }
 
-/// Pure testable handler logic for a `"cover"` URI scheme request.
 #[must_use]
 pub fn serve_cover_request(
     covers_dir: &Path,
@@ -84,7 +78,6 @@ pub fn serve_cover_request(
     }
 }
 
-/// Asynchronous Tauri URI scheme handler for `"cover"`.
 pub fn handle_cover_uri_scheme<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
     request: Request<Vec<u8>>,
@@ -132,7 +125,6 @@ mod tests {
         let target = cover_file_path(&dir, VALID_ID, "s").expect("valid cover path");
         fs::write(&target, &jpeg_bytes).expect("write cached cover");
 
-        // Scenario #1: GET /<valid id>/s with existing file -> 200, image/jpeg, cache & nosniff headers
         let ok_path = format!("/{VALID_ID}/s");
         let resp = serve_cover_request(&dir, "GET", &ok_path, None);
         assert_eq!(resp.status(), StatusCode::OK);
@@ -152,7 +144,6 @@ mod tests {
             Some("nosniff")
         );
 
-        // Scenario #2: traversal, percent-encoding, uppercase, invalid size, missing size, POST -> 404 empty
         let upper_path = format!("/{}/s", VALID_ID.to_uppercase());
         let xl_path = format!("/{VALID_ID}/xl");
         let no_size_path = format!("/{VALID_ID}");
@@ -177,7 +168,6 @@ mod tests {
             );
         }
 
-        // Scenario #3: valid id without file on disk -> 404 empty
         let missing_id = "fedcba9876543210fedcba9876543210";
         let r_missing = serve_cover_request(&dir, "GET", &format!("/{missing_id}/s"), None);
         assert_eq!(r_missing.status(), StatusCode::NOT_FOUND);

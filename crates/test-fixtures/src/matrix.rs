@@ -64,8 +64,6 @@ impl MatrixSpec {
         (self.sample_rate as usize) * MATRIX_DURATION_SECS
     }
 
-    /// Returns the stream sample bit width used by the decoder and `HashTap`
-    /// (encoded bps for FLAC; container word width `ceil(bits/8)*8` for WAV/AIFF).
     #[must_use]
     pub const fn stream_bits(&self) -> u8 {
         match self.container {
@@ -99,9 +97,6 @@ pub const MATRIX_SPECS: [MatrixSpec; 11] = [
     aiff_spec("aiff_24_96000", 96_000, 24, 0x0302_9600_0024),
 ];
 
-/// Odd and 8-bit lossless fixtures added in Phase 2b:
-/// FLAC 8/44.1, 12/48, 20/96, 20/192; WAV 8/44.1 (unsigned), WAV 20-valid-in-24 extensible;
-/// AIFF 8/44.1, 20/96.
 pub const ODD_BIT_MATRIX_SPECS: [MatrixSpec; 8] = [
     flac_spec("flac_8_44100", 44_100, 8, 0x0107_4410_0008),
     flac_spec("flac_12_48000", 48_000, 12, 0x0108_4800_0012),
@@ -122,13 +117,11 @@ pub struct GeneratedFixture {
     pub streaminfo_md5: Option<[u8; 16]>,
 }
 
-/// Generates the deterministic PRNG sample buffer for `spec`.
 #[must_use]
 pub fn spec_samples(spec: &MatrixSpec) -> Vec<i32> {
     prng_full_scale_signal(spec.seed, spec.frames(), spec.channels, spec.bits)
 }
 
-/// Materializes a single `MatrixSpec` in the fixture cache directory.
 #[must_use]
 pub fn generate_fixture(spec: &MatrixSpec) -> GeneratedFixture {
     let dir = fixture_cache_dir();
@@ -171,13 +164,11 @@ pub fn generate_fixture(spec: &MatrixSpec) -> GeneratedFixture {
 static MATRIX_ONCE: OnceLock<Vec<GeneratedFixture>> = OnceLock::new();
 static ODD_MATRIX_ONCE: OnceLock<Vec<GeneratedFixture>> = OnceLock::new();
 
-/// Returns all 11 standard lossless matrix fixtures, initialized once per process.
 #[must_use]
 pub fn lossless_matrix() -> &'static [GeneratedFixture] {
     MATRIX_ONCE.get_or_init(|| MATRIX_SPECS.iter().map(generate_fixture).collect())
 }
 
-/// Returns all 8 odd/8-bit lossless matrix fixtures, initialized once per process.
 #[must_use]
 pub fn odd_bit_lossless_matrix() -> &'static [GeneratedFixture] {
     ODD_MATRIX_ONCE.get_or_init(|| ODD_BIT_MATRIX_SPECS.iter().map(generate_fixture).collect())

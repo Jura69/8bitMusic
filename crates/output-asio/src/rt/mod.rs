@@ -16,9 +16,6 @@
     )
 )]
 
-//! Real-time ASIO callbacks, the published RT context slot and per-period interleaving.
-//! Runs on the driver callback thread: no allocation, locks, I/O or panics. May use `ffi`.
-
 pub mod channel_interleave;
 pub mod right_aligned_int32_packing;
 pub mod rt_callbacks;

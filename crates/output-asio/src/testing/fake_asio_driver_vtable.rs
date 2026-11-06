@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `IAsioVtable` entry points of the fake ASIO driver. Every entry is called by the host
-//! through `FAKE_ASIO_VTABLE` with a live `FakeAsioDriver` `this` pointer and valid
-//! out-pointers, which is the precondition each `// SAFETY:` comment below relies on.
-
 use crate::ffi::ffi_iasio_vtable::{
     ASE_OK, ASE_SUCCESS, ASIO_TRUE, AsioBool, AsioChannelInfo, AsioError, AsioIoFormat,
     AsioSampleRate, AsioSamples, AsioTimeStamp, IAsioVtable, kASIODSDFormat, kASIOPCMFormat,
@@ -157,7 +153,6 @@ unsafe extern "system" fn f_fut(t: P, sel: i32, opt: *mut c_void) -> AsioError {
     }
 }
 
-/// COM vtable handed out as the fake driver's `IAsio`; field order matches `IAsioVtable`.
 pub(crate) static FAKE_ASIO_VTABLE: IAsioVtable = IAsioVtable {
     query_interface: f_qi,
     add_ref: f_add,

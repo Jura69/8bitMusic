@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Safe cover image decoding (`image::Limits`, `catch_unwind`, concurrency semaphore <= 2),
-//! 3-size JPEG q85 thumbnail generation (`xs=96`, `s=320`, `l=800`), and WCAG-compliant dominant color extraction.
-
 use crate::cover::cover_picture_select::is_acceptable_cover_bytes;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageFormat, ImageReader, Limits};
@@ -78,7 +75,6 @@ pub fn relative_luminance(r: u8, g: u8, b: u8) -> f64 {
         + 0.0722 * srgb_channel_to_linear(b)
 }
 
-/// Computes WCAG 2.x contrast ratio between `(r, g, b)` and foreground text `#EEF1F6`.
 #[must_use]
 pub fn contrast_ratio_with_eef1f6(r: u8, g: u8, b: u8) -> f64 {
     let (l_fg, l_bg) = (
@@ -146,7 +142,6 @@ fn encode_thumbnail_jpeg(img: &DynamicImage, max_edge: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Safely decodes `bytes` and produces 3 JPEG thumbnails (`xs=96`, `s=320`, `l=800`) + dominant color.
 #[must_use]
 pub fn process_cover_image(bytes: &[u8]) -> Option<ProcessedCover> {
     if !is_acceptable_cover_bytes(bytes) {

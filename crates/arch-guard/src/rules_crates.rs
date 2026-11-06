@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `crate_layering` over `cargo metadata`: workspace crates depend only on lower tiers, `dev`
-//! crates are only dev-dependencies, engine-core's external deps stay inside its allowlist
-//! (all targets, `cfg(windows)` included) and banned packages are not reachable transitively.
-
 use crate::Repo;
 use crate::manifest::Manifest;
 use crate::violation::Violation;
@@ -27,7 +23,6 @@ pub fn crate_layering(repo: &Repo) -> Vec<Violation> {
     }
 }
 
-/// Runs `cargo metadata` (locked when a lockfile exists, offline for path-only temp trees).
 pub fn cargo_metadata(root: &Path) -> Result<Value, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let mut cmd = Command::new(cargo);
@@ -54,7 +49,6 @@ fn tier_rank(tier: &str) -> u32 {
     tier.parse().unwrap_or(3)
 }
 
-/// Pure check over a parsed `cargo metadata` document (used by self-tests too).
 #[must_use]
 pub fn check_metadata(m: &Manifest, meta: &Value) -> Vec<Violation> {
     let mut out = Vec::new();

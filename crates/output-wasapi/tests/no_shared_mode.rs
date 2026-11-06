@@ -49,7 +49,7 @@ fn dop_3b24_and_4b32_post_drain_periods_preserve_continuous_marker_alternation()
             valid_bits: vb,
             encoding: Encoding::Dop,
         };
-        let pf = 7usize; // Odd period frame count to test marker handoff across period boundaries
+        let pf = 7usize;
         let dev_fb = device_frame_bytes(&fmt);
         let ring_fb = ring_frame_bytes(&fmt);
         let min_prime = pf * ring_fb;
@@ -60,7 +60,6 @@ fn dop_3b24_and_4b32_post_drain_periods_preserve_continuous_marker_alternation()
         let mut reader = RtRingReader::new(fmt, 2, 0);
         let mut scratch = vec![0u8; pf * dev_fb];
 
-        // Push 2 full periods (14 frames) of DoP payload bytes (0xA5).
         prod.push_entire_slice(&vec![0xA5u8; 2 * pf * ring_fb])
             .expect("push 2 periods of DoP data");
 
@@ -87,7 +86,6 @@ fn dop_3b24_and_4b32_post_drain_periods_preserve_continuous_marker_alternation()
             }
         };
 
-        // 1. Pull & commit 2 streaming data periods.
         for _ in 0..2 {
             let s = prepare_next_period(
                 &mut reader,
@@ -102,7 +100,6 @@ fn dop_3b24_and_4b32_post_drain_periods_preserve_continuous_marker_alternation()
             reader.commit_period(&scratch, s, &shared, Some(&mut tap));
         }
 
-        // 2. Signal EOS and pull & commit 3 draining periods (transition + 2 drain periods) until `drained == true`.
         shared.eos.store(true, Release);
         for _ in 0..3 {
             assert!(!shared.drained.load(Acquire));
@@ -123,7 +120,6 @@ fn dop_3b24_and_4b32_post_drain_periods_preserve_continuous_marker_alternation()
             "must be drained after transition + 2 drain periods"
         );
 
-        // 3. Pull & commit 6 more periods AFTER `drained == true` (>= 5 required by audit A3).
         for _ in 0..6 {
             let s = prepare_next_period(
                 &mut reader,

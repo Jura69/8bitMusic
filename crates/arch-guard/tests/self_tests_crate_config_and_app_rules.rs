@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for crate graph, lint configuration, product identity and Tauri command
-//! registration rules.
-
 pub mod support;
 
 use support::{TempRepo, assert_clean, assert_red};

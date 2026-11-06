@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Pure-Rust fake `IASIO` COM driver (`IAsioVtable`) with a background RT callback thread
-//! for deterministic CI testing (PCM, DoP, and Native DSD) without physical ASIO hardware.
-
 use crate::control::asio_output::AsioOutput;
 use crate::control::driver_thread::AsioDriverFactory;
 use crate::ffi::ffi_iasio_vtable::{AsioCallbacks, IAsio, IAsioVtable};
@@ -58,16 +55,11 @@ impl FakeAsioDriver {
     }
 }
 
-/// Reinterprets the COM `this` pointer as the owning `FakeAsioDriver`.
-///
-/// # Safety
-/// `this` must come from `FakeAsioDriver::into_factory` and still be alive.
 pub(crate) unsafe fn as_fake<'a>(this: P) -> &'a mut FakeAsioDriver {
     // SAFETY: `this` was allocated via `Box::into_raw(Box<FakeAsioDriver>)`.
     unsafe { &mut *this.cast::<FakeAsioDriver>() }
 }
 
-/// Test decorator around `AsioOutput` counting `device_is_wrapper()` invocations.
 pub struct CountingAsioOutput(pub AsioOutput, pub Arc<AtomicU64>);
 impl CountingAsioOutput {
     #[must_use]

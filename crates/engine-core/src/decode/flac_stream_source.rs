@@ -15,9 +15,6 @@ use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptio
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Duration as SymDuration, Timestamp};
 
-/// `MediaSource` wrapper that virtualizes FLAC `STREAMINFO` `sample_rate > 655_350` Hz
-/// (such as 768 kHz RFC 9639 `--lax` streams) to `384_000` Hz on bytes `18..21` so Symphonia
-/// 0.6.1's `StreamInfo::read` accepts the header while preserving the original file on disk.
 pub struct FlacStreamSource {
     file: File,
     pos: u64,
@@ -125,7 +122,6 @@ impl OpenedTrack {
     }
 }
 
-/// Probes `path` and constructs the Symphonia `FormatReader` and `AudioDecoder`.
 pub fn open_symphonia_track(path: &Path, verify: bool) -> Result<OpenedTrack, OutputError> {
     let (src, override_rate) = FlacStreamSource::open(path)?;
     let mss = MediaSourceStream::new(Box::new(src), MediaSourceStreamOptions::default());

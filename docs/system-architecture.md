@@ -32,7 +32,7 @@ bitmusic-engine-core ──────────► (dev-dependency) bitmusic
 | `bitmusic-library` | `lib` | Mọi OS | Quét thư mục (`walkdir`), đọc thẻ siêu dữ liệu (`lofty` + parser DSF/DFF + `id3`), lưu trữ SQLite + tìm kiếm FTS5 (`rusqlite`), quản lý và xuất nhập playlist M3U8. |
 | `bitmusic-test-fixtures` | `lib` | Mọi OS | Bộ sinh PRNG xác định (`SplitMix64`), ghi WAV/AIFF, gọi `flac` CLI chính thức, cache fixture nguyên tử, bộ tạo tín hiệu an toàn phần cứng `hw_safe_signal()` (đỉnh ≤ -40 dBFS). |
 | `bitmusic-hw-probe` | `bin` | Mọi OS (backend thực tế theo OS) | Công cụ CLI dò khả năng phần cứng (`list`, `wasapi-formats`, `play`), đo thông số thật (`analyze_source`) và bảo vệ thính giác (`loudness_guard` chặn đỉnh > -40 dBFS). |
-| `bitmusic-arch-guard` | `lib` (test-only) | Mọi OS | Luật kiến trúc tất định: zone, tầng crate, token cấm, an toàn thính giác, đăng ký command, cấu hình lint (`architecture.toml`). |
+| `bitmusic-arch-guard` | `lib` (test-only) | Mọi OS | Luật kiến trúc tất định: zone, tầng crate, token cấm, an toàn thính giác, đăng ký command, cấu hình lint, cấm comment trong mã nguồn (`no_comments`, `docs/code-standards.md` §1.1) (`architecture.toml`). |
 | `bitmusic-app` | `bin` | Desktop (Tauri 2) | Quản lý trạng thái ứng dụng, cầu nối IPC (`Channel` cho tiến độ 10 Hz, `Command`/`Event` cho điều khiển) và giao diện Svelte 5. |
 
 

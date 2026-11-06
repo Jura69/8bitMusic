@@ -19,7 +19,6 @@ fn alac_cookie_bits(extra: Option<&[u8]>) -> Option<u8> {
     if b.len() >= 24 { Some(b[5]) } else { None }
 }
 
-/// Returns the intrinsic container word width (in bits) for fixed-width raw PCM codecs.
 #[must_use]
 pub fn codec_word_bits(c: AudioCodecId) -> Option<u8> {
     if matches!(c, CODEC_ID_PCM_U8 | CODEC_ID_PCM_S8) {
@@ -51,7 +50,6 @@ fn buffer_sample_bits(buf: &GenericAudioBufferRef<'_>) -> Option<u8> {
     }
 }
 
-/// Classifies `AudioCodecParameters` into `SourceFormat`, falling back to `first_buf` if needed.
 pub fn classify_codec_with_buf(
     params: &AudioCodecParameters,
     first_buf: Option<&GenericAudioBufferRef<'_>>,
@@ -100,7 +98,6 @@ pub fn classify_codec_with_buf(
     })
 }
 
-/// Classifies Symphonia `AudioCodecParameters` into an `engine-core` `SourceFormat`.
 pub fn classify_codec(params: &AudioCodecParameters) -> Result<SourceFormat, OutputError> {
     classify_codec_with_buf(params, None)
 }
@@ -129,7 +126,6 @@ macro_rules! or_planes {
     }};
 }
 
-/// Accumulates the bitwise OR of all left-aligned `i32` samples across all frames in `buf`.
 pub fn accumulate_pcm_or_mask(
     buf: &GenericAudioBufferRef<'_>,
     ch: usize,

@@ -432,6 +432,17 @@ sample = "src/lib/components/SignalPathDiagram.svelte"
 rule = "no-restricted-syntax"
 contains = ["__TAURI_INTERNALS__", "ImportExpression"]
 
+# Cấm comment trong mã nguồn frontend (JS/TS và `<!-- -->` của Svelte); CSS do rule no_comments.
+[[eslint_expect]]
+sample = "src/lib/api/commands.ts"
+rule = "local/no-comments"
+contains = []
+
+[[eslint_expect]]
+sample = "src/lib/components/SignalPathDiagram.svelte"
+rule = "local/no-comments"
+contains = []
+
 # ---------------------------------------------------------------- exceptions
 [[exception]]
 rule = "no_allow_attributes"

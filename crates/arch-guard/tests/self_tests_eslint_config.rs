@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for the ESLint part of `lint_config_intact`, fed with `--print-config`-shaped
-//! JSON: a missing fragment, a downgraded severity or loosened linter options turn red.
-
 use bitmusic_arch_guard::manifest::EslintExpect;
 use bitmusic_arch_guard::rules_eslint::eslint_problems;
 use serde_json::{Value, json};

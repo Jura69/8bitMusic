@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Lightweight validation and bounded queuing for external file/folder open requests (`Open with`,
-//! CLI `argv`, second-instance forwarding, and OS `DragDropEvent::Drop`).
-
 use crate::bridge::dropped_folder_tokens::{DroppedFolderPromptDto, DroppedFolderTokenStore};
 use bitmusic_library::is_supported_audio_file;
 use serde::{Deserialize, Serialize};
@@ -11,14 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
-/// Maximum number of paths accepted in a single open or drag-drop batch (Requirement 6).
 pub const MAX_OPEN_PATHS_BATCH: usize = 500;
 
-/// Capacity of the bounded channel feeding the `"bitmusic-open-paths"` background worker.
 pub const OPEN_QUEUE_CAPACITY: usize = 32;
 
-/// Strips the Windows extended-length prefix (`\\?\UNC\` or `\\?\`) produced by
-/// `std::fs::canonicalize` so canonical paths match `WalkDir` and WinRT `StorageFile`.
 #[must_use]
 pub fn normalize_canonical_path(path: PathBuf) -> PathBuf {
     let s = path.to_string_lossy();
@@ -31,8 +24,6 @@ pub fn normalize_canonical_path(path: PathBuf) -> PathBuf {
     path
 }
 
-/// Extracts candidate file/folder paths from process or second-instance `argv` (skipping `argv[0]`
-/// and any `-` flags, resolving relative paths against `cwd` when provided).
 #[must_use]
 pub fn extract_cli_paths(argv: &[String], cwd: Option<&Path>) -> Vec<PathBuf> {
     argv.iter()
@@ -49,7 +40,6 @@ pub fn extract_cli_paths(argv: &[String], cwd: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Validated open batch ready for the `"bitmusic-open-paths"` worker.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValidatedOpenBatch {
     pub audio_files: Vec<PathBuf>,
@@ -57,8 +47,6 @@ pub struct ValidatedOpenBatch {
     pub notices: Vec<String>,
 }
 
-/// Performs fast, event-loop-safe validation: caps batch size at `500`, canonicalizes paths, and
-/// partitions into supported audio files (`SUPPORTED_EXTENSIONS`) and directories.
 #[must_use]
 pub fn validate_open_paths(raw_paths: &[PathBuf]) -> ValidatedOpenBatch {
     let mut batch = ValidatedOpenBatch::default();
@@ -96,8 +84,6 @@ pub fn validate_open_paths(raw_paths: &[PathBuf]) -> ValidatedOpenBatch {
     batch
 }
 
-/// Snapshot of pending open requests, folder confirmation prompts, notices, and restored queue
-/// pulled by the frontend via `pending_open_requests()` on mount or event notification.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PendingOpenRequestsDto {
     pub folder_prompts: Vec<DroppedFolderPromptDto>,
@@ -109,8 +95,6 @@ pub struct PendingOpenRequestsDto {
 
 type RestoredSummary = (Vec<i64>, Option<usize>, u64);
 
-/// Shared state holding the bounded worker channel, dropped-folder token store, user notices, and
-/// startup queue summary for pre-mount buffering.
 #[derive(Clone)]
 pub struct OpenRequestState {
     tx: SyncSender<ValidatedOpenBatch>,
@@ -149,8 +133,6 @@ impl OpenRequestState {
         }
     }
 
-    /// Validates `raw_paths`, issues tokens for dropped folders, records notices, and enqueues the
-    /// batch via `try_send` without blocking the UI/event loop.
     pub fn enqueue_raw_paths(&self, raw_paths: &[PathBuf]) -> bool {
         let mut batch = validate_open_paths(raw_paths);
         for folder in std::mem::take(&mut batch.folders) {

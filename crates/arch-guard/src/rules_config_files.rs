@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! File-level parts of `lint_config_intact`: no `clippy.toml`/`.clippy.toml` outside the
-//! root (a nested one replaces the root config), no `.cargo/config*` (rustflags,
-//! `CLIPPY_CONF_DIR`), and the protected-path list keeps its mandatory entries.
-
 use crate::Repo;
 use crate::rules_config::v;
 use crate::violation::Violation;
@@ -74,7 +70,6 @@ pub(crate) fn protected_list(repo: &Repo) -> Vec<Violation> {
         .collect()
 }
 
-/// The root `clippy.toml` keeps every disallowed path the RT zones rely on.
 pub fn clippy_toml_entries(repo: &Repo) -> Vec<Violation> {
     let required = &repo.manifest.lint_config.clippy_toml_required;
     if required.is_empty() {

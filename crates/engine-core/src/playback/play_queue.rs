@@ -8,7 +8,6 @@ use std::sync::atomic::Ordering::{Acquire, Release};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// Unique identifier for a track in `PlayQueue` and `TrackBoundaries`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct TrackId(pub u64);
 impl From<u64> for TrackId {
@@ -16,7 +15,6 @@ impl From<u64> for TrackId {
         Self(value)
     }
 }
-/// Lightweight reference to an audio track managed by `PlayQueue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackRef {
     pub id: TrackId,
@@ -33,7 +31,6 @@ impl TrackRef {
         &self.path
     }
 }
-/// Non-RT playback queue supporting safe boundary navigation and next-track prefetch lookup.
 #[derive(Debug, Clone, Default)]
 pub struct PlayQueue {
     tracks: Vec<TrackRef>,

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Explicit WASAPI shared-mode (`WasapiSharedOutput`) adapter (`BackendKind::WasapiShared`).
-
 use crate::control::device_enumeration::{ensure_mta, map_wasapi_error, open_render_device};
 use crate::control::exclusive_format::device_format_to_wave_format;
 #[cfg(any(test, feature = "mock-endpoint"))]

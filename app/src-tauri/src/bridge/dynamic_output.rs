@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Dynamic `AudioOutput` wrapper (`AppAudioOutput`) delegating to WASAPI Exclusive,
-//! WASAPI Shared (`WasapiSharedOutput`), ASIO, or Null so a single `Player` lives across switches.
-
 use crate::bridge::output_device_enumeration::is_asio_target_wrapper;
 use bitmusic_engine_core::*;
 #[cfg(test)]

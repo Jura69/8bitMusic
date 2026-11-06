@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tauri commands and testable Rust core functions for playlist CRUD, reordering, and M3U8 export.
-
 use crate::bridge::library_handle::LibraryHandle;
 use crate::commands::library_commands::run_blocking;
 use crate::wire::dto::{PlaylistDto, PlaylistItemDto};
@@ -163,7 +161,6 @@ pub async fn playlist_items(
     run_blocking(move || core_playlist_items(&l, playlist_id)).await
 }
 
-/// Opens a native OS save dialog on the Rust side, enforces `.m3u8` extension, and exports UTF-8 M3U8.
 #[tauri::command]
 pub async fn playlist_export_m3u8(
     app: AppHandle,

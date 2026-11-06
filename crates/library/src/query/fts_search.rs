@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! FTS5 query sanitizer and full-text track search (`tracks_fts MATCH ?1`).
-
 use crate::query::library_queries::{LibraryTrack, TRACK_SELECT_COLS, map_track_row};
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::{Connection, params};
 
-/// Sanitizes an arbitrary user search string into a safe SQLite FTS5 prefix-phrase query.
-///
-/// Splits by whitespace, strips control characters, doubles internal `"` characters (`"` -> `""`),
-/// and wraps each token as `"<token>"*` (e.g. `foo "bar" NEAR(a)` -> `"foo"* """bar"""* "NEAR(a)"*`).
-/// Returns `None` if no non-empty tokens remain.
 #[must_use]
 pub fn sanitize_fts5_query(raw: &str) -> Option<String> {
     let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
@@ -29,7 +22,6 @@ pub fn sanitize_fts5_query(raw: &str) -> Option<String> {
     }
 }
 
-/// Searches non-quarantined, non-external tracks via FTS5 `MATCH` with bound parameters and pagination.
 pub fn search_tracks(
     conn: &Connection,
     raw_query: &str,

@@ -112,7 +112,6 @@ describe('PlayerStore runes & visibility throttling', () => {
     expect(store.deviceLabel).toBe('DSD128 Native, ASIO')
     expect(store.specWarnings).toEqual(['Header khai báo 20-bit, dữ liệu dùng 24-bit'])
 
-    // Throttle when window is hidden (< 250ms skipped)
     store.isHidden = true
     store.applyTick(
       {
@@ -172,7 +171,6 @@ describe('LibraryStore search debounce & virtualizer paging guards', () => {
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith('Trịnh')
 
-    // Mid-scan guard prevents virtualizer page fetches while scanning
     const pageSpy = vi.spyOn(lib, 'loadPage').mockResolvedValue()
     lib.totalTracks = 10_000
     lib.isScanning = true

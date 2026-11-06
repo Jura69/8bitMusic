@@ -2,7 +2,6 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-/// Bitflags stored inside `OutputShared::error_code`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputErrorFlags;
 
@@ -16,14 +15,9 @@ impl OutputErrorFlags {
     pub const DriverResetRequest: u32 = 1 << 1;
     pub const DriverOverload: u32 = 1 << 2;
     pub const RtStalled: u32 = 1 << 3;
-    /// Device clock advanced after start but no buffer event arrived within the grace period.
     pub const EventsNotFiring: u32 = 1 << 4;
 }
 
-/// Lock-free atomic state shared across the control thread, decode thread, RT thread, and UI bridge.
-///
-/// Owned by `Player` and survives across multiple output sessions.
-/// Contains strictly the 15 contract atomic fields mandated by Phase 2.
 #[derive(Debug, Default)]
 pub struct OutputShared {
     pub session_generation: AtomicU64,
@@ -65,7 +59,6 @@ impl OutputShared {
         }
     }
 
-    /// Resets per-session telemetry counters and increments `session_generation`.
     pub fn reset_for_open(&self) {
         self.session_generation.fetch_add(1, Ordering::AcqRel);
         self.frames_played.store(0, Ordering::Release);
@@ -85,13 +78,11 @@ impl OutputShared {
             .store(OutputErrorFlags::NONE, Ordering::Release);
     }
 
-    /// Atomically sets one or more `OutputErrorFlags` bits in `error_code`.
     #[inline]
     pub fn set_error(&self, flag: u32) {
         self.error_code.fetch_or(flag, Ordering::AcqRel);
     }
 
-    /// Checks whether all bits in `flag` are currently set in `error_code`.
     #[inline]
     #[must_use]
     pub fn has_error(&self, flag: u32) -> bool {

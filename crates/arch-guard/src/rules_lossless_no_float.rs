@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `lossless_no_float`: lossless audio never passes through floating point (AGENTS.md §2).
-//! Complements `clippy::float_arithmetic`, which misses annotations and casts: the words
-//! `f32`/`f64` are banned in `no_float` zones, float type aliases are banned outside the
-//! zones allowed to hold them (so `as Alias` cannot smuggle a float in), and only the listed
-//! files may call into `crate::lossy`.
-
 use crate::Repo;
 use crate::code_text::line_of;
 use crate::violation::Violation;
@@ -81,7 +75,6 @@ fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// Lines where `word` occurs as a whole identifier in `text`.
 #[must_use]
 pub fn word_lines(text: &str, word: &str) -> Vec<usize> {
     let b = text.as_bytes();
@@ -102,7 +95,6 @@ pub fn word_lines(text: &str, word: &str) -> Vec<usize> {
     lines
 }
 
-/// True when the identifier at `start` is a numeric literal suffix (`2f32`, `1.0_f64`).
 fn literal_suffix(b: &[u8], start: usize) -> bool {
     let mut k = start;
     while k > 0 && b.get(k - 1) == Some(&b'_') {
@@ -111,8 +103,6 @@ fn literal_suffix(b: &[u8], start: usize) -> bool {
     k > 0 && b.get(k - 1).is_some_and(u8::is_ascii_digit)
 }
 
-/// Lines holding a decimal float literal such as `1.0` or `0.5e3` (digits `.` digit, not part
-/// of a tuple-field chain like `pair.0.1` or an identifier).
 #[must_use]
 pub fn float_literal_lines(text: &str) -> Vec<usize> {
     let b = text.as_bytes();
@@ -142,7 +132,6 @@ pub fn float_literal_lines(text: &str) -> Vec<usize> {
     lines
 }
 
-/// `(line, alias)` for every `type Alias = f32;`-style declaration naming a banned type.
 #[must_use]
 pub fn float_aliases(text: &str, banned: &[String]) -> Vec<(usize, String)> {
     let mut out = Vec::new();

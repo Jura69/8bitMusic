@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! UTF-8 (no BOM) `.m3u8` playlist exporter with control-char sanitization and `\` path resolution.
-
 use crate::playlist::playlists::list_playlist_items;
 use crate::store::schema_migrations::LibraryError;
 use rusqlite::Connection;
 use std::fs;
 use std::path::Path;
 
-/// Strips `\r`, `\n`, and all Unicode control characters (`char::is_control`) to prevent M3U8 line injection.
 #[must_use]
 pub fn sanitize_m3u8_text(input: &str) -> String {
     input.chars().filter(|c| !c.is_control()).collect()
@@ -50,8 +47,6 @@ fn split_drive_and_segments(raw: &str) -> (String, Vec<String>) {
     (prefix, segs)
 }
 
-/// Computes a Windows `\`-separated path for `track_path` relative to `m3u8_dir` when on the same
-/// drive/root prefix, or an absolute `\`-normalized path when on a different drive.
 #[must_use]
 pub fn format_m3u8_entry_path(m3u8_dir: &Path, track_path: &Path) -> String {
     let dir_s = m3u8_dir.to_string_lossy();
@@ -87,7 +82,6 @@ pub fn format_m3u8_entry_path(m3u8_dir: &Path, track_path: &Path) -> String {
     }
 }
 
-/// Validates that `dest_path` has a `.m3u8` extension (case-insensitive).
 pub fn validate_m3u8_extension(dest_path: &Path) -> Result<(), LibraryError> {
     let ok = dest_path
         .extension()
@@ -101,7 +95,6 @@ pub fn validate_m3u8_extension(dest_path: &Path) -> Result<(), LibraryError> {
     Ok(())
 }
 
-/// Exports `playlist_id` to `dest_path` as UTF-8 without BOM (`#EXTM3U` at byte 0).
 pub fn export_playlist_m3u8(
     conn: &Connection,
     playlist_id: i64,

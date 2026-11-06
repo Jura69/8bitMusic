@@ -6,7 +6,6 @@ use wasapi::Device;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::System::Com::CLSCTX_ALL;
 
-/// Hardware volume telemetry queried from `IAudioEndpointVolume`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EndpointVolumeInfo {
     pub support_mask: u32,
@@ -23,8 +22,6 @@ fn activate_endpoint_volume(device: &Device) -> Result<IAudioEndpointVolume, Out
         .map_err(|e| OutputError::BackendError(format!("Activate IAudioEndpointVolume: {e}")))
 }
 
-/// Queries `IAudioEndpointVolume` hardware support and dB range on `device`.
-/// Never calls `SetMasterVolumeLevel` when reading or when locked.
 pub fn query_endpoint_volume(device: &Device) -> Result<EndpointVolumeInfo, OutputError> {
     let ep_vol = activate_endpoint_volume(device)?;
     // SAFETY: `ep_vol` is a valid `IAudioEndpointVolume` pointer on the current MTA thread.
@@ -45,15 +42,11 @@ pub fn query_endpoint_volume(device: &Device) -> Result<EndpointVolumeInfo, Outp
     })
 }
 
-/// Opens `device_id` (or the default render endpoint if `None`) and queries its `VolumeCaps`.
 pub fn query_endpoint_volume_caps(device_id: Option<&str>) -> Result<VolumeCaps, OutputError> {
     let (dev, _) = open_render_device(device_id)?;
     query_endpoint_volume(&dev).map(|info| info.caps)
 }
 
-/// Sets the hardware master volume level in dB on `device_id` if and only if its `VolumeCaps`
-/// is `VolumeCaps::Hardware`. When `Locked`, returns `Err(OutputError::VolumeLocked)` without
-/// calling `SetMasterVolumeLevel`.
 pub fn set_endpoint_hardware_volume(
     device_id: Option<&str>,
     cached_caps: &mut VolumeCaps,

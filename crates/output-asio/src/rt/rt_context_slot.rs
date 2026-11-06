@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The single published RT context slot read by the driver callbacks, and the `IN_CALLBACK`
-//! teardown barrier. The statics are visible only inside `rt/`; control code goes through
-//! `publish_rt_context` / `reclaim_rt_context`, which keep the anti-UAF ordering.
-
 use crate::rt::rt_context::AsioRtContext;
 use bitmusic_engine_core::OutputShared;
 use std::ptr;
@@ -22,7 +18,6 @@ pub fn publish_rt_context(ctx: Box<AsioRtContext>) {
     ACTIVE_STATE.store(Box::into_raw(ctx), Ordering::Release);
 }
 
-/// Atomically clears the RT slot and waits up to `timeout` for in-flight callbacks to drain.
 pub fn reclaim_rt_context(timeout: Duration) -> Result<Option<Box<AsioRtContext>>, &'static str> {
     let state_ptr = ACTIVE_STATE.swap(ptr::null_mut(), Ordering::AcqRel);
     let shared_ptr = ACTIVE_SHARED.swap(ptr::null_mut(), Ordering::AcqRel);

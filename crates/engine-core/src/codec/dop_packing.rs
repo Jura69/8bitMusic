@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Zero-allocation DoP (DSD over PCM, Open Standard v1.1) packing, unpacking,
-//! and known DoP-capable hardware identification.
-
 pub const DOP_MARKER_EVEN: u8 = 0x05;
 pub const DOP_MARKER_ODD: u8 = 0xFA;
 pub const DSD_SILENCE_BYTE: u8 = 0x69;
@@ -12,8 +9,6 @@ pub use crate::codec::dop_frame_packing::{
     unpack_dop_sample,
 };
 
-/// Returns `true` if `device_id` matches a hardware device pre-verified for DoP playback
-/// (specifically the target DAC SHANLING ONIX Alpha XI1 across WASAPI Exclusive and ASIO).
 #[must_use]
 pub fn is_known_dop_device(device_id: &str) -> bool {
     let lower = device_id.trim().to_ascii_lowercase();

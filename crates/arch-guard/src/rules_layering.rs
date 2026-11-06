@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Zone rules: every `.rs` belongs to exactly one zone; `crate::`/`super::` paths only point
-//! to lower-ranked zones (or stay in their own); only allowed app zones import
-//! `bitmusic_output_*`.
-
 use crate::Repo;
 use crate::module_resolver::{leading_supers, resolve, root_names};
 use crate::source_files::glob_match;
@@ -150,8 +146,6 @@ pub fn app_output_import_confined(repo: &Repo) -> Vec<Violation> {
     out
 }
 
-/// Files `syn` cannot parse would silently skip every syntax-based rule (fail-open), so each
-/// one is itself a violation.
 #[must_use]
 pub fn unparsable(repo: &Repo, rule: &'static str) -> Vec<Violation> {
     (0..repo.rust.len())

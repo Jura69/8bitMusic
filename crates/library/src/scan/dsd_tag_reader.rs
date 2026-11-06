@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! DSF and DSDIFF (`.dff`) tag and ID3v2 reader helpers for `tag_reader`.
-
 use crate::scan::tag_reader::{TrackTags, non_empty};
 use bitmusic_engine_core::{dff_parser::parse_dff_header, dsf_parser::parse_dsf_header};
 use id3::TagLike;

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `tauri_command_registration`: every Tauri command appears in all five places the IPC
-//! boundary needs — `#[tauri::command]` fn, `generate_handler!`, `build.rs`
-//! `ALLOWED_COMMANDS`, capability `allow-<name>` and `invoke('<name>')` in `commands.ts`.
-
 use crate::Repo;
 use crate::rules_app::{APP_DIR, read_json};
 use crate::text_scan::token_lines;

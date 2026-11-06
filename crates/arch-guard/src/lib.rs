@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![forbid(unsafe_code)]
 
-//! Structural architecture checks for the 8bitMusic workspace. Rules, zones, tokens and
-//! exceptions live in `crates/arch-guard/architecture.toml`; run with
-//! `cargo test -p bitmusic-arch-guard --locked` (identical locally and in CI).
-
 pub mod code_text;
 pub mod macro_paths;
 pub mod manifest;
@@ -20,11 +16,14 @@ pub mod rules_eslint;
 pub mod rules_hearing;
 pub mod rules_layering;
 pub mod rules_lossless_no_float;
+pub mod rules_no_comments;
 pub mod rules_rt_lint_attributes;
 pub mod rules_tauri;
 pub mod rules_text;
+pub mod rust_lexical_spans;
 pub mod rust_paths;
 pub mod source_files;
+pub mod style_comment_scan;
 pub mod syntax_walker;
 pub mod text_scan;
 pub mod violation;
@@ -37,7 +36,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use violation::{Violation, apply_exceptions};
 
-/// Every rule name accepted in `[[exception]]` and reported in messages.
 pub const RULES: &[&str] = &[
     "spdx_header",
     "file_length",
@@ -59,23 +57,20 @@ pub const RULES: &[&str] = &[
     "zone_lint_attributes",
     "rt_functions_marked",
     "lossless_no_float",
+    "no_comments",
     "exception_still_needed",
 ];
 
-/// Snapshot of the checked tree: manifest, file list, sources and their syntax.
 pub struct Repo {
     pub root: PathBuf,
     pub manifest: Manifest,
-    /// Every non-ignored file (tracked and untracked), repo-relative.
     pub files: Vec<String>,
-    /// Same list as a set, for exact-case lookups.
     pub file_set: BTreeSet<String>,
     pub rust: Vec<SourceFile>,
     syntax: Vec<Option<FileSyntax>>,
 }
 
 impl Repo {
-    /// Opens `root` with its own `crates/arch-guard/architecture.toml`.
     #[must_use]
     pub fn open(root: &Path) -> Self {
         Self::with_manifest(root, Manifest::load(root))
@@ -97,19 +92,16 @@ impl Repo {
         }
     }
 
-    /// Parsed syntax of `self.rust[idx]`; `None` if the file does not parse.
     #[must_use]
     pub fn syntax(&self, idx: usize) -> Option<&FileSyntax> {
         self.syntax.get(idx).and_then(Option::as_ref)
     }
 
-    /// Source of a repo-relative path, if loaded.
     #[must_use]
     pub fn source(&self, rel: &str) -> Option<(usize, &SourceFile)> {
         self.rust.iter().enumerate().find(|(_, f)| f.rel == rel)
     }
 
-    /// True when `rel` is excluded from token scans (the rule files that define tokens).
     #[must_use]
     pub fn token_exempt(&self, rel: &str) -> bool {
         self.manifest
@@ -120,7 +112,6 @@ impl Repo {
     }
 }
 
-/// Raw violations of one rule, before exceptions.
 #[must_use]
 pub fn check(repo: &Repo, rule: &str) -> Vec<Violation> {
     match rule {
@@ -143,20 +134,17 @@ pub fn check(repo: &Repo, rule: &str) -> Vec<Violation> {
         "zone_lint_attributes" => rules_rt_lint_attributes::zone_lint_attributes(repo),
         "rt_functions_marked" => rules_rt_lint_attributes::rt_functions_marked(repo),
         "lossless_no_float" => rules_lossless_no_float::lossless_no_float(repo),
-        // `hearing_threshold_pinned` needs the fixture generators (dev-dependency) and runs
-        // from `tests/`; `exception_still_needed` is computed by `exception_violations`.
+        "no_comments" => rules_no_comments::no_comments(repo),
         "hearing_threshold_pinned" | "exception_still_needed" => Vec::new(),
         other => panic!("unknown arch-guard rule `{other}`"),
     }
 }
 
-/// Violations of `rule` that no `[[exception]]` covers.
 #[must_use]
 pub fn check_with_exceptions(repo: &Repo, rule: &str) -> Vec<Violation> {
     apply_exceptions(check(repo, rule), &repo.manifest.exceptions).0
 }
 
-/// `exception_still_needed`: every `[[exception]]` must match exactly one raw violation.
 #[must_use]
 pub fn exception_violations(repo: &Repo) -> Vec<Violation> {
     let raw: Vec<Violation> = RULES.iter().flat_map(|r| check(repo, r)).collect();

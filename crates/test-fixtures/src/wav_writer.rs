@@ -20,10 +20,6 @@ fn channel_mask(channels: u16) -> u32 {
     }
 }
 
-/// Writes right-aligned signed PCM samples (`1..=32` bit) to a WAV file.
-/// - `1..=8` bit is stored as standard WAV unsigned 8-bit (`sample + 128`).
-/// - Odd bit depths (`bits != container_bits`) are MSB-aligned inside `ceil(bits/8)` bytes
-///   using `WAVE_FORMAT_EXTENSIBLE` with `wValidBitsPerSample = bits`.
 pub fn write_wav_pcm(
     path: &Path,
     sample_rate: u32,
@@ -51,8 +47,6 @@ pub fn write_wav_pcm(
     )
 }
 
-/// Writes a custom `WAVE_FORMAT_EXTENSIBLE` (or PCM) WAV file where `container_bits`,
-/// `declared_valid_bits`, and `declared_frames` can be controlled independently for tests.
 pub fn write_wav_extensible_custom(
     path: &Path,
     sample_rate: u32,
@@ -155,7 +149,6 @@ fn write_wav_pcm_inner(
     w.flush()
 }
 
-/// Writes 32-bit IEEE float samples (`[-1.0, 1.0]`) to a WAV file (`WAVE_FORMAT_IEEE_FLOAT`).
 pub fn write_wav_f32(
     path: &Path,
     sample_rate: u32,

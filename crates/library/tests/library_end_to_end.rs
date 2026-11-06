@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! End-to-end integration tests covering all 13 Phase 8 library scenarios updated for Schema V2.
-
 use bitmusic_library::*;
 use bitmusic_test_fixtures::{fixture_cache::fixture_cache_dir, signal::hw_safe_signal};
 use bitmusic_test_fixtures::{tagged_fixtures::*, wav_writer::*};

@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Sony DSF v1.01 container writer for deterministic CI and hardware test fixtures.
-
 use std::fs;
 use std::io;
 use std::path::Path;
 
 pub const DSF_BLOCK_BYTES: usize = 4096;
 
-/// Builds a complete Sony DSF v1.01 file in memory from canonical MSB-first interleaved DSD bytes.
-///
-/// When `lsb_first` is `true`, sets `bits_per_sample = 1` and bit-reverses every byte (`reverse_bits()`).
-/// When `lsb_first` is `false`, sets `bits_per_sample = 8` and writes MSB-first bytes directly.
-/// Pads the final 4096-byte block of each channel with `0x00` when `byte_frames % 4096 != 0`.
 #[must_use]
 pub fn build_dsf_bytes(
     dsd_rate_hz: u32,
@@ -48,26 +41,23 @@ pub fn build_dsf_bytes(
     let bps: u32 = if lsb_first { 1 } else { 8 };
 
     let mut out = Vec::with_capacity(total_size as usize);
-    // 'DSD ' chunk (28 bytes)
     out.extend_from_slice(b"DSD ");
     out.extend_from_slice(&28u64.to_le_bytes());
     out.extend_from_slice(&total_size.to_le_bytes());
     out.extend_from_slice(&meta_ptr.to_le_bytes());
 
-    // 'fmt ' chunk (52 bytes)
     out.extend_from_slice(b"fmt ");
     out.extend_from_slice(&52u64.to_le_bytes());
-    out.extend_from_slice(&1u32.to_le_bytes()); // format_version = 1
-    out.extend_from_slice(&0u32.to_le_bytes()); // format_id = 0 (DSD raw)
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
     out.extend_from_slice(&channel_type.to_le_bytes());
     out.extend_from_slice(&(channels as u32).to_le_bytes());
     out.extend_from_slice(&dsd_rate_hz.to_le_bytes());
     out.extend_from_slice(&bps.to_le_bytes());
     out.extend_from_slice(&sample_count.to_le_bytes());
     out.extend_from_slice(&(DSF_BLOCK_BYTES as u32).to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes()); // reserved
+    out.extend_from_slice(&0u32.to_le_bytes());
 
-    // 'data' chunk header (12 bytes) + block-planar payload
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_chunk_size.to_le_bytes());
 
@@ -91,7 +81,6 @@ pub fn build_dsf_bytes(
     out
 }
 
-/// Writes a Sony DSF v1.01 file to `path`.
 pub fn write_dsf_file(
     path: &Path,
     dsd_rate_hz: u32,

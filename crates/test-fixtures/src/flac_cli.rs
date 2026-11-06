@@ -5,7 +5,6 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Returns the workspace root directory.
 #[must_use]
 pub fn workspace_root() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -29,9 +28,6 @@ fn check_executable(bin: &Path) -> Option<String> {
     }
 }
 
-/// Locates the official `flac` CLI binary and returns `(path, version_string)`.
-///
-/// Fails with actionable setup instructions if `flac` is missing (never skips tests).
 #[must_use]
 pub fn require_flac_cli() -> (PathBuf, String) {
     if let Some(env_bin) = std::env::var_os("BITMUSIC_FLAC_BIN") {
@@ -67,7 +63,6 @@ pub fn require_flac_cli() -> (PathBuf, String) {
     );
 }
 
-/// Encodes a WAV file into a FLAC file using the official `flac` CLI (`--lax --verify -8`).
 pub fn encode_wav_to_flac(wav_path: &Path, flac_path: &Path) -> Result<(), String> {
     let (bin, _) = require_flac_cli();
     let output = Command::new(&bin)
@@ -93,7 +88,6 @@ pub fn encode_wav_to_flac(wav_path: &Path, flac_path: &Path) -> Result<(), Strin
     Ok(())
 }
 
-/// Reads the 16-byte uncompressed PCM MD5 signature directly from the FLAC STREAMINFO block.
 pub fn read_flac_streaminfo_md5(flac_path: &Path) -> io::Result<[u8; 16]> {
     let mut f = File::open(flac_path)?;
     let mut header = [0u8; 42];

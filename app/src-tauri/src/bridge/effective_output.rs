@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Single source of truth (`resolve_effective_output`) for computing the effective
-//! `BackendKind`, `device_id`, and `dop_enabled` flag used by both `OutputTargetConfig`
-//! (real device open) and `PlayerOptions` (`NegotiateCtx`).
-
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::output_device_enumeration::enumerate_backend_devices;
 use crate::settings::app_settings::{AppSettings, BackendChoice, DsdModeChoice};
@@ -18,10 +14,6 @@ pub struct EffectiveOutput {
     pub dop_enabled: bool,
 }
 
-/// Computes the effective output configuration from persistent `AppSettings` and the
-/// runtime `resolved_device_id` (used when `settings.device_id` is `None`).
-///
-/// This is the ONLY function in the application that maps `AppSettings` to `BackendKind`.
 #[must_use]
 pub fn resolve_effective_output(
     settings: &AppSettings,
@@ -54,7 +46,6 @@ pub fn resolve_effective_output(
     }
 }
 
-/// Resolves the concrete device ID at startup or output selection when `settings.device_id` is `None`.
 #[must_use]
 pub fn resolve_startup_device_id(
     settings: &AppSettings,

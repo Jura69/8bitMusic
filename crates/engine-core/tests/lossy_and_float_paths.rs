@@ -80,7 +80,6 @@ fn committed_mp3_and_aac_lossy_fixtures_never_report_bit_perfect() {
     let mp3_path = dir.join("mp3_lame_44100.mp3");
     let aac_path = dir.join("aac_lc_44100.m4a");
 
-    // 1. MP3 with LAME gapless tag: exact frame count = COMMITTED_MP3_44100_FRAMES (22050)
     let mut out_mp3_a = FileOutput::lockstep();
     let rep_mp3_a = run_file_to_completion(&mp3_path, &mut out_mp3_a, false).expect("decode mp3 a");
     assert_eq!(rep_mp3_a.source_format.kind, SourceKind::Lossy);
@@ -91,13 +90,11 @@ fn committed_mp3_and_aac_lossy_fixtures_never_report_bit_perfect() {
     let tap_mp3_a = rep_mp3_a.session.tap.expect("tap mp3 a");
     assert_eq!(tap_mp3_a.data_frames, COMMITTED_MP3_44100_FRAMES as u64);
 
-    // Deterministic regression check across runs
     let mut out_mp3_b = FileOutput::lockstep();
     let rep_mp3_b = run_file_to_completion(&mp3_path, &mut out_mp3_b, false).expect("decode mp3 b");
     let tap_mp3_b = rep_mp3_b.session.tap.expect("tap mp3 b");
     assert_eq!(tap_mp3_a.md5_native, tap_mp3_b.md5_native);
 
-    // 2. AAC LC in M4A container
     let mut out_aac_a = FileOutput::lockstep();
     let rep_aac_a = run_file_to_completion(&aac_path, &mut out_aac_a, false).expect("decode aac a");
     assert_eq!(rep_aac_a.source_format.kind, SourceKind::Lossy);

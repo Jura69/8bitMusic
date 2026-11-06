@@ -4,7 +4,6 @@ use crate::decode::dsd::dsd_decoder::DsdSourceInfo;
 use crate::decode::dsd::dsf_parser::{DsdError, is_valid_dsd_rate};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
-/// Physical layout of 1-bit DSD bytes inside the container's audio data chunk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DsdDataLayout {
     DsfBlockPlanar {
@@ -105,7 +104,6 @@ fn parse_diin(buf: &[u8]) -> (Option<String>, Option<String>) {
     (title, artist)
 }
 
-/// Parses and validates a Philips DSDIFF 1.5 (`'FRM8'` / `'DSD '`) header from `reader`.
 pub fn parse_dff_header<R: Read + Seek>(reader: &mut R) -> Result<DsdSourceInfo, DsdError> {
     let io_err = |e: std::io::Error| DsdError::Io(e.to_string());
     let file_len = reader.seek(SeekFrom::End(0)).map_err(io_err)?;
@@ -190,7 +188,6 @@ pub fn parse_dff_header<R: Read + Seek>(reader: &mut R) -> Result<DsdSourceInfo,
     })
 }
 
-/// Parses an in-memory DFF byte slice and returns `(DsdSourceInfo, canonical_msb_byte_frames)`.
 pub fn parse_dff_bytes(bytes: &[u8]) -> Result<(DsdSourceInfo, Vec<u8>), DsdError> {
     let info = parse_dff_header(&mut Cursor::new(bytes))?;
     let s = info.data_offset as usize;

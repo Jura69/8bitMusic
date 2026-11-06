@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Phase 7 integration and unit tests covering Scenarios 16, 17, 19, 20 and A–I.
-
 use crate::bridge::compat_actions::CompatAction as Act;
 use crate::bridge::effective_output::resolve_effective_output;
 use crate::bridge::engine_bridge::EngineHandle;

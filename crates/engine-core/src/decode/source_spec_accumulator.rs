@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Incremental stream specification accumulator shared by `analyze_source` and `PcmDecoder`.
-
 use crate::codec::pcm_buffer_pack::{
     accumulate_pcm_or_mask, classify_codec_with_buf, codec_word_bits,
 };
@@ -15,7 +13,6 @@ use symphonia::core::audio::GenericAudioBufferRef;
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::formats::TrackType;
 
-/// Incremental specification accumulator shared by `analyze_source` and `PcmDecoder`.
 #[derive(Debug, Clone)]
 pub(crate) struct SpecAccumulator {
     pub(crate) format: SourceFormat,

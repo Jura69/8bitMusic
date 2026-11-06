@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Vietnamese localization helper for `OutputError`.
-
 use bitmusic_engine_core::{NegotiateError, OutputError};
 
 #[must_use]

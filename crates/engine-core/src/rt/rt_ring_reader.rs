@@ -8,7 +8,6 @@ pub use crate::rt::rt_silence::PeriodSummary;
 use crate::rt::rt_silence::{commit_period_to_tap, fill_encoding_silence, read_ring_frames};
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
-/// Real-time stream state machine shared by all output backends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RtState {
     Priming,
@@ -16,7 +15,6 @@ pub enum RtState {
     Draining,
 }
 
-/// Wait-free, allocation-free ring buffer reader and RT state machine.
 #[derive(Debug)]
 pub struct RtRingReader {
     format: DeviceFormat,
@@ -49,8 +47,6 @@ impl RtRingReader {
         self.state
     }
 
-    /// Checks `flush_epoch_req` and, if advanced, drains the ring, resets `tap`,
-    /// transitions to `Priming`, and publishes `flush_epoch_ack`.
     #[inline]
     pub fn check_flush(
         &mut self,
@@ -81,7 +77,6 @@ impl RtRingReader {
         true
     }
 
-    /// Fills `dst` with one period of audio frames (data and/or encoding-appropriate silence).
     #[inline]
     pub fn pull_period(
         &mut self,
@@ -165,7 +160,6 @@ impl RtRingReader {
         PeriodSummary::new(0, pf, false)
     }
 
-    /// Commits a rendered period to `HashTap` after the backend driver write succeeds.
     #[inline]
     pub fn commit_period(
         &self,

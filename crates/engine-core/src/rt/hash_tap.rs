@@ -7,7 +7,6 @@ use md5::{Digest, Md5};
 
 mod inspect;
 
-/// Real-time safe verification tap that inspects committed driver bytes without allocations or locks.
 #[derive(Debug, Clone)]
 pub struct HashTap {
     format: DeviceFormat,
@@ -65,7 +64,6 @@ impl HashTap {
         (pad_v, mark_v)
     }
 
-    /// Inspects `frames` of engine-inserted silence (priming, streaming underrun, or draining).
     #[inline]
     pub fn record_silence_frames(
         &mut self,
@@ -102,7 +100,6 @@ impl HashTap {
     }
 }
 
-/// `bytes[..n]`, or all of `bytes` when `n` is larger (callers clamp `n` to the length).
 #[inline]
 fn prefix(bytes: &[u8], n: usize) -> &[u8] {
     bytes.split_at_checked(n).map_or(bytes, |(head, _)| head)

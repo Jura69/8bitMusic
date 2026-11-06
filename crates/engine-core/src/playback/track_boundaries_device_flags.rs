@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Session-scoped device flags (`lossy_transport`, `unverified_asio_wrapper`) and per-track
-//! `BitPerfectStatus` evaluation for `TrackBoundaries`.
-
 use crate::contract::format::BackendKind;
 use crate::contract::output_shared::OutputShared;
 use crate::decode::bit_perfect_status::{

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! STA capability probing, `CoCreateInstance` (`IID == CLSID`), and message-only window helper.
-
 use crate::control::driver_registry::{
     AsioDriverInfo, AsioSpecificError, resolve_registered_driver,
 };

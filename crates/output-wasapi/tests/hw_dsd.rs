@@ -39,7 +39,6 @@ fn hw_wasapi_exclusive_dop_dsd64_dsd128_dsd256_on_xi1() {
     let dir = fixture_cache_dir().join("hw_wasapi_dsd_tests");
     std::fs::create_dir_all(&dir).expect("create fixture dir");
 
-    // 1. Verify opt-in gating and DSD512 rejection on WASAPI Exclusive
     let dsd64_src = SourceFormat {
         rate: 2_822_400,
         channels: 2,
@@ -79,7 +78,6 @@ fn hw_wasapi_exclusive_dop_dsd64_dsd128_dsd256_on_xi1() {
         Err(NegotiateError::DsdRateRequiresNativeAsio)
     );
 
-    // 2. Play DSD64 (DSF LSB-first & MSB-first), DSD128 (DSF), and DSD256 (DFF) via DoP 3B/24
     let cases: [(&str, u32, usize, bool, bool); 4] = [
         ("xi1_dsd64_msb.dsf", 2_822_400, 17_640 * 2, false, false),
         ("xi1_dsd64_lsb.dsf", 2_822_400, 17_640 * 2, false, true),

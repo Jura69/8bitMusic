@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Player transport, queue, decoder prefetch and gapless track boundaries; the top engine
-//! zone.
-
 pub mod decoder_prefetch;
 pub mod driver_reset_limiter;
 pub mod play_queue;

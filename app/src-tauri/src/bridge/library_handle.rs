@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Thread-safe `LibraryHandle` managing the SQLite catalog connection and scanner database path.
-
 use crate::wire::dto::{QuarantinedTrackDto, TrackDto, TrackFilterDto, TracksPageDto};
 use crate::wire::spec_formatting::{format_source_label, format_spec_mismatch};
 use bitmusic_engine_core::{SourceFormat, SpecField, TrackRef, analyze_source};

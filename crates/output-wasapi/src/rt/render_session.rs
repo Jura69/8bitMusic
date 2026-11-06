@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! State the render loop owns for one exclusive session: the open request it was spawned
-//! with, the initialized WASAPI clients (including `AudioClock` acquired once at init),
-//! and the device-invalidated classifier it checks after every failed write.
-
 use bitmusic_engine_core::{DeviceFormat, OpenOptions, OutputShared, VolumeCaps};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -33,8 +29,6 @@ pub(crate) struct RtSession {
 }
 
 impl RtSession {
-    /// Reads the current hardware stream position from the pre-acquired `IAudioClock`
-    /// without calling `GetService` on the RT thread.
     #[inline]
     #[must_use]
     pub fn clock_position(&self) -> Option<u64> {
@@ -45,7 +39,6 @@ impl RtSession {
     }
 }
 
-/// Returns `true` if `err` is `AUDCLNT_E_DEVICE_INVALIDATED`.
 #[must_use]
 pub fn is_device_invalidated_error(err: &WasapiError) -> bool {
     matches!(err, WasapiError::Windows(werr) if werr.code() == AUDCLNT_E_DEVICE_INVALIDATED)

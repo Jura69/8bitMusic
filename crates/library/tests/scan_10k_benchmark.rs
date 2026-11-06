@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! 10,000-track cover-enabled library scan, v0.1->v0.2 cover backfill, unchanged rescan,
-//! paginated query benchmark, and 500 x 15 MiB cover Peak RSS test.
-
 use bitmusic_library::*;
 use bitmusic_test_fixtures::{cover_fixtures::*, fixture_cache::fixture_cache_dir};
 use bitmusic_test_fixtures::{signal::hw_safe_signal, tagged_fixtures::FixtureTags};

@@ -18,7 +18,6 @@ use windows::Win32::Media::Audio::{
 pub const WRONG_COM_APARTMENT: &str = "WrongComApartment";
 pub const EXCLUSIVE_MODE_NOT_ALLOWED: &str = "ExclusiveModeNotAllowed";
 
-/// Metadata for an active Windows WASAPI render endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WasapiDeviceInfo {
     pub id: String,
@@ -26,9 +25,6 @@ pub struct WasapiDeviceInfo {
     pub is_default: bool,
 }
 
-/// Verifies that the calling thread is in the COM Multi-Threaded Apartment (MTA),
-/// initializing MTA if COM has not been initialized on this thread yet.
-/// Returns `OutputError::InvalidState("WrongComApartment")` if the thread is in STA.
 pub fn ensure_mta() -> Result<(), OutputError> {
     let hr = wasapi::initialize_mta();
     if hr == S_OK {
@@ -46,7 +42,6 @@ pub fn ensure_mta() -> Result<(), OutputError> {
     }
 }
 
-/// Enumerates all active WASAPI render endpoints (`DEVICE_STATE_ACTIVE`).
 pub fn list_render_devices() -> Result<Vec<WasapiDeviceInfo>, OutputError> {
     ensure_mta()?;
     let enumerator = DeviceEnumerator::new().map_err(|e| map_wasapi_error(e, None))?;
@@ -77,7 +72,6 @@ pub fn list_render_devices() -> Result<Vec<WasapiDeviceInfo>, OutputError> {
     Ok(out)
 }
 
-/// Opens a render endpoint by `device_id` (or the default console render endpoint if `None`).
 pub fn open_render_device(
     device_id: Option<&str>,
 ) -> Result<(Device, WasapiDeviceInfo), OutputError> {
@@ -111,7 +105,6 @@ pub fn open_render_device(
     ))
 }
 
-/// Constructs a `WasapiError::Windows` from a raw `HRESULT` (`i32`).
 #[must_use]
 pub fn wasapi_error_from_hresult(hresult: i32) -> WasapiError {
     WasapiError::Windows(windows::core::Error::from_hresult(windows::core::HRESULT(
@@ -119,7 +112,6 @@ pub fn wasapi_error_from_hresult(hresult: i32) -> WasapiError {
     )))
 }
 
-/// Maps a `WasapiError` into a typed `OutputError`.
 #[must_use]
 pub fn map_wasapi_error(err: WasapiError, fmt: Option<&DeviceFormat>) -> OutputError {
     match err {

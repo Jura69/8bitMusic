@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Configurable profiles and telemetry state (`FakeDriverConfig`) for the pure-Rust fake
-//! `IASIO` COM driver used in deterministic compatibility tests.
-
 use crate::ffi::ffi_iasio_vtable::{
     ASIOSTDSDInt8MSB1, ASIOSTInt32LSB, AsioSampleType, kASIOPCMFormat,
 };
@@ -74,7 +71,6 @@ impl Default for FakeDriverConfig {
 }
 
 impl FakeDriverConfig {
-    /// Right-aligned 32-bit container profile (`ASIOSTInt32LSB16/18/20/24`).
     #[must_use]
     pub fn right_aligned(sample_type: AsioSampleType) -> Self {
         Self {
@@ -84,7 +80,6 @@ impl FakeDriverConfig {
         }
     }
 
-    /// Float-only ASIO driver profile (`ASIOSTFloat32LSB` / `ASIOSTFloat64LSB`).
     #[must_use]
     pub fn float_only(sample_type: AsioSampleType) -> Self {
         Self {
@@ -93,7 +88,6 @@ impl FakeDriverConfig {
         }
     }
 
-    /// ASIO wrapper profile (`ASIO4ALL v2`, `FlexASIO`, etc.).
     #[must_use]
     pub fn wrapper(driver_name: &str) -> Self {
         Self {
@@ -102,8 +96,6 @@ impl FakeDriverConfig {
         }
     }
 
-    /// Driver reset storm profile firing `kAsioResetRequest` on callback `every_cb` of each
-    /// session up to `max_resets` total requests.
     #[must_use]
     pub fn reset_storm(every_cb: u64, max_resets: u64) -> Self {
         Self {
@@ -115,7 +107,6 @@ impl FakeDriverConfig {
         }
     }
 
-    /// Profile with custom buffer bounds and granularity (`-1` = power-of-two).
     #[must_use]
     pub fn with_buffer_granularity(min_s: i32, max_s: i32, pref_s: i32, gran: i32) -> Self {
         Self {

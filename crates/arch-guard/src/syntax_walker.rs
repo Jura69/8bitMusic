@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `syn` visitor behind [`crate::rust_paths::analyze`]: tracks the enclosing item path,
-//! inline `mod` depth and test-only scopes while collecting paths and attributes.
-
 use crate::macro_paths::scan_macro_tokens;
 use crate::rust_paths::{AttrRef, FileSyntax, Origin, PathRef, is_test_attr, is_tracked_root};
 use proc_macro2::Span;
@@ -51,7 +48,6 @@ impl Walker {
         self.record(segs, line, origin, (false, None, false));
     }
 
-    /// Records one path; `useinfo` = `(glob, rename, is_pub_use)`.
     fn record(&mut self, segs: Vec<String>, line: usize, origin: Origin, useinfo: UseInfo) {
         let (glob, rename, is_pub_use) = useinfo;
         let (in_test, inline_depth) = (self.tests > 0, self.inline);

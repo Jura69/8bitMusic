@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Music library catalog DTOs (`TrackDto`, `AlbumDto`, `ArtistDto`, `FolderDto`, `QuarantinedTrackDto`,
-//! `TrackFilterDto`, `TracksPageDto`) carrying cover art metadata (`cover_id`, `dominant_color`).
-
 use crate::wire::spec_formatting::{dsd_tier_name, format_rate_khz_short};
 use bitmusic_library::{AlbumSummary, ArtistSummary, LibraryTrack};
 use serde::{Deserialize, Serialize};

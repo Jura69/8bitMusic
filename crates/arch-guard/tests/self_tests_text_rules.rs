@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests (red on a seeded violation, green on the clean variant) for the text and
-//! token rules: SPDX, length, allow/expect, `#[path]`/include, shared-mode tokens, DDL and
-//! `catch_unwind` in decode.
-
 pub mod support;
 
 use support::{SPDX, TempRepo, assert_clean, assert_red};

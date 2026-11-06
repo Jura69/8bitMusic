@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Self-tests for the RT lint fence: the zone `mod.rs` keeps its inner deny block, every
-//! `[[rt_function]]` stays under the deny block, and `clippy.toml` keeps its RT entries.
-
 pub mod support;
 
 use bitmusic_arch_guard::rules_config_files::clippy_toml_entries;

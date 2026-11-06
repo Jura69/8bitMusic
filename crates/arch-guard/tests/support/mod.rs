@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Temp-directory fixture for rule self-tests: a throwaway tree with a minimal manifest
-//! (`demo` crate with ranked zones, an `app/src-tauri` crate) that each test fills with
-//! exactly the files its rule needs. Not a git repo, so files are found by walking.
-
 use bitmusic_arch_guard::manifest::Manifest;
 use bitmusic_arch_guard::violation::Violation;
 use bitmusic_arch_guard::{Repo, check, check_with_exceptions};
@@ -27,7 +23,6 @@ impl TempRepo {
         Self { root }
     }
 
-    /// Writes `content` to `rel`, creating parent directories.
     pub fn write(&self, rel: &str, content: &str) -> &Self {
         let path = self.root.join(rel);
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
@@ -35,7 +30,6 @@ impl TempRepo {
         self
     }
 
-    /// Writes a Rust file with the SPDX header prepended.
     pub fn rs(&self, rel: &str, body: &str) -> &Self {
         self.write(rel, &format!("{SPDX}{body}"))
     }
@@ -45,12 +39,10 @@ impl TempRepo {
         Repo::with_manifest(&self.root, Manifest::parse(&text))
     }
 
-    /// Raw violations of `rule` with the base manifest plus `extra`.
     pub fn raw(&self, rule: &str, extra: &str) -> Vec<Violation> {
         check(&self.repo(extra), rule)
     }
 
-    /// Violations of `rule` after exceptions declared in `extra`.
     pub fn after(&self, rule: &str, extra: &str) -> Vec<Violation> {
         check_with_exceptions(&self.repo(extra), rule)
     }
@@ -68,7 +60,6 @@ impl Drop for TempRepo {
     }
 }
 
-/// Asserts at least one violation names `path`, and that its message carries the rule.
 pub fn assert_red(v: &[Violation], rule: &str, path: &str) {
     let hit = v.iter().find(|x| x.path == path);
     let shown = v
@@ -98,5 +89,4 @@ pub fn assert_clean(v: &[Violation]) {
     assert!(v.is_empty(), "expected no violations, got:\n{shown}");
 }
 
-/// Minimal manifest: `demo` crate with ranked zones, `app/src-tauri`, all token tables.
 const BASE_MANIFEST: &str = include_str!("base_manifest.toml");

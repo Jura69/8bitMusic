@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Pure formatting and Vietnamese localization helpers for `MeasuredSpec`, `DeviceFormat`,
-//! `BitPerfectStatus`, and `OutputError`.
-
 pub use crate::wire::bit_perfect_reason_translation::translate_bit_perfect_reason;
 pub use crate::wire::output_error_translation::translate_output_error;
 use bitmusic_engine_core::{
@@ -57,7 +54,6 @@ pub const fn backend_wire_key(backend: BackendKind) -> &'static str {
     }
 }
 
-/// Formats the measured source stream label (e.g. `"FLAC 20/96 (thực tế 16-bit)"`, `"DSF DSD128"`).
 #[must_use]
 pub fn format_source_label(
     codec: &str,
@@ -126,8 +122,6 @@ pub fn format_spec_mismatch(m: &SpecMismatch) -> String {
     }
 }
 
-/// Formats the negotiated hardware output stream label (e.g. `"24-bit packed 96 kHz, WASAPI Exclusive"`,
-/// `"DSD128 Native, ASIO"`).
 #[must_use]
 pub fn format_device_label(fmt: &DeviceFormat, backend: BackendKind) -> String {
     let b_name = backend_display_name(backend);

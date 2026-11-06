@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Transactional persistence and startup restoration for the playback queue (`queue_items` +
-//! `playback_state` from schema V2).
-
 use crate::cover::cover_cache_store::CoverContext;
 use crate::query::library_queries::get_track_by_id;
 use crate::scan::external_track_db::import_external_files;
@@ -11,14 +8,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// A single entry in the persisted playback queue (`queue_items`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersistedQueueItem {
     pub track_id: Option<i64>,
     pub path: PathBuf,
 }
 
-/// Raw persisted queue and transport state read from `queue_items` and `playback_state`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersistedQueueState {
     pub items: Vec<PersistedQueueItem>,
@@ -27,15 +22,12 @@ pub struct PersistedQueueState {
     pub updated_at: i64,
 }
 
-/// A validated queue entry with a guaranteed non-quarantined `track_id` and existing file on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoredQueueTrack {
     pub track_id: i64,
     pub path: PathBuf,
 }
 
-/// Result of restoring the persisted queue on startup (`Stopped` at `position_ms`, skipping
-/// missing or quarantined files).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueueRestoreOutcome {
     pub tracks: Vec<RestoredQueueTrack>,
@@ -50,7 +42,6 @@ fn unix_now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// Atomically writes `queue_items` and `playback_state` (`id = 1`) in a single SQLite transaction.
 pub fn save_queue_and_state(
     conn: &mut Connection,
     items: &[PersistedQueueItem],
@@ -80,7 +71,6 @@ pub fn save_queue_and_state(
     Ok(())
 }
 
-/// Updates `playback_state` (`id = 1`) without rewriting `queue_items`.
 pub fn update_playback_progress(
     conn: &Connection,
     current_index: Option<usize>,
@@ -98,7 +88,6 @@ pub fn update_playback_progress(
     Ok(())
 }
 
-/// Reads the persisted queue and playback state from SQLite (`None` if `queue_items` is empty).
 pub fn load_persisted_queue(
     conn: &Connection,
 ) -> Result<Option<PersistedQueueState>, LibraryError> {
@@ -137,8 +126,6 @@ pub fn load_persisted_queue(
     }))
 }
 
-/// Validates persisted queue entries against disk and `tracks`, skipping and reporting missing or
-/// quarantined files while adjusting `start_index` and `position_ms`.
 pub fn restore_valid_queue(
     conn: &mut Connection,
     ctx: &CoverContext,

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Database batch persistence and worker pool helpers for `folder_scanner`.
-
 use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
 use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
 use crate::scan::cover_backfill::upsert_cover_record;

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Maps ASIO output channel sample types (`ASIOSTInt16LSB`, `ASIOSTInt24LSB`, `ASIOSTInt32LSB`,
-//! right-aligned `ASIOSTInt32LSB16..24`, `ASIOSTDSDInt8MSB1`) to `DeviceFormat` and computes
-//! granularity-aligned ASIO buffer sizes; per-period de/re-interleaving lives in `rt`.
-
 use crate::ffi::ffi_iasio_vtable::{
     ASIOSTDSDInt8MSB1, ASIOSTFloat32LSB, ASIOSTFloat64LSB, ASIOSTInt16LSB, ASIOSTInt24LSB,
     ASIOSTInt32LSB, ASIOSTInt32LSB16, ASIOSTInt32LSB18, ASIOSTInt32LSB20, ASIOSTInt32LSB24,
@@ -12,7 +8,6 @@ use crate::ffi::ffi_iasio_vtable::{
 use bitmusic_engine_core::{DeviceFormat, Encoding, OutputError};
 use std::fmt;
 
-/// Typed errors specific to the ASIO output backend.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AsioSpecificError {
     DriverRegistrationOverridden { clsid: String },
@@ -77,9 +72,6 @@ pub fn map_sample_type_err(err: AsioSpecificError, fmt: &DeviceFormat) -> Output
     }
 }
 
-/// Maps an ASIO output `sampleType` to `(container_bytes, valid_bits)`.
-/// Supports LSB packed (`16..=18`) and right-aligned 32-bit container (`24..=27`).
-/// Rejects `ASIOSTFloat32LSB/Float64LSB (19/20)` and MSB formats.
 #[expect(
     non_upper_case_globals,
     reason = "match arms use ASIO SDK sample-type constant names verbatim"
@@ -99,7 +91,6 @@ pub fn asio_sample_type_to_pcm_container(
     }
 }
 
-/// Builds a stereo PCM `DeviceFormat` from a sample rate and ASIO output `AsioSampleType`.
 pub fn asio_sample_type_to_device_format(
     rate: u32,
     sample_type: AsioSampleType,
@@ -114,7 +105,6 @@ pub fn asio_sample_type_to_device_format(
     })
 }
 
-/// Checks whether a candidate `DeviceFormat` matches the driver's reported output `AsioSampleType`.
 pub fn device_format_matches_asio_sample_type(
     fmt: &DeviceFormat,
     sample_type: AsioSampleType,
@@ -137,8 +127,6 @@ pub fn device_format_matches_asio_sample_type(
     }
 }
 
-/// Selects the ASIO buffer size from `getBufferSize(min, max, preferred, granularity)`,
-/// preferring `preferred` while honoring `granularity` (`-1` = power of two, `> 0` = step).
 #[must_use]
 pub fn select_asio_buffer_size(
     min_s: i32,

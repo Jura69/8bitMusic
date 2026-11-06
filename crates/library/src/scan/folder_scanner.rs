@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Parallel folder scanner with `(mtime, size)` cache, `scan_journal` quarantine,
-//! cover art extraction + backfill, and batch WAL writes.
-
 use crate::cover::cover_cache_store::CoverContext;
 use crate::cover::cover_source_resolver::FolderSidecarMemo;
 use crate::scan::cover_backfill::run_cover_backfill_batches;

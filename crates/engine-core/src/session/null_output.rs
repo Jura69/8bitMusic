@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// Null `AudioOutput` backend that consumes frames from the ring buffer and discards them.
 #[derive(Default)]
 pub struct NullOutput {
     running: Arc<AtomicBool>,
