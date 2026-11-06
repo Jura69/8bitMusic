@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { SHELL_COPY_VI } from '../api/copy/player-copy-vi'
   import { libraryStore } from '../stores/library.svelte'
+  import Icon from './ui/Icon.svelte'
 
   interface Props {
     inputEl?: HTMLInputElement | null
@@ -24,19 +26,20 @@
     bind:this={inputEl}
     type="search"
     class="search-input"
-    placeholder="Tìm bài hát, nghệ sĩ, album... (Ctrl+F)"
+    placeholder={SHELL_COPY_VI.searchPlaceholder}
     value={libraryStore.searchQuery}
     oninput={handleInput}
-    aria-label="Tìm kiếm toàn cục trong thư viện nhạc"
+    aria-label={SHELL_COPY_VI.searchAria}
+    aria-keyshortcuts="Control+F"
   />
   {#if libraryStore.searchQuery}
     <button
       type="button"
       class="search-clear"
       onclick={clearSearch}
-      aria-label="Xóa từ khóa tìm kiếm"
+      aria-label={SHELL_COPY_VI.searchClearAria}
     >
-      ✕
+      <Icon name="close" size={13} />
     </button>
   {/if}
 </div>
