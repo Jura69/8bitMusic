@@ -8,7 +8,8 @@ mod shared;
 pub use control::mock_exclusive_endpoint;
 pub use control::{
     device_enumeration, device_watch, endpoint_hardware_volume, endpoint_transport_kind,
-    exclusive_endpoint_seam, exclusive_format, exclusive_open_retry, exclusive_output,
+    endpoint_volume_integrity, exclusive_endpoint_seam, exclusive_format, exclusive_open_retry,
+    exclusive_output,
 };
 pub use rt::events_watchdog;
 pub use shared::shared_output;
@@ -18,6 +19,8 @@ pub mod render_thread {
 }
 
 pub use bitmusic_engine_core::is_known_dop_device as is_known_dop_endpoint;
+#[cfg(feature = "hw-tests")]
+pub use control::hw_endpoint_preflight::{XI1_ENDPOINT_ID, assert_xi1_endpoint_unity_for_hw};
 pub use device_enumeration::{
     EXCLUSIVE_MODE_NOT_ALLOWED, WRONG_COM_APARTMENT, WasapiDeviceInfo, ensure_mta,
     list_render_devices, map_wasapi_error, open_render_device, wasapi_error_from_hresult,
@@ -30,6 +33,10 @@ pub use endpoint_hardware_volume::{
 pub use endpoint_transport_kind::{
     EndpointTransportKind, classify_endpoint_transport, query_device_transport_kind,
     query_endpoint_transport_kind,
+};
+pub use endpoint_volume_integrity::{
+    BITMUSIC_VOLUME_EVENT_CONTEXT, EndpointVolumeState, pin_endpoint_to_unity,
+    read_endpoint_volume_state,
 };
 pub use events_watchdog::{
     EventsWatchdog, FIRST_EVENT_GRACE_MS, STEADY_STATE_MAX_TIMEOUTS, WatchdogDecision,

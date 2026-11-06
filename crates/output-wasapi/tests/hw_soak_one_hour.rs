@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 fn require_hw_device() -> String {
+    bitmusic_output_wasapi::assert_xi1_endpoint_unity_for_hw();
     match std::env::var("BITMUSIC_HW_DEVICE").ok() {
         Some(s) if !s.trim().is_empty() => s.trim().to_owned(),
         _ => panic!("BITMUSIC_HW_DEVICE must be set to a valid WASAPI Endpoint ID for hw-tests"),

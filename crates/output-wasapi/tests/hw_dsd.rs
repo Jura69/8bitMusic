@@ -21,6 +21,7 @@ const XI1_ENDPOINT_ID: &str = "{0.0.0.00000000}.{ffd12cd5-6c5d-4efb-934d-3d50303
 
 fn find_xi1_endpoint() -> String {
     ensure_mta().expect("MTA init");
+    bitmusic_output_wasapi::assert_xi1_endpoint_unity_for_hw();
     let (_, info) = open_render_device(Some(XI1_ENDPOINT_ID))
         .or_else(|_| open_render_device(None))
         .expect("open SHANLING ONIX Alpha XI1 WASAPI endpoint");

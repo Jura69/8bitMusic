@@ -5,6 +5,8 @@ use bitmusic_engine_core::{
     AudioOutput, BackendKind, BitPerfectStatus, DsdMode, NegotiateCtx, Player, SourceFormat,
     SourceKind, TrackId, TrackRef, negotiate, run_file_with_candidate,
 };
+mod common;
+
 use bitmusic_output_asio::AsioOutput;
 use bitmusic_test_fixtures::{
     fixture_cache::{ensure_cached_file, fixture_cache_dir},
@@ -17,6 +19,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn target_asio_driver() -> String {
+    common::assert_xi1_endpoint_unity_for_hw();
     std::env::var("BITMUSIC_ASIO_DRIVER")
         .ok()
         .map(|s| s.trim().to_owned())

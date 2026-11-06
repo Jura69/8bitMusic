@@ -41,6 +41,7 @@ fn parse_hw_device_env(val: Option<String>) -> Result<String, &'static str> {
     }
 }
 fn require_hw_device() -> String {
+    bitmusic_output_wasapi::assert_xi1_endpoint_unity_for_hw();
     parse_hw_device_env(std::env::var("BITMUSIC_HW_DEVICE").ok()).unwrap()
 }
 

@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 
 pub mod asio_commands;
+pub mod endpoint_volume_command;
 pub mod loudness_guard;
+pub mod play_args;
 pub mod wasapi_commands;
 
 use std::path::PathBuf;
@@ -20,6 +22,9 @@ pub enum ProbeCommand {
     AsioDsd {
         driver: Option<String>,
     },
+    EndpointVolume {
+        device_id: Option<String>,
+    },
     Play {
         device_id: Option<String>,
         file: PathBuf,
@@ -29,7 +34,11 @@ pub enum ProbeCommand {
     },
 }
 
-fn next_val<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a String, String> {
+pub(crate) fn next_val<'a>(
+    args: &'a [String],
+    i: &mut usize,
+    flag: &str,
+) -> Result<&'a String, String> {
     *i += 1;
     args.get(*i)
         .ok_or_else(|| format!("missing value for {flag}"))
@@ -51,7 +60,7 @@ fn parse_single_opt(args: &[String], flag: &str, cmd: &str) -> Result<Option<Str
 pub fn parse_args(args: &[String]) -> Result<ProbeCommand, String> {
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err(
-            "usage: bitmusic-hw-probe <list | wasapi-formats [--device ID] | asio-info [--driver NAME] | asio-dsd [--driver NAME] | play --file PATH [--device ID] [--container 24|32] [--hash] [--allow-loud]>".into(),
+            "usage: bitmusic-hw-probe <list | wasapi-formats [--device ID] | asio-info [--driver NAME] | asio-dsd [--driver NAME] | endpoint-volume [--device ID] | play --file PATH [--device ID] [--container 24|32] [--hash] [--allow-loud]>".into(),
         );
     };
     match cmd {
@@ -65,32 +74,10 @@ pub fn parse_args(args: &[String]) -> Result<ProbeCommand, String> {
         "asio-dsd" => Ok(ProbeCommand::AsioDsd {
             driver: parse_single_opt(args, "--driver", cmd)?,
         }),
-        "play" => {
-            let (mut device_id, mut file, mut container, mut hash, mut allow_loud) =
-                (None, None, None, false, false);
-            let mut i = 1;
-            while i < args.len() {
-                match args[i].as_str() {
-                    "--device" => device_id = Some(next_val(args, &mut i, "--device")?.clone()),
-                    "--file" => file = Some(PathBuf::from(next_val(args, &mut i, "--file")?)),
-                    "--container" => {
-                        let v = next_val(args, &mut i, "--container")?;
-                        container = Some(v.parse().map_err(|_| format!("bad --container: {v}"))?);
-                    }
-                    "--hash" => hash = true,
-                    "--allow-loud" => allow_loud = true,
-                    other => return Err(format!("unknown argument for play: {other}")),
-                }
-                i += 1;
-            }
-            Ok(ProbeCommand::Play {
-                device_id,
-                file: file.ok_or("missing required --file <path> for play")?,
-                container,
-                hash,
-                allow_loud,
-            })
-        }
+        "play" => play_args::parse_play(args),
+        "endpoint-volume" => Ok(ProbeCommand::EndpointVolume {
+            device_id: parse_single_opt(args, "--device", cmd)?,
+        }),
         other => Err(format!("unknown subcommand: {other}")),
     }
 }
@@ -107,6 +94,9 @@ pub fn run_cli(args: &[String]) -> Result<(), String> {
         }
         ProbeCommand::AsioInfo { driver } => asio_commands::cmd_asio_info(driver.as_deref()),
         ProbeCommand::AsioDsd { driver } => asio_commands::cmd_asio_dsd(driver.as_deref()),
+        ProbeCommand::EndpointVolume { device_id } => {
+            endpoint_volume_command::cmd_endpoint_volume(device_id.as_deref())
+        }
         ProbeCommand::Play {
             device_id,
             file,
@@ -150,6 +140,14 @@ mod tests {
             parse_args(&ai).unwrap(),
             ProbeCommand::AsioInfo {
                 driver: Some("ONIX_XI1 ASIO".into())
+            }
+        );
+        let ev = ["endpoint-volume", "--device", "dev1"].map(String::from);
+        let ev_cmd = parse_args(&ev).unwrap();
+        assert_eq!(
+            ev_cmd,
+            ProbeCommand::EndpointVolume {
+                device_id: Some("dev1".into())
             }
         );
         let ad = ["asio-dsd", "--driver", "ONIX_XI1 ASIO"].map(String::from);

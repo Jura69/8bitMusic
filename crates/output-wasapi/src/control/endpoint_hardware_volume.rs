@@ -15,7 +15,9 @@ pub struct EndpointVolumeInfo {
     pub caps: VolumeCaps,
 }
 
-fn activate_endpoint_volume(device: &Device) -> Result<IAudioEndpointVolume, OutputError> {
+pub(crate) fn activate_endpoint_volume(
+    device: &Device,
+) -> Result<IAudioEndpointVolume, OutputError> {
     let imm = device.as_immdevice();
     // SAFETY: `imm` is an active `IMMDevice` on the current MTA thread; `Activate` returns a valid COM pointer.
     unsafe { imm.Activate(CLSCTX_ALL, None) }

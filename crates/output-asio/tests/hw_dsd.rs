@@ -5,6 +5,8 @@ use bitmusic_engine_core::{
     AudioOutput, BackendKind, Candidate, DeviceFormat, DsdMode, Encoding, NegotiateCtx,
     OpenOptions, OutputError, OutputShared, analyze_source, negotiate, run_file_with_candidate,
 };
+mod common;
+
 use bitmusic_output_asio::{
     AsioOutput,
     ffi_iasio_vtable::{ASE_NOT_PRESENT, ASE_SUCCESS, ASIOSTDSDInt8MSB1, ASIOSTInt32LSB},
@@ -26,6 +28,7 @@ const XI1_ASIO_DRIVER: &str = "ONIX_XI1 ASIO";
 
 #[test]
 fn hw_asio_native_dsd64_to_dsd512_dop_and_dsd1024_recovery_on_xi1() {
+    common::assert_xi1_endpoint_unity_for_hw();
     let details =
         query_asio_driver_details(Some(XI1_ASIO_DRIVER)).expect("probe ONIX_XI1 ASIO details");
     println!(
