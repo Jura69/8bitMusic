@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI } from '../../api/copy/library-copy-vi'
   import { formatDurationMs, type PlaylistItemDto } from '../../api/types'
   import { playerStore } from '../../stores/player.svelte'
   import { playlistsStore } from '../../stores/playlists.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   const activePlaylist = $derived(
     playlistsStore.playlists.find((p) => p.id === playlistsStore.selectedPlaylistId) ?? null,
@@ -34,7 +37,7 @@
     <header class="pl-detail-header">
       <div>
         <h2>{activePlaylist.name}</h2>
-        <span class="pl-count">{playlistsStore.items.length} mục</span>
+        <span class="pl-count">{LIBRARY_COPY_VI.trackCount(playlistsStore.items.length)}</span>
       </div>
       <div class="pl-header-actions">
         <button
@@ -43,14 +46,15 @@
           onclick={() => playEntirePlaylist(0)}
           disabled={playlistsStore.items.length === 0}
         >
-          ▶ Phát Playlist
+          <Icon name="play" size={13} />
+          {LIBRARY_COPY_VI.playPlaylist}
         </button>
         <button
           type="button"
           class="btn-outline"
           onclick={() => void playlistsStore.exportM3u8(activePlaylist.id)}
         >
-          ⤓ Xuất M3U8...
+          {LIBRARY_COPY_VI.playlistExport}
         </button>
       </div>
     </header>
@@ -60,9 +64,7 @@
     {/if}
 
     {#if playlistsStore.items.length === 0}
-      <p class="pl-empty">
-        Playlist đang trống. Mở thẻ <strong>Bài hát</strong> và nhấn <code>+PL</code> để thêm nhạc.
-      </p>
+      <p class="pl-empty">{LIBRARY_COPY_VI.emptyPlaylist}</p>
     {:else}
       <div class="pl-items-table">
         {#each playlistsStore.items as item, idx (item.item_id)}
@@ -72,7 +74,10 @@
               <span class="pl-item-title">
                 {item.title}
                 {#if item.missing}
-                  <span class="pl-missing">[Mất file]</span>
+                  <span class="pl-missing">
+                    {LIBRARY_COPY_VI.missingFile}
+                    <InfoTip text={LIBRARY_COPY_VI.missingFileInfo} />
+                  </span>
                 {/if}
               </span>
               <span class="pl-item-sub">{item.artist || '—'} • {item.album || '—'}</span>
@@ -84,16 +89,16 @@
                 class="btn-sm"
                 onclick={() => playEntirePlaylist(idx)}
                 disabled={item.track_id === null}
-                aria-label={`Phát từ ${item.title}`}
+                aria-label={LIBRARY_COPY_VI.playFromAria(item.title)}
               >
-                ▶
+                <Icon name="play" size={12} />
               </button>
               <button
                 type="button"
                 class="btn-sm"
                 onclick={() => moveUp(item)}
                 disabled={idx === 0}
-                aria-label="Chuyển lên"
+                aria-label={LIBRARY_COPY_VI.moveUpAria}
               >
                 ↑
               </button>
@@ -102,7 +107,7 @@
                 class="btn-sm"
                 onclick={() => moveDown(item)}
                 disabled={idx + 1 === playlistsStore.items.length}
-                aria-label="Chuyển xuống"
+                aria-label={LIBRARY_COPY_VI.moveDownAria}
               >
                 ↓
               </button>
@@ -110,9 +115,9 @@
                 type="button"
                 class="btn-sm btn-danger"
                 onclick={() => void playlistsStore.removeItem(item.item_id)}
-                aria-label={`Gỡ ${item.title} khỏi playlist`}
+                aria-label={LIBRARY_COPY_VI.removeFromPlaylistAria(item.title)}
               >
-                ✕
+                <Icon name="close" size={12} />
               </button>
             </div>
           </div>
@@ -120,7 +125,7 @@
       </div>
     {/if}
   {:else}
-    <p class="pl-empty">Chọn hoặc tạo một playlist ở cột bên trái.</p>
+    <p class="pl-empty">{LIBRARY_COPY_VI.noPlaylistSelected}</p>
   {/if}
 </div>
 
@@ -149,11 +154,11 @@
   .pl-item-meta { display: flex; flex-direction: column; min-width: 0; }
   .pl-item-title { color: var(--text-primary); font-size: 13px; }
   .pl-item-sub { color: var(--text-secondary); font-size: 11.5px; }
-  .pl-missing { color: var(--badge-err-fg); font-size: 11px; margin-left: 6px; }
+  .pl-missing { display: inline-flex; align-items: center; color: var(--badge-err-fg); font-size: 11px; margin-left: 6px; }
   .pl-item-controls { display: flex; gap: 4px; }
-  .btn-gold { background: var(--accent-gold); color: #0b0d11; border: 1px solid var(--accent-gold); border-radius: 4px; padding: 6px 12px; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+  .btn-gold { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-gold); color: #0b0d11; border: 1px solid var(--accent-gold); border-radius: 4px; padding: 6px 12px; font-weight: 600; font-size: 12.5px; cursor: pointer; }
   .btn-outline { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hairline); border-radius: 4px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
-  .btn-sm { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hairline); border-radius: 3px; padding: 2px 6px; font-size: 11.5px; cursor: pointer; }
+  .btn-sm { display: inline-flex; align-items: center; background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hairline); border-radius: 3px; padding: 2px 6px; font-size: 11.5px; cursor: pointer; }
   .btn-danger { color: var(--badge-err-fg); }
   .pl-empty { color: var(--text-secondary); font-size: 13px; }
 </style>

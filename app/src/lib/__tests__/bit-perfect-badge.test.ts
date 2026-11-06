@@ -3,7 +3,7 @@ import { BIT_PERFECT_COPY_VI, REASON_COPY_VI } from '../api/copy/bit-perfect-cop
 import type { BitPerfectDto } from '../api/types'
 import {
   buildBitPerfectBadgeModel,
-  formatTopbarBackendLabel,
+  formatDeviceBadge,
 } from '../stores/compat.svelte'
 
 function makeBitPerfect(
@@ -53,9 +53,11 @@ describe('BitPerfectBadge idle & shared-mode display logic (R10 & R11)', () => {
     expect(m.headerText).toBe('Không Bit-perfect vì:')
     expect(m.reasons.map((r) => r.short)).toEqual([REASON_COPY_VI.NON_EXCLUSIVE_BACKEND.short])
     expect(m.reasons[0].info).toBe(REASON_COPY_VI.NON_EXCLUSIVE_BACKEND.info)
-    expect(formatTopbarBackendLabel('wasapi_exclusive', 'wasapi_shared')).toBe(
-      'WASAPI Shared — Không bit-perfect',
-    )
+    expect(formatDeviceBadge('Speakers (ONIX XI1)', 'wasapi_exclusive', 'wasapi_shared')).toMatchObject({
+      deviceText: 'ONIX XI1',
+      modeText: 'Shared',
+      isShared: true,
+    })
   })
 
   it('renders green Bit-perfect badge for active lossless Exclusive/ASIO session and standard warning for lossy source', () => {

@@ -1,6 +1,7 @@
 import type { ActiveView } from '../api/types'
 
 export type NowPlayingMode = 'console' | 'cover'
+export type SettingsTab = 'audio' | 'library'
 export type CoverKeyAction = 'none' | 'to_console' | 'open_cover'
 
 export const NOW_PLAYING_MODE_KEY = 'bitmusic.nowPlayingMode'
@@ -69,6 +70,7 @@ export function decideCoverModeKey(input: CoverKeyInput): CoverKeyAction {
 
 export class UiPrefsStore {
   nowPlayingMode = $state<NowPlayingMode>('console')
+  settingsTab = $state<SettingsTab>('audio')
   private readonly storage: PrefsStorage | null
 
   constructor(storage: PrefsStorage | null = browserStorage()) {

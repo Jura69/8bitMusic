@@ -6,6 +6,9 @@ import {
   subscribeEngineEvents,
 } from '../api/commands'
 import { BIT_PERFECT_COPY_VI, reasonCopy, type ResolvedReasonCopy } from '../api/copy/bit-perfect-copy-vi'
+import { OUTPUT_MODE_COPY_VI } from '../api/copy/output-mode-copy-vi'
+import { SHELL_COPY_VI } from '../api/copy/player-copy-vi'
+import { shortDeviceName } from '../api/app-nav-logic'
 import { COMPAT_ACTION_LABELS_VI, INCOMPAT_DIALOG_COPY_VI, incompatCopy } from '../api/copy/incompat-copy-vi'
 import type {
   AppSettings,
@@ -14,10 +17,12 @@ import type {
   CompatAction,
   EffectiveBackendKind,
   IncompatPayload,
+  OutputMode,
   PlayerSnapshotDto,
   ReconnectPromptDto,
 } from '../api/types'
 import { libraryStore } from './library.svelte'
+import { uiPrefsStore } from './ui-prefs.svelte'
 import { playerStore } from './player.svelte'
 
 export function actionLabelVi(action: CompatAction): string {
@@ -98,17 +103,33 @@ export function buildBitPerfectBadgeModel(
   return { isIdle, isSharedSession, badgeText, headerText, variant, reasons }
 }
 
-export function formatTopbarBackendLabel(
+export interface DeviceBadgeModel {
+  deviceText: string
+  modeText: string
+  isShared: boolean
+  ariaLabel: string
+}
+
+export function currentOutputMode(backend: BackendChoice, effectiveBackend: EffectiveBackendKind): OutputMode {
+  if (effectiveBackend === 'wasapi_shared') return 'shared'
+  if (backend === 'asio' || effectiveBackend === 'asio') return 'asio'
+  return 'exclusive'
+}
+
+export function formatDeviceBadge(
+  deviceLabel: string | null,
   backend: BackendChoice,
   effectiveBackend: EffectiveBackendKind,
-): string {
-  if (effectiveBackend === 'wasapi_shared') {
-    return 'WASAPI Shared — Không bit-perfect'
+): DeviceBadgeModel {
+  const mode = currentOutputMode(backend, effectiveBackend)
+  const deviceText = shortDeviceName(deviceLabel) ?? SHELL_COPY_VI.noDevice
+  const modeText = OUTPUT_MODE_COPY_VI[mode].badge
+  return {
+    deviceText,
+    modeText,
+    isShared: mode === 'shared',
+    ariaLabel: SHELL_COPY_VI.deviceBadgeAria(deviceText, modeText),
   }
-  if (backend === 'asio' || effectiveBackend === 'asio') {
-    return 'ASIO'
-  }
-  return 'WASAPI Exclusive'
 }
 
 export class CompatStore {
@@ -237,6 +258,7 @@ export class CompatStore {
       this.activeIncompat = null
       this.syncFromSettings(updated, targetDevice ?? playerStore.deviceId)
       if (action === 'choose_device') {
+        uiPrefsStore.settingsTab = 'audio'
         libraryStore.activeView = 'settings'
       }
       await playerStore.loadDevices(playerStore.backend)

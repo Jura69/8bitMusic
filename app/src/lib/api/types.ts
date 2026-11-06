@@ -2,7 +2,7 @@ export type BackendChoice = 'wasapi_exclusive' | 'asio' | 'null'
 export type EffectiveBackendKind = 'wasapi_exclusive' | 'wasapi_shared' | 'asio' | 'null' | 'file'
 export type DsdModeChoice = 'dop' | 'native'
 export type PlayerTransportState = 'stopped' | 'playing' | 'paused' | 'error'
-export type ActiveView = 'tracks' | 'albums' | 'album_detail' | 'artists' | 'playlists' | 'now_playing' | 'settings'
+export type ActiveView = 'tracks' | 'albums' | 'album_detail' | 'artists' | 'playlist' | 'now_playing' | 'settings'
 
 export type IncompatKind =
   | 'format_unsupported'

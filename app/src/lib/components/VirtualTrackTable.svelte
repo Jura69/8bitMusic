@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI } from '../api/copy/library-copy-vi'
+  import Icon from './ui/Icon.svelte'
   import {
     Virtualizer,
     elementScroll,
@@ -112,7 +114,11 @@
   >
     {#if itemCount === 0}
       <div class="empty-state">
-        Chưa có bài hát nào. Hãy mở mục <strong>Cài đặt & DAC</strong> để thêm thư mục nhạc.
+        <p>{LIBRARY_COPY_VI.emptyTracks}</p>
+        <button type="button" class="empty-action" onclick={() => void libraryStore.addFolder()}>
+          <Icon name="folder" size={14} />
+          {LIBRARY_COPY_VI.addFolder}
+        </button>
       </div>
     {:else}
       <div class="virtual-inner" style={`height: ${totalSize}px;`}>
@@ -155,5 +161,17 @@
     padding: 40px 20px;
     text-align: center;
     color: var(--text-secondary);
+  }
+  .empty-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 4px;
+    border: 1px solid var(--accent-gold);
+    background: var(--accent-gold);
+    color: #0b0d11;
+    font-weight: 600;
+    cursor: pointer;
   }
 </style>

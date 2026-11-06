@@ -71,7 +71,7 @@ describe('C key decision', () => {
     activeView: 'tracks',
     mode: 'console',
   }
-  const views: ActiveView[] = ['tracks', 'albums', 'album_detail', 'artists', 'playlists', 'now_playing', 'settings']
+  const views: ActiveView[] = ['tracks', 'albums', 'album_detail', 'artists', 'playlist', 'now_playing', 'settings']
   const modes: NowPlayingMode[] = ['console', 'cover']
 
   it('leaves cover mode only from the cover view and opens cover everywhere else', () => {

@@ -1,3 +1,4 @@
+import { LIBRARY_COPY_VI } from '../api/copy/library-copy-vi'
 import {
   apiPlaylistAddTracks,
   apiPlaylistCreate,
@@ -59,7 +60,7 @@ export class PlaylistsStore {
       const id = await apiPlaylistCreate(trimmed)
       await this.refreshPlaylists()
       await this.selectPlaylist(id)
-      this.statusMessage = `Đã tạo playlist "${trimmed}"`
+      this.statusMessage = LIBRARY_COPY_VI.playlistCreated(trimmed)
       return id
     } catch (err) {
       this.errorBanner = String(err)
@@ -73,7 +74,7 @@ export class PlaylistsStore {
     try {
       await apiPlaylistRename(playlistId, trimmed)
       await this.refreshPlaylists()
-      this.statusMessage = `Đã đổi tên thành "${trimmed}"`
+      this.statusMessage = LIBRARY_COPY_VI.playlistRenamed(trimmed)
     } catch (err) {
       this.errorBanner = String(err)
     }
@@ -87,7 +88,7 @@ export class PlaylistsStore {
         this.items = []
       }
       await this.refreshPlaylists()
-      this.statusMessage = 'Đã xóa playlist'
+      this.statusMessage = LIBRARY_COPY_VI.playlistDeleted
     } catch (err) {
       this.errorBanner = String(err)
     }
@@ -100,7 +101,7 @@ export class PlaylistsStore {
       if (this.selectedPlaylistId === playlistId) {
         await this.loadItems(playlistId)
       }
-      this.statusMessage = `Đã thêm ${trackIds.length} bài vào playlist`
+      this.statusMessage = LIBRARY_COPY_VI.playlistTracksAdded(trackIds.length)
     } catch (err) {
       this.errorBanner = String(err)
     }
@@ -132,7 +133,7 @@ export class PlaylistsStore {
       const savedPath = await apiPlaylistExportM3u8(playlistId)
       if (savedPath) {
         this.lastExportedPath = savedPath
-        this.statusMessage = `Đã xuất M3U8: ${savedPath}`
+        this.statusMessage = LIBRARY_COPY_VI.playlistExported(savedPath)
       }
     } catch (err) {
       this.errorBanner = String(err)
