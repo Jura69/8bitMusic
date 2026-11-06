@@ -29,9 +29,9 @@ Toàn bộ giao diện cố định ở chế độ tối (**Dark Mode**) để 
 Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạng ngoài, ứng dụng sử dụng hệ font có sẵn trên Windows 10/11 với phân cấp rõ ràng:
 
 - **UI & Danh mục (`--font-sans`):** `'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif` — hiển thị rõ dấu tiếng Việt ở kích thước nhỏ.
-- **Tiêu đề khu vực (`--font-display`):** `'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI Semibold', sans-serif` — nét kỹ thuật gọn, chữ hoa có `letter-spacing: 0.06em`.
-- **Thông số kỹ thuật & Thời gian (`--font-mono`):** `'Cascadia Mono', 'Consolas', ui-monospace, monospace` bắt buộc bật `font-variant-numeric: tabular-nums` cho:
-  - Chuỗi đường truyền tín hiệu (`FLAC 20/96 (thực tế 16-bit) → 24-bit packed 96 kHz, WASAPI Exclusive`).
+- **Tiêu đề khu vực (`--font-display`):** `'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI Semibold', sans-serif` — nét kỹ thuật gọn. Tiêu đề và nhãn viết hoa đầu câu, **không IN HOA cả câu** (vd. "Album", "Đường tín hiệu", không "ALBUM (840)").
+- **Số liệu (`--font-mono`):** `'Cascadia Mono', 'Consolas', ui-monospace, monospace` chỉ dùng cho **số liệu và dữ liệu kỹ thuật**, bắt buộc bật `font-variant-numeric: tabular-nums`; nhãn, nút, huy hiệu dùng `--font-sans`. Ví dụ:
+  - Chuỗi đường truyền tín hiệu (`FLAC 20/96 (thực tế 16-bit) → 24-bit packed 96 kHz, Exclusive`).
   - Thời gian phát (`02:45 / 06:18`), tần số lấy mẫu (`96.0 kHz`, `DSD128`), số thứ tự track, đường dẫn DLL ASIO.
 
 ## 3. Mật độ hiển thị & Bảng ảo hóa 10.000+ dòng
@@ -48,34 +48,34 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
   - Khi `effective_bits == bit_depth` hoặc nguồn chuẩn: hiển thị `"<Codec> <bit_depth>/<rate_khz>"` (ví dụ: `"FLAC 24/96"`, `"WAV 16/44.1"`).
   - Với nguồn DSD: hiển thị `"<Codec> DSD64"` / `"DSF DSD128"` / `"DFF DSD256"`.
   - Với nguồn Lossy: hiển thị `"<Codec> <rate_khz> kHz (Lossy)"` (ví dụ: `"MP3 44.1 kHz (Lossy)"`).
-- **Cảnh báo sai lệch Header (`spec_mismatch`):** Khi `spec_mismatch == true` hoặc danh sách cảnh báo khác rỗng (ví dụ `"Header khai báo 20-bit, dữ liệu dùng 24-bit"`), hiển thị biểu tượng cảnh báo `⚠` màu vàng (`--badge-warn-fg`) ngay cạnh định dạng nguồn kèm tooltip/popover giải thích chi tiết.
+- **Thông số file không khớp (`spec_mismatch`):** Khi `spec_mismatch == true` hoặc danh sách cảnh báo khác rỗng (ví dụ `"File ghi 20-bit nhưng dữ liệu thật là 24-bit"`), hiển thị `Icon name="warning"` màu vàng (`--badge-warn-fg`) + câu "Thông số file không khớp" và một InfoTip chứa giải thích + từng cảnh báo.
 - **Định dạng thiết bị đầu ra:**
-  - WASAPI Exclusive PCM: `"<valid_bits>-bit packed <rate_khz> kHz, WASAPI Exclusive"` (3B/24) hoặc `"<valid_bits>-bit in <container_bits>-bit <rate_khz> kHz, WASAPI Exclusive"`.
+  - WASAPI Exclusive PCM: `"<valid_bits>-bit packed <rate_khz> kHz, Exclusive"` (3B/24) hoặc `"<valid_bits>-in-<container_bits>-bit <rate_khz> kHz, Exclusive"`; Shared ghi `Shared`.
   - DoP: `"DSD<N> (DoP <rate_khz> kHz), <Backend>"`.
   - Native DSD: `"DSD<N> Native, ASIO"`.
 
 ### 4.2. Huy hiệu `BitPerfectBadge`
-- **Trạng thái Xanh (`ok == true`):** Nhãn `"● Bit-perfect"`, nền `--badge-bp-bg`, chữ `--badge-bp-fg`.
-- **Trạng thái Vàng (`ok == false`):** Nhãn `"▲ Không bit-perfect"`, nền `--badge-warn-bg`, chữ `--badge-warn-fg`.
-- **Tương tác bàn phím & Popover:** Huy hiệu là một `<button>` chuẩn (`tabindex="0"`, `aria-expanded`, đóng bằng `Escape`). Khi mở popover, hiển thị danh sách lý do bằng tiếng Việt rõ ràng (`"Nguồn lossy"`, `"Nguồn PCM số thực (float)"`, `"Xảy ra hụt bộ đệm (underrun)"`, `"Chưa có phiên phát đang hoạt động"`, v.v.) và trạng thái bất biến cấu trúc (`Volume phần mềm: nguyên vẹn 100%`, `DSP/Resampler: đã bỏ qua`), cộng dòng volume Windows (`Volume Windows: khóa 100%` / `Volume Windows: 48% — đang can thiệp` / `Volume Windows: chưa xác minh`) kèm nút `Khóa 100%…` khi chưa khóa. Mã `ENDPOINT_VOLUME_ALTERED` / `ENDPOINT_VOLUME_UNVERIFIED` thuộc nút **Thiết bị (`device`)** của sơ đồ tín hiệu; chi tiết nút này nối thêm nhãn volume Windows.
-- **Dialog khóa volume Windows:** modal (Escape = "Để sau", Enter không kích hoạt nút khóa). Nội dung: mức hiện tại đang giảm tín hiệu sau app; khóa 100% sẽ to hơn đáng kể → hạ DAC trước; app khác cũng ở 100% (Volume Mixer); loa không có núm volume chọn "Không khóa". Nút: `Tôi đã hạ volume DAC — Khóa 100%`, `Không khóa thiết bị này`, `Để sau` (hỏi lại lần mở app sau). Khi Windows đổi volume trên thiết bị đã khóa, banner trạng thái: "Windows vừa đổi volume … — đã khóa lại 100%. Hãy chỉnh âm lượng trên DAC". Cài đặt có mục **Volume Windows (đường tín hiệu)**: trạng thái, khóa/bỏ khóa, ghép driver ASIO với thiết bị Windows khi chưa xác minh.
+- **Nhãn:** `"● Bit-perfect"` (xanh, `--badge-bp-*`), `"▲ Không Bit-perfect"` (vàng, `--badge-warn-*`, kể cả khi đang Shared), `"Chưa phát"` (trung tính). Trạng thái luôn nhìn thấy; lý do nằm sau popover/InfoTip.
+- **Popover:** tiêu đề `Bit-perfect` + ⓘ chuẩn (C1 trong bảng câu chữ) / `Không Bit-perfect vì:` / `Chưa phát bài nào`. Mỗi lý do lấy từ `reasonCopy(code, reasons_vi[i])` (`app/src/lib/api/copy/bit-perfect-copy-vi.ts`): câu ngắn trên màn hình + InfoTip "vì sao"; mã có số đếm (`UNDERRUN`, `SILENCE_INSIDE_DATA`, `WRITE_FAILURES`, `PADDING_VIOLATION`, `DOP_MARKER_VIOLATION`) giữ câu Rust có số. Dòng volume Windows (`Volume Windows: đã khóa 100%` / `Volume Windows: 48%, đang giảm tín hiệu` / `Volume Windows: chưa đọc được`) kèm nút `Khóa 100%…`. Volume phần mềm và DSP nằm trong "Chi tiết kỹ thuật".
+- **Nội dung khóa volume Windows** là một component dùng chung `EndpointVolumeConsentBody.svelte` cho hộp thoại `EndpointVolumeLockDialog` và bước 3 thiết lập: 1 câu mức hiện tại + ⓘ, hai câu `AN TOÀN` luôn hiện (hạ volume DAC trước khi khóa; loa laptop chọn "Không khóa thiết bị này"), nút `Tôi đã hạ volume DAC — Khóa 100% cho <thiết bị>`, `Không khóa thiết bị này`, `Hỏi lại sau` (hộp thoại) / `Bỏ qua` (thiết lập). Enter không kích hoạt nút khóa. Banner khi Windows đổi volume: "Volume Windows vừa bị đổi, app đã đưa lại 100% — hãy chỉnh âm lượng trên DAC" + ⓘ.
 
 ### 4.3. Sơ đồ Đường truyền Tín hiệu (`SignalPathDiagram`)
 - Hiển thị trực quan 5 mắt xích tuần tự trên màn **Đang phát (`NowPlayingView`)**:
-  1. **Nguồn (`source`):** Thông số luồng đo thực tế (`MeasuredSpec` từ `source_label`, kèm cảnh báo lệch header nếu có).
-  2. **Decoder (`decoder`):** Bộ giải mã (`codec`, bảo toàn mẫu nguyên bản hoặc lượng tử hóa sang số nguyên với nguồn float/lossy).
-  3. **Engine (`engine`):** Bất biến đường truyền (`Không DSP • Volume 100%`, theo dõi bộ đệm RT).
-  4. **Backend (`backend`):** Chế độ giao tiếp âm thanh (`WASAPI Exclusive`, `ASIO`, hoặc `Shared`).
+  1. **File (`source`):** Thông số luồng đo thực tế (`MeasuredSpec` từ `source_label`, kèm cảnh báo lệch header nếu có).
+  2. **Giải mã (`decoder`):** Bộ giải mã (`codec`, bảo toàn mẫu nguyên bản hoặc lượng tử hóa sang số nguyên với nguồn float/lossy).
+  3. **Xử lý (`engine`):** Bất biến đường truyền (`Không xử lý • Không dùng volume phần mềm`, theo dõi bộ đệm RT).
+  4. **Chế độ phát (`backend`):** `ASIO`, `Exclusive` hoặc `Shared`.
   5. **Thiết bị (`device`):** Định dạng phần cứng đã thương lượng với DAC (`device_label`).
 - **Quy tắc ánh xạ trạng thái Xanh / Vàng từ `BitPerfectDto.reason_codes`:**
   - Khi `ok == true` (không có mã lỗi): cả 5 nút đều ở trạng thái **Xanh** (`--badge-bp-bg` / `--badge-bp-fg`).
-  - Khi có mã lý do trong `BitPerfectDto.reason_codes`, hàm thuần ánh xạ đúng nút gây mất bit-perfect sang trạng thái **Vàng** (`--badge-warn-bg` / `--badge-warn-fg`), gắn nhãn đánh dấu `▲` và hiển thị tooltip/chú thích lý do tiếng Việt từ `BitPerfectDto.reasons_vi`:
+  - Khi có mã lý do trong `BitPerfectDto.reason_codes`, hàm thuần ánh xạ đúng nút gây mất bit-perfect sang trạng thái **Vàng** (`--badge-warn-bg` / `--badge-warn-fg`), gắn nhãn `▲`, hiện câu ngắn của lý do ngay trên mắt xích và InfoTip "vì sao" (không dùng `title=`):
     - `LOSSY_SOURCE`, `FLOAT_SOURCE` → nút **Nguồn (`source`)**.
     - `PADDING_VIOLATION`, `DOP_MARKER_VIOLATION` → nút **Decoder (`decoder`)**.
     - `UNDERRUN`, `SILENCE_INSIDE_DATA` (hoặc vi phạm `software_volume_untouched` / `dsp_bypassed`) → nút **Engine (`engine`)**.
     - `NON_EXCLUSIVE_BACKEND`, `UNVERIFIED_ASIO_WRAPPER` → nút **Backend (`backend`)**.
     - `FORMAT_MISMATCH`, `WRITE_FAILURES`, `LOSSY_TRANSPORT` → nút **Thiết bị (`device`)**.
-    - `NO_ACTIVE_SESSION` → toàn chuỗi ở trạng thái chờ/cảnh báo vàng kèm lý do `"Chưa có phiên phát đang hoạt động"`.
+    - `NO_ACTIVE_SESSION` → toàn chuỗi ở trạng thái chờ kèm lý do `"Chưa phát bài nào"`.
+- Tiêu đề panel "Đường tín hiệu" + ⓘ; dòng tóm tắt `Chưa phát` / `● Bit-perfect từ file tới DAC` / `▲ Có chỗ làm mất Bit-perfect`.
 
 ## 5. Hệ thống Cover Art, Gradient Màu Chủ Đạo & Ngân sách Motion
 
@@ -109,29 +109,43 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 ## 6. Sơ đồ bố cục tổng thể (Application Wireframe)
 
 ```
-+--------------------------------------------------------------------------------------------------+
-| 8bitMusic [STUDIO REFERENCE]         [ Tìm kiếm bài hát, album, nghệ sĩ... (Ctrl+F) ]  [Banner] |
-+--------------------+-----------------------------------------------------------------------------+
-| ĐIỀU HƯỚNG         | KHU VỰC NỘI DUNG CHÍNH (TRACKS / ALBUM GRID / ALBUM DETAIL / NOW PLAYING)   |
-|                    |                                                                             |
-| [•] Bài hát (Tracks)|  #   BÌA  TIÊU ĐỀ            NGHỆ SĨ          ALBUM       ĐỊNH DẠNG   T.G  |
-| [ ] Album (Grid)   | --------------------------------------------------------------------------- |
-| [ ] Nghệ sĩ        |  01  [▪]  Một Cõi Đi Về      Trịnh Công Sơn   Giao Thời   FLAC 24/96  04:12 |
-| [ ] Playlist       |  02  [▪]  Hạ Trắng [⚠]       Trịnh Công Sơn   Giao Thời   FLAC 20/96* 05:03 |
-| [ ] Đang phát      |  03  [▪]  Nocturne Op.9 No.2 Chopin           DSD Direct  DSF DSD128  04:31 |
-| [ ] Cài đặt & DAC  |  ... (Bảng ảo hóa @tanstack/virtual-core chiều cao cố định 36px/hàng) ...   |
-+--------------------+-----------------------------------------------------------------------------+
-| [▪] [Đang phát: Hạ Trắng — Trịnh Công Sơn]  [FLAC 20/96 (thực tế 16-bit) ⚠ → 24-bit 96k WASAPI] |
-|     [|<<] [ > / || ] [>>|] [■]   01:24 [==========●-------------------] 05:03   [● Bit-perfect]  |
-|                                            [Volume Windows khóa 100% — chỉnh âm lượng trên DAC]  |
-+--------------------------------------------------------------------------------------------------+
+┌ 8bitMusic   [ Tìm bài, album, nghệ sĩ… ]            ● ONIX XI1 · ASIO   ⚙ ┐
+│ Thư viện        │                                                       │
+│  ♪ Bài hát  840 │   (view: Bài hát / Album / Nghệ sĩ / trang nghệ sĩ /   │
+│  ▣ Album     72 │    trang album / Playlist / Cài đặt / Đang phát)        │
+│  ☺ Nghệ sĩ   31 │                                                       │
+│ Playlist      + │                                                       │
+│  ≡ Chill     ⋯  │                                                       │
+├─────────────────┴───────────────────────────────────────────────────────┤
+│ [bìa] Tên bài · Nghệ sĩ   ⏮ ▶ ⏭ ■  ──●──   [Đang phát] [▣]  ● Bit-perfect │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
+
+- **Topbar** (`shell/AppTopbar.svelte`): tên app, `SearchBox`, huy hiệu thiết bị `● <tên ngắn> · ASIO|Exclusive|Shared` (`formatDeviceBadge`, màu cảnh báo khi Shared; bấm → Cài đặt tab Âm thanh), nút ⚙ (`aria-label="Cài đặt"`).
+- **Sidebar** (`shell/AppSidebar.svelte`, `shell/SidebarPlaylistList.svelte`): nhóm Thư viện (3 mục + số đếm mờ) và Playlist (nút `+` tạo inline; `⋯` mở Đổi tên / Xuất M3U8 / Xóa, xóa luôn qua xác nhận inline). "Đang phát" không nằm trên sidebar mà mở từ thanh phát (nút "Đang phát", phím C cho ảnh bìa).
+- **Cài đặt** (`settings/SettingsView.svelte`): tiêu đề "Cài đặt", nút "Chạy lại thiết lập", 2 tab `Âm thanh` / `Thư viện` (`role="tablist"`, ←/→). Tab Âm thanh: Thiết bị phát (mục đầu "Mặc định Windows"), Chế độ phát (3 thẻ `OutputModeCards`: "Driver riêng của DAC (ASIO)", "Windows – dành riêng (Exclusive)", "Windows – chia sẻ (Shared)", nhãn "Khuyên dùng" chỉ cho ASIO/Exclusive), Volume Windows, "Nâng cao" (cách gửi DSD, DoP), "Chi tiết kỹ thuật" (driver, tệp DLL, mã thiết bị). Tab Thư viện: thư mục nhạc, Quét lại, gỡ thư mục có xác nhận, "Tệp không đọc được (N)".
+- **Thiết lập lần đầu** (`setup/SetupWizard.svelte`): màn toàn cửa sổ "Bước n/3" — (1) thiết bị, (2) chế độ (dùng chung `OutputModeCards`, áp dụng khi bấm "Tiếp tục"), (3) khóa volume Windows (dùng chung `EndpointVolumeConsentBody`), Hoàn tất (đề nghị "Thêm thư mục nhạc"). Mỗi bước có "Bỏ qua".
+- **Thư viện:** tiêu đề view viết thường + số đếm mờ; lưới Album có chip lọc (Tất cả / Hi-Res / DSD / Lossy + ⓘ) và Sắp xếp (Tên / Nghệ sĩ / Năm / Mới thêm); lưới Nghệ sĩ thẻ tròn; trang nghệ sĩ (album + "Xuất hiện trong"); view trống dùng `library-views/LibraryEmptyState.svelte` (1 câu + "Thêm thư mục nhạc", hoặc "Bỏ lọc").
 
 ## 7. Phím tắt Toàn cục & Trợ năng
 
 - `Space`: Phát / Tạm dừng (`Play` / `Pause` / `Resume`) khi tiêu điểm không nằm trong ô nhập liệu; khi tiêu điểm đang ở thẻ `AlbumCard`, nhấn `Space` sẽ phát ngay album đó.
 - `Enter`: Khi tiêu điểm đang ở thẻ `AlbumCard`, nhấn `Enter` mở trang chi tiết album (`AlbumDetailView`).
-- `ArrowLeft` / `ArrowRight`: Tua lùi / tua tới `5 giây` (`±5000 ms`).
+- `ArrowLeft` / `ArrowRight`: Tua lùi / tua tới `5 giây` (`±5000 ms`), trừ khi tiêu điểm ở nút, thẻ chế độ (`role="radio"`) hoặc tab. Trong nhóm thẻ chế độ, mũi tên chỉ di chuyển lựa chọn tạm; Enter / Space / click mới áp dụng.
 - `Ctrl+F`: Đưa tiêu điểm vào ô tìm kiếm toàn cục (`SearchBox`, debounce `150 ms`).
 - `C` (không kèm Ctrl/Alt/Meta, tiêu điểm không ở ô nhập chữ; nút và thanh trượt không chặn): đang ở chế độ Cover thì về Console; mọi trường hợp khác thì bật chế độ Cover và mở màn Đang phát.
-- `Escape`: Đóng popover huy hiệu Bit-Perfect, hộp thoại không tương thích (ưu tiên trước), hộp thoại xác nhận DoP, hoặc quay lại từ trang `AlbumDetailView` / `NowPlayingView`. Ở chế độ Cover, `Escape` đóng màn Đang phát và vẫn giữ lựa chọn Cover cho lần mở sau.
+- `Escape`: Đóng popover huy hiệu Bit-Perfect, hộp thoại không tương thích (ưu tiên trước), hộp thoại xác nhận DoP, hoặc quay lại từ trang album (về view đã mở nó), trang nghệ sĩ (về lưới Nghệ sĩ) và `NowPlayingView`. Ở chế độ Cover, `Escape` đóng màn Đang phát và vẫn giữ lựa chọn Cover cho lần mở sau.
+- Khi thiết lập lần đầu đang mở, mọi phím tắt toàn cục tắt; `Escape` trong thiết lập hỏi "Bỏ qua thiết lập?".
+
+## 8. Câu chữ & InfoTip
+
+- **Nguồn câu chữ:** catalog `app/src/lib/api/copy/*.ts` (dữ liệu thuần). Lý do bit-perfect tra theo mã (`reason-codes.json` là danh sách mã Rust; test Rust `tests_reason_code_fixture.rs` và vitest `copy-catalog.test.ts` đỏ khi lệch). Hộp thoại không tương thích tra theo `IncompatKind`; `reasons_vi` / `message_vi` của Rust là fallback. Bảng duyệt: `plans/reports/copy-deck-261106-1647-v0-2-newcomer-ux.md`.
+- **Quy tắc viết:** mỗi thông báo trên màn hình 1 câu (≈ 12 chữ); "vì sao" vào InfoTip ⓘ, tối đa 3 câu, thuật ngữ trong ngoặc ở cuối; mã lỗi, HRESULT, đường dẫn, endpoint ID chỉ trong `TechDetails` ("Chi tiết kỹ thuật", thu gọn mặc định); giữ "Bit-perfect" (B hoa); không emoji; nút là động từ.
+- **Câu `AN TOÀN`** (`safety-copy-vi.ts`) luôn hiện trên màn hình, không bao giờ vào ⓘ: hạ volume DAC trước khi khóa; loa laptop không khóa 100%; ASIO/Exclusive — volume Windows có thể không hạ được âm lượng nữa, kiểm tra âm lượng DAC trước khi phát; chỉ bật DoP khi DAC hỗ trợ DSD (nếu không sẽ có tiếng ồn tần số cao); khung DoP sai có thể gây tiếng ồn.
+- **Lỗi từ Rust:** `câu chính` + `\u{1F}` + `chi tiết` (`with_error_detail` trong `wire/output_error_translation.rs`, phần nội suy đã bỏ xuống dòng). UI tách bằng `splitErrorDetail` (`app/src/lib/api/error-detail-split.ts`): từng thông báo nối ` • ` hiện câu chính, phần sau `\u{1F}` gộp vào "Chi tiết kỹ thuật". Hộp thoại lỗi khởi động thay `\u{1F}` bằng xuống dòng.
+- **InfoTip** (`ui/InfoTip.svelte`, logic `api/info-tip-logic.ts`): hover hoặc focus thì hiện, click thì ghim, Esc / click ra ngoài / blur khi chưa ghim thì đóng; `role="tooltip"` + `aria-describedby`; bong bóng gắn vào `document.body` (`position: fixed`) để không bị cắt trong ô bảng, tự lật lên/xuống và dịch ngang khi chạm mép. Không dùng `title=` cho giải thích (chỉ giữ `title` cho tên bài/album bị cắt chữ).
+
+## 9. Icon
+
+- Một component `ui/Icon.svelte` (SVG `viewBox="0 0 24 24"`, `stroke="currentColor"`, `aria-hidden="true"`), path viết tay trong `app/src/lib/api/icon-paths.ts`. Tên: `info`, `settings`, `plug`, `lock`, `folder`, `warning`, `check`, `close`, `play`, `pause`, `prev`, `next`, `stop`, `cover`, `plus`, `more`, `refresh`, `music`, `album`, `artist`, `playlist`, `now-playing`, `chevron`.
+- Nút chỉ có icon bắt buộc có `aria-label`; không dùng emoji hay ký tự ✕ ⏮ ▶ làm icon.
