@@ -16,6 +16,7 @@
   let dialogEl = $state<HTMLDivElement | null>(null)
   let confirmExit = $state(false)
   let freshSetup = $state(false)
+  let ready = $state(false)
   let initialEndpointId = $state<string | null>(null)
   let recommendedFor = $state<string | null | undefined>(undefined)
 
@@ -52,6 +53,14 @@
   }
 
   async function preselect(): Promise<void> {
+    try {
+      await applyCurrentChoice()
+    } finally {
+      ready = true
+    }
+  }
+
+  async function applyCurrentChoice(): Promise<void> {
     await reload()
     const current = await outputChoiceStore.currentChoice()
     const asioEndpoint = outputChoiceStore.asioDrivers.find((d) => d.id === current.asioDriver)?.endpoint_id ?? null
@@ -144,7 +153,9 @@
     {/if}
 
     <div class="setup-body">
-      {#if wiz.step === 1}
+      {#if !ready}
+        <p id="setup-step-title" class="setup-loading" role="status">{COPY.volumeChecking}</p>
+      {:else if wiz.step === 1}
         <SetupStepDevice onReload={() => void reload()} />
       {:else if wiz.step === 2}
         <SetupStepMode
@@ -171,8 +182,8 @@
 
     {#if wiz.step === 1}
       <footer class="setup-nav">
-        <button type="button" class="btn-ghost" onclick={skipDevice}>{COPY.skip}</button>
-        <button type="button" class="btn-primary" onclick={() => wiz.next()}>{COPY.next}</button>
+        <button type="button" class="btn-ghost" disabled={!ready} onclick={skipDevice}>{COPY.skip}</button>
+        <button type="button" class="btn-primary" disabled={!ready} onclick={() => wiz.next()}>{COPY.next}</button>
       </footer>
     {:else if wiz.step === 2}
       <footer class="setup-nav">
@@ -233,6 +244,11 @@
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
+  }
+  .setup-loading {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
   }
   .setup-body {
     display: flex;

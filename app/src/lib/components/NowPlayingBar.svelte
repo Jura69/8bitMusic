@@ -199,7 +199,7 @@
   .np-right-row { display: flex; align-items: center; gap: 8px; }
   .np-cover-btn {
     background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-hairline);
-    display: inline-flex; align-items: center; gap: 5px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     border-radius: 3px; padding: 3px 9px; font-size: 11.5px; cursor: pointer;
   }
   .np-cover-btn:hover { color: var(--text-primary); }

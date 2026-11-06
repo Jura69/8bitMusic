@@ -98,9 +98,13 @@
     height: 32px;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-hairline);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--text-secondary);
-    letter-spacing: 0.05em;
+  }
+  .table-header > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

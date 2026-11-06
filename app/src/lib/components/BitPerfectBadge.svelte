@@ -112,6 +112,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    white-space: nowrap;
     padding: 4px 10px;
     border-radius: 4px;
     font-family: var(--font-sans);
