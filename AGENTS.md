@@ -41,6 +41,7 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
 - **Quy tắc luồng thời gian thực (RT):** Luồng callback/render RT không cấp phát bộ nhớ (`Vec`, `Box`, `String`, `format!`), không khóa (`Mutex`, `RwLock`), không gọi I/O hay IPC, không `unwrap`/`expect`/`panic`. Giao tiếp với luồng điều khiển chỉ đi qua `rtrb` (SPSC wait-free) và các biến nguyên tử trong `OutputShared`.
 - **Ranh giới đa nền tảng:** `bitmusic-engine-core` hoàn toàn độc lập nền tảng, không chứa bất kỳ kiểu hay phụ thuộc riêng nào của Windows (được bảo vệ bởi job CI `core-portability` trên Ubuntu).
 - **FFI & Unsafe:** Không dùng crate `asio-sys`; tự viết FFI tối thiểu qua vtable COM `IASIO`. Mọi khối `unsafe` bắt buộc có chú thích `// SAFETY:` giải thích điều kiện bất biến; bật `unsafe_op_in_unsafe_fn = "deny"`.
+- **Volume Windows (endpoint) không được can thiệp:** Volume Windows của thiết bị giảm tín hiệu *sau* app, kể cả trên ASIO/Exclusive (driver hoặc tầng USB của DAC áp dụng). Tín hiệu chỉ được coi là nguyên vẹn khi endpoint ở unity (master + mọi kênh 100%, không mute); ngược lại bài đó mang lý do `ENDPOINT_VOLUME_ALTERED` (dính cả bài), không đọc được thì `ENDPOINT_VOLUME_UNVERIFIED`. App chỉ nâng endpoint lên 100% khi thiết bị đã được user xác nhận khóa (hoặc endpoint vốn đã 100%); không bao giờ tự nâng khi chưa xác nhận. Không làm volume phần mềm.
 - **DoP Opt-in:** Chỉ gửi khung DoP tới thiết bị đã được bật cờ opt-in DoP theo thiết bị (`dop_enabled_for_device`).
 - **Không comment trong mã nguồn:** Không viết comment (kể cả `///`, `//!`, `/* */`, `#[doc]`, `<!-- -->`, `/* */` trong CSS/`<style>`) trong `.rs`, `app/src/**/*.{ts,js,svelte,css}`. Ngoại lệ duy nhất: SPDX ở dòng 1, khối `// SAFETY:` ngay trên câu lệnh chứa `unsafe`, khối `/// # Safety` ngay trên `pub unsafe fn` không thu hẹp được. Lý do/bối cảnh ghi vào `plans/journals/` hoặc phase của plan. TOML/YAML/PS1/JSON/Markdown và file cấu hình ở gốc `app/` nằm ngoài phạm vi. Chi tiết: `docs/code-standards.md` §1.1.
 
@@ -54,11 +55,12 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
   - Hỗ trợ PCM 44.1–768 kHz (`ASIOSTInt32LSB = 18`) và Native DSD64–DSD512 với kiểu mẫu `33` (`ASIOSTDSDInt8MSB1`); DSD1024 bị từ chối.
   - `IASIO::future`: `kAsioCanDoIoFormat = 0x23112004` trả `ASE_SUCCESS` (`0x3f4847a0`), nhưng `kAsioGetIoFormat = 0x23111983` trả `ASE_NotPresent`.
   - Quy trình chuyển DSD bắt buộc: gọi `CanDo` (`0x23112004`) → gọi `Set` (`kAsioSetIoFormat = 0x23111961`) **trước** `createBuffers` → bắt buộc kiểm tra `sampleType == 33` từ `getChannelInfo` **sau** `createBuffers` trước khi phát byte DSD.
-- **Quirk Volume phần cứng:** Dải điều chỉnh phần cứng của XI1 chỉ rộng `0,25 dB` (< ngưỡng tối thiểu `20 dB`), nên volume phần cứng trên XI1 phải khóa cứng ở **100% (0 dB)**.
+- **Quirk Volume phần cứng:** Driver CTUAC2 (Comtrue) báo dải endpoint sai tỉ lệ ×256: `-0,248…0 dB`, bước `0,00195 dB` thực chất là `-63,5…0 dB`, bước `0,5 dB` (đơn vị 1/256 dB của UAC2). Volume Windows **giảm tín hiệu thật** trước volume panel của DAC (số trên màn hình XI1 không đổi), kể cả khi phát ASIO. App khóa endpoint XI1 ở **100% (0 dB)** và không mở thanh volume trong app; âm lượng chỉ chỉnh trên DAC (chế độ volume của DAC, không phải chế độ nút điều khiển volume máy tính). PC không điều khiển được volume panel của XI1 (HID chỉ có input, driver không có API công khai) — xem `plans/reports/researcher-261106-1422-xi1-panel-volume-control.md`.
 
 ## 4. An toàn thính giác (Hearing Safety)
 
-- User cố định mức âm lượng trên DAC ở **28**; worker được phép chạy tự động các bài test phần cứng mà không chặn hỏi mỗi phase.
+- User cố định mức âm lượng trên DAC ở **15**, đo ở **volume Windows 100%** (2026-11-06; mốc cũ "28" đo ở Windows 50% ≈ -31,6 dB, không còn hiệu lực); worker được phép chạy tự động các bài test phần cứng mà không chặn hỏi mỗi phase.
+  - Mọi test `[HW]` mở đầu bằng preflight `assert_xi1_endpoint_unity_for_hw()`: volume Windows XI1 phải đang 100% và không mute, sai thì test dừng. Worker **không** tự đổi volume Windows để qua preflight; báo user.
 - **Lớp bảo vệ tự động bắt buộc:**
   - Mọi fixture phát ra phần cứng thật phải được tạo từ `hw_safe_signal()` với biên độ đỉnh **≤ -40 dBFS** (có `assert!` ngay lúc sinh).
   - Lệnh `hw-probe play` phải từ chối mọi tệp có đỉnh > -40 dBFS trừ khi có cờ xác nhận trực tiếp từ người dùng.
@@ -92,6 +94,8 @@ Luật máy đọc (zone, rank, token, hàm RT, ngoại lệ) nằm ở `crates/
 | §2 DSD không tới shared / ASIO wrapper | `negotiate` → `DsdRequiresExclusive` (test `negotiate_tests`); lớp hai `WasapiSharedOutput`/`AsioOutput` `supports`/`open` (test `shared_and_hotplug_mock`, `asio_compat_cases`) | `cargo test --workspace` | Cứng |
 | §2 Backend hiệu lực chỉ từ `resolve_effective_output`; không tự đổi chế độ | — | — | Mềm — PM audit (grep) |
 | §3 DSD chỉ phát sau khi `sampleType == 33` | test fake driver; `[HW]` `hw_asio_native_dsd64_to_dsd512_*` | `cargo test -p bitmusic-output-asio --features hw-tests -- --test-threads=1` | Mềm — PM audit (chỉ cứng khi chạy `[HW]`) |
+| §2 Volume Windows không can thiệp: lý do `ENDPOINT_VOLUME_*` dính cả bài; không nâng khi chưa xác nhận | test `endpoint_volume_integrity_paths`, `tests_endpoint_volume_guard*` | `cargo test --workspace` | Cứng (logic); trên phần cứng: Mềm — PM audit (chỉ cứng khi chạy `[HW]` `hw_endpoint_volume_integrity`) |
+| §4 Test `[HW]` chỉ chạy khi volume Windows XI1 ở 100% | preflight `assert_xi1_endpoint_unity_for_hw` (`output-wasapi`; bản riêng ở `output-asio/tests/common`) | lệnh `[HW]` | Cứng khi chạy `[HW]` |
 | §3 Volume XI1 khóa 100% (0 dB) | `[HW]` `xi1_rejects_24_in_32_and_float32_and_locks_narrow_hw_volume` | `cargo test -p bitmusic-output-wasapi --features hw-tests -- --test-threads=1` | Mềm — PM audit (chỉ cứng khi chạy `[HW]`) |
 | §4 Fixture phát ra phần cứng ≤ -40 dBFS | assert trong `hw_safe_signal`/`hw_safe_dsd_stream`; arch-guard `hearing_threshold_pinned` (đo độc lập) và `hearing_safety` (allowlist import mặc định cấm, gồm module gate bằng cfg `hw-tests`) | `cargo test --workspace` | Cứng |
 | §4 `hw-probe play` từ chối tệp > -40 dBFS | `crates/hw-probe/src/loudness_guard.rs` + test | `cargo test --workspace` | Cứng |

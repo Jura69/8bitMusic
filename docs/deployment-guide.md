@@ -74,7 +74,7 @@ Khi tính năng `Containers-DisposableClientVM` (`WindowsSandbox.exe`) được 
 | **Cài đặt & Gỡ cài đặt NSIS (`/S`)** | Exit `0`, sinh `bitmusic-app.exe` + `uninstall.exe`; khởi chạy thử thành công (`PID 31152`); `uninstall.exe /S` xóa sạch 100% file và thư mục cài đặt |
 | **Giải nén gói MSI (`msiexec /a /qn`)** | Exit `0`, trích xuất `PFiles\8bitMusic\bitmusic-app.exe` (`16.275.456 bytes`, `ProductName = "8bitMusic"`, `ProductVersion = "0.1.0"`) |
 | **Windows Sandbox (`WindowsSandbox.exe`)** | Máy hiện tại chạy Windows 11 Pro nhưng chưa bật optional feature `WindowsSandbox.exe` (`False`); đã xác minh đầy đủ qua cài đặt/gỡ cài đặt cô lập và giải nén hành chính MSI |
-| **Phát nhạc Release trên SHANLING ONIX Alpha XI1** | `cargo test -p bitmusic-app --release --features hw-tests -- --test-threads=1` **PASS** (4/4 test): phát gapless 2 bài FLAC 24/96 qua WASAPI Exclusive với huy hiệu xanh `"Bit-perfect"` (`reopen_count = 0`, volume khóa `RANGE_TOO_SMALL`), phát Native DSD128 qua `"ONIX_XI1 ASIO"`, CPU 60s chỉ **`0,107%`** (< ngưỡng `2,0%`) |
+| **Phát nhạc Release trên SHANLING ONIX Alpha XI1** | `cargo test -p bitmusic-app --release --features hw-tests -- --test-threads=1` **PASS** (4/4 test): phát gapless 2 bài FLAC 24/96 qua WASAPI Exclusive với huy hiệu xanh `"Bit-perfect"` (`reopen_count = 0`; ghi chú 2026-11-06: `RANGE_TOO_SMALL` chỉ phản ánh dải endpoint bị driver báo sai ×256, không chứng minh volume Windows ở 100% — từ v0.2.0 bit-perfect còn đòi endpoint unity, có preflight `[HW]`), phát Native DSD128 qua `"ONIX_XI1 ASIO"`, CPU 60s chỉ **`0,107%`** (< ngưỡng `2,0%`) |
 
 ## 5. Cài bản ứng viên v0.2 trên máy đang dùng v0.1
 

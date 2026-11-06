@@ -297,12 +297,25 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
   - Kẹp trần `max_db = max_db.min(0.0)` trước khi kiểm tra dải và kẹp mức âm lượng để tuyệt đối không cho phép đặt độ lợi dương (`> 0.0 dB`) trên các chip onboard báo `max_db > 0`. Khi mở hoặc đổi thiết bị, `WasapiExclusiveOutput` chỉ đọc `query_endpoint_volume_caps` chứ không bao giờ tự gọi `SetMasterVolumeLevel`.
   - Chỉ mở khóa thanh trượt `VolumeCaps::Hardware { min_db, max_db, step_db }` khi `(support_flags & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0` (`0x1`), các giá trị dB hữu hạn, `step_db > 0.0`, và **dải điều chỉnh `(max_db - min_db) >= 20.0` dB** (`MIN_HARDWARE_VOLUME_SPAN_DB`).
   - Nếu thiếu cờ phần cứng hoặc bước nhảy không hợp lệ → `VolumeCaps::Locked { reason: VolumeLockReason::NoHardwareVolume }`.
-  - Nếu có cờ phần cứng nhưng `max_db - min_db < 20.0` dB (như **SHANLING ONIX Alpha XI1**: `support_flags = 0x3`, `min_db = -0.248`, `max_db = 0.0`, `span_db = 0.248 dB`) → `VolumeCaps::Locked { reason: VolumeLockReason::RangeTooSmall { min_db, max_db, span_db } }`.
+  - Nếu có cờ phần cứng nhưng `max_db - min_db < 20.0` dB → `VolumeCaps::Locked { reason: VolumeLockReason::RangeTooSmall { min_db, max_db, span_db } }`. **SHANLING ONIX Alpha XI1** rơi vào nhánh này vì driver báo sai tỉ lệ ×256 (`-0.248…0 dB` thực là `-63.5…0 dB`, bước `0.5 dB`); `Locked` ở đây chỉ có nghĩa app không mở thanh volume, còn việc giữ endpoint ở 100% do guard ở §8.3 đảm nhận.
   - Với backend ASIO (`AsioOutput`) → luôn trả `VolumeCaps::Locked { reason: VolumeLockReason::AsioNoVolume }`.
 - **Thực thi trên WASAPI Exclusive (`control/endpoint_hardware_volume.rs`):**
   - Đọc `IAudioEndpointVolume::QueryHardwareSupport` và `GetVolumeRange` từ `IMMDevice::Activate`.
   - Khi `VolumeCaps::Locked`: **tuyệt đối không gọi `SetMasterVolumeLevel`** (không tự ý ghi đè mức volume phần cứng đang đặt trên DAC), và `set_hardware_volume` trả `Err(OutputError::VolumeLocked)`.
   - Khi `VolumeCaps::Hardware`: kẹp (`clamp_hardware_volume`) giá trị dB trong `[min_db, max_db]` và gọi `IAudioEndpointVolume::SetMasterVolumeLevel(clamped_db, std::ptr::null())`.
+
+### 8.3. Khóa volume Windows (endpoint) ở unity
+
+- **Vấn đề:** volume Windows của thiết bị (`IAudioEndpointVolume`) giảm tín hiệu sau app, kể cả trên ASIO/Exclusive (đo trên XI1 ngày 2026-11-06: Windows 50% ≈ -31,6 dB, số trên DAC không đổi). App không đi vòng được tầng này, chỉ giữ nó ở unity và báo trung thực.
+- **`output-wasapi` (`control/endpoint_volume_integrity.rs`):** `read_endpoint_volume_state(id) -> EndpointVolumeState { master_scalar, channel_scalars, muted }`, `is_unity()` (master + mọi kênh ≥ 0.9999, không mute; dùng scalar vì dải dB của driver có thể sai tỉ lệ), `pin_endpoint_to_unity(id)` (chỉ ghi phần lệch, event-context `BITMUSIC_VOLUME_EVENT_CONTEXT`). `hw-probe endpoint-volume` in trạng thái + dải thô/×256.
+- **`engine-core` (`decode/endpoint_volume_integrity.rs`):** `EndpointVolumeIntegrity { NotMonitored, NotApplicable, Untouched, Unverified, Altered }`, nhận qua `PlayerCommand::SetEndpointVolumeIntegrity`. `Altered` dính vào bài đang phát (`TrackLedger.endpoint_altered`) tới hết bài; `Unverified` là trạng thái sống. Mặc định `NotMonitored` (không lý do) để engine dùng độc lập (test, `hw-probe`); app luôn đẩy trạng thái thật.
+- **App (`bridge/endpoint_volume_guard*.rs`):** luồng `bitmusic-endpoint-guard` poll 100 ms ngoài RT. Xác định endpoint: WASAPI Exclusive → chính id; ASIO → ghép tay trong settings (`endpoint_volume.links`) hoặc khớp tên duy nhất (`ONIX_XI1 ASIO` ↔ `Speakers (ONIX XI1)`), không khớp → `Unverified`; Shared/Null → `NotApplicable`. Máy trạng thái `guard_step` theo `endpoint_volume.locks`:
+  - chưa hỏi + unity → tự ghi `locked` (không có cú nhảy âm lượng);
+  - chưa hỏi + lệch → **không ghi**, `Altered`, `consent_required` → dialog xác nhận (hạ DAC trước, cảnh báo app khác, loa không núm volume nên chọn "Không khóa");
+  - `locked` + lệch → `pin_endpoint_to_unity`, `Altered` cho bài đang phát, sự kiện `endpoint-volume-reverted`;
+  - `unlocked` → chỉ đọc, `Altered` khi lệch.
+- **Commands:** `endpoint_volume_status`, `endpoint_volume_set_lock`, `endpoint_volume_link`, `endpoint_volume_choices`; sự kiện `endpoint-volume-changed`, `endpoint-volume-reverted`. `player_set_volume` bị từ chối khi endpoint `locked`.
+- **An toàn thính giác:** test `[HW]` có preflight `assert_xi1_endpoint_unity_for_hw()`; mốc DAC 15 đo ở Windows 100%.
 
 ### 8.2. Đánh giá `BitPerfectStatus` và `NotBitPerfectReason` (`decode/bit_perfect_status.rs`, `playback/track_boundaries.rs`)
 
@@ -321,6 +334,8 @@ Trước khi cài đặt `bitmusic-output-asio`, spike thực nghiệm (`cargo r
     - `WriteFailures { count }` (`"WRITE_FAILURES"`): lỗi ghi xuống bộ đệm driver (`> 0`).
     - `PaddingViolation { count }` (`"PADDING_VIOLATION"`): các bit đệm thấp trong container mở rộng khác `0` (`> 0`).
     - `DopMarkerViolation { count }` (`"DOP_MARKER_VIOLATION"`): byte marker DoP khác `0x05`/`0xFA` hoặc không luân phiên (`> 0`).
+    - `EndpointVolumeAltered` (`"ENDPOINT_VOLUME_ALTERED"`): volume Windows khác unity vào bất kỳ lúc nào trong bài (§8.3).
+    - `EndpointVolumeUnverified` (`"ENDPOINT_VOLUME_UNVERIFIED"`): không xác minh được volume Windows (driver ASIO chưa ghép endpoint, lỗi COM).
   - Chỉ khi `reasons.is_empty()` thì `ok == true`. Sự kiện `PlayerEvent::BitPerfectChanged` và `PlayerEvent::VolumeCapsChanged` được khử trùng lặp trên `PlayerCore`, chỉ phát khi giá trị thực sự thay đổi.
 
 ---

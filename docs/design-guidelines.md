@@ -57,7 +57,8 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 ### 4.2. Huy hiệu `BitPerfectBadge`
 - **Trạng thái Xanh (`ok == true`):** Nhãn `"● Bit-perfect"`, nền `--badge-bp-bg`, chữ `--badge-bp-fg`.
 - **Trạng thái Vàng (`ok == false`):** Nhãn `"▲ Không bit-perfect"`, nền `--badge-warn-bg`, chữ `--badge-warn-fg`.
-- **Tương tác bàn phím & Popover:** Huy hiệu là một `<button>` chuẩn (`tabindex="0"`, `aria-expanded`, đóng bằng `Escape`). Khi mở popover, hiển thị danh sách lý do bằng tiếng Việt rõ ràng (`"Nguồn lossy"`, `"Nguồn PCM số thực (float)"`, `"Xảy ra hụt bộ đệm (underrun)"`, `"Chưa có phiên phát đang hoạt động"`, v.v.) và trạng thái bất biến cấu trúc (`Volume phần mềm: nguyên vẹn 100%`, `DSP/Resampler: đã bỏ qua`).
+- **Tương tác bàn phím & Popover:** Huy hiệu là một `<button>` chuẩn (`tabindex="0"`, `aria-expanded`, đóng bằng `Escape`). Khi mở popover, hiển thị danh sách lý do bằng tiếng Việt rõ ràng (`"Nguồn lossy"`, `"Nguồn PCM số thực (float)"`, `"Xảy ra hụt bộ đệm (underrun)"`, `"Chưa có phiên phát đang hoạt động"`, v.v.) và trạng thái bất biến cấu trúc (`Volume phần mềm: nguyên vẹn 100%`, `DSP/Resampler: đã bỏ qua`), cộng dòng volume Windows (`Volume Windows: khóa 100%` / `Volume Windows: 48% — đang can thiệp` / `Volume Windows: chưa xác minh`) kèm nút `Khóa 100%…` khi chưa khóa. Mã `ENDPOINT_VOLUME_ALTERED` / `ENDPOINT_VOLUME_UNVERIFIED` thuộc nút **Thiết bị (`device`)** của sơ đồ tín hiệu; chi tiết nút này nối thêm nhãn volume Windows.
+- **Dialog khóa volume Windows:** modal (Escape = "Để sau", Enter không kích hoạt nút khóa). Nội dung: mức hiện tại đang giảm tín hiệu sau app; khóa 100% sẽ to hơn đáng kể → hạ DAC trước; app khác cũng ở 100% (Volume Mixer); loa không có núm volume chọn "Không khóa". Nút: `Tôi đã hạ volume DAC — Khóa 100%`, `Không khóa thiết bị này`, `Để sau` (hỏi lại lần mở app sau). Khi Windows đổi volume trên thiết bị đã khóa, banner trạng thái: "Windows vừa đổi volume … — đã khóa lại 100%. Hãy chỉnh âm lượng trên DAC". Cài đặt có mục **Volume Windows (đường tín hiệu)**: trạng thái, khóa/bỏ khóa, ghép driver ASIO với thiết bị Windows khi chưa xác minh.
 
 ### 4.3. Sơ đồ Đường truyền Tín hiệu (`SignalPathDiagram`)
 - Hiển thị trực quan 5 mắt xích tuần tự trên màn **Đang phát (`NowPlayingView`)**:
@@ -122,7 +123,7 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 +--------------------+-----------------------------------------------------------------------------+
 | [▪] [Đang phát: Hạ Trắng — Trịnh Công Sơn]  [FLAC 20/96 (thực tế 16-bit) ⚠ → 24-bit 96k WASAPI] |
 |     [|<<] [ > / || ] [>>|] [■]   01:24 [==========●-------------------] 05:03   [● Bit-perfect]  |
-|                                            [Volume: khóa 100% — chỉnh trên DAC/amp]              |
+|                                            [Volume Windows khóa 100% — chỉnh âm lượng trên DAC]  |
 +--------------------------------------------------------------------------------------------------+
 ```
 
