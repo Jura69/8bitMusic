@@ -3,6 +3,7 @@
 use crate::contract::format::{BackendKind, DeviceFormat, Encoding, SourceFormat, SourceKind};
 use crate::contract::negotiate::MAX_DOP_PCM_RATE_HZ;
 use crate::decode::dsd::dsd_decoder::is_valid_dsd_rate;
+use crate::decode::endpoint_volume_integrity::EndpointVolumeIntegrity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotBitPerfectReason {
@@ -18,6 +19,8 @@ pub enum NotBitPerfectReason {
     WriteFailures { count: u64 },
     PaddingViolation { count: u64 },
     DopMarkerViolation { count: u64 },
+    EndpointVolumeAltered,
+    EndpointVolumeUnverified,
 }
 
 pub type NonBitPerfectReason = NotBitPerfectReason;
@@ -38,6 +41,8 @@ impl NotBitPerfectReason {
             Self::WriteFailures { .. } => "WRITE_FAILURES",
             Self::PaddingViolation { .. } => "PADDING_VIOLATION",
             Self::DopMarkerViolation { .. } => "DOP_MARKER_VIOLATION",
+            Self::EndpointVolumeAltered => "ENDPOINT_VOLUME_ALTERED",
+            Self::EndpointVolumeUnverified => "ENDPOINT_VOLUME_UNVERIFIED",
         }
     }
 }
@@ -100,6 +105,7 @@ pub struct BitPerfectInput {
     pub marker_violations: u64,
     pub lossy_transport: bool,
     pub unverified_asio_wrapper: bool,
+    pub endpoint_volume: EndpointVolumeIntegrity,
 }
 
 #[must_use]
@@ -181,6 +187,9 @@ pub fn evaluate_bit_perfect_status(input: &BitPerfectInput) -> BitPerfectStatus 
     }
     if let count @ 1.. = input.marker_violations {
         r.push(NotBitPerfectReason::DopMarkerViolation { count });
+    }
+    if let Some(reason) = input.endpoint_volume.reason() {
+        r.push(reason);
     }
     BitPerfectStatus::from_reasons(r)
 }

@@ -5,6 +5,7 @@ use crate::contract::output::{AudioOutput, OutputError, SessionReport, VolumeCap
 pub use crate::decode::bit_perfect_status::{
     BitPerfectStatus, NonBitPerfectReason, NotBitPerfectReason,
 };
+pub use crate::decode::endpoint_volume_integrity::EndpointVolumeIntegrity;
 use crate::playback::decoder_prefetch::DecoderOpenHook;
 use crate::playback::play_queue::{TrackId, TrackRef};
 use crate::playback::player_control::PlayerCore;
@@ -48,6 +49,7 @@ pub enum PlayerCommand {
     SetHardwareVolume {
         db: f32,
     },
+    SetEndpointVolumeIntegrity(EndpointVolumeIntegrity),
 }
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {

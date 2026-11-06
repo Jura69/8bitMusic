@@ -5,6 +5,7 @@ use crate::contract::output_shared::OutputShared;
 use crate::decode::bit_perfect_status::{
     BitPerfectInput, BitPerfectStatus, evaluate_bit_perfect_status,
 };
+use crate::decode::endpoint_volume_integrity::EndpointVolumeIntegrity;
 use crate::playback::play_queue::TrackId;
 use crate::playback::track_boundaries::TrackBoundaries;
 use std::sync::atomic::Ordering::Relaxed;
@@ -17,6 +18,19 @@ impl TrackBoundaries {
     pub fn set_device_flags(&mut self, lossy_transport: bool, unverified_asio_wrapper: bool) {
         self.lossy_transport = lossy_transport;
         self.unverified_asio_wrapper = unverified_asio_wrapper;
+    }
+
+    pub fn set_endpoint_volume(&mut self, state: EndpointVolumeIntegrity, sh: &OutputShared) {
+        self.endpoint_volume = state;
+        if !state.is_altered() {
+            return;
+        }
+        let Some(tid) = self.active_boundary(sh).map(|b| b.track_id) else {
+            return;
+        };
+        if let Some(l) = self.ledger.iter_mut().find(|x| x.track_id == tid) {
+            l.endpoint_altered = true;
+        }
     }
 
     #[must_use]
@@ -48,6 +62,7 @@ impl TrackBoundaries {
             marker_violations: mv,
             lossy_transport: self.lossy_transport,
             unverified_asio_wrapper: self.unverified_asio_wrapper,
+            endpoint_volume: self.endpoint_volume.for_track(l.endpoint_altered),
         }))
     }
 }

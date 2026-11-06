@@ -102,6 +102,12 @@ impl<O: AudioOutput> PlayerCore<O> {
                 self.emit_volume_caps_if_changed(caps);
                 Ok(())
             }
+            PlayerCommand::SetEndpointVolumeIntegrity(state) => {
+                self.boundaries.set_endpoint_volume(state, &self.shared);
+                self.sync_shared_boundaries();
+                self.refresh_bit_perfect_status();
+                Ok(())
+            }
         }
     }
     pub fn set_paused(&mut self, paused: bool) -> Result<(), OutputError> {

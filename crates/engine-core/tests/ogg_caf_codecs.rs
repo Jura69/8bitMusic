@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use bitmusic_engine_core::{
-    BackendKind, BitPerfectInput, DsdMode, Encoding, FileOutput, NegotiateCtx, NotBitPerfectReason,
-    OutputError, PcmDecoder, SourceCodecKind, SourceFormat, SourceKind, analyze_source,
-    evaluate_bit_perfect_status, negotiate, run_file_to_completion, run_file_with_candidate,
+    BackendKind, BitPerfectInput, DsdMode, Encoding, EndpointVolumeIntegrity, FileOutput,
+    NegotiateCtx, NotBitPerfectReason, OutputError, PcmDecoder, SourceCodecKind, SourceFormat,
+    SourceKind, analyze_source, evaluate_bit_perfect_status, negotiate, run_file_to_completion,
+    run_file_with_candidate,
 };
 use bitmusic_test_fixtures::{
     committed_fixtures_dir, flac_cli::workspace_root, prng::compute_native_pcm_md5,
@@ -143,6 +144,7 @@ fn s03_ogg_vorbis_quantizes_to_integer_and_reports_lossy_source() {
             marker_violations: 0,
             lossy_transport: false,
             unverified_asio_wrapper: false,
+            endpoint_volume: EndpointVolumeIntegrity::Untouched,
         });
         assert!(!status.ok);
         assert_eq!(status.reasons, vec![NotBitPerfectReason::LossySource]);

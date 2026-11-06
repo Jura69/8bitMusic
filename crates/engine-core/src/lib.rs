@@ -13,7 +13,8 @@ pub use codec::{aac_gapless_trim, dop_packing};
 pub use contract::{format, negotiate, output, output_shared, volume_caps_rules};
 pub use decode::dsd::{dff_parser, dsd_decoder, dsf_parser};
 pub use decode::{
-    bit_perfect_status, flac_stream_source, pcm_decoder, source_codec_kind, source_spec,
+    bit_perfect_status, endpoint_volume_integrity, flac_stream_source, pcm_decoder,
+    source_codec_kind, source_spec,
 };
 pub use playback::{
     decoder_prefetch, driver_reset_limiter, play_queue, player, player_cue, player_snapshot,
@@ -43,6 +44,7 @@ pub use driver_reset_limiter::{
 };
 pub use dsd_decoder::*;
 pub use dsf_parser::{decode_dsf_block_range, parse_dsf_bytes, parse_dsf_header};
+pub use endpoint_volume_integrity::*;
 pub use file_output::{DEFAULT_FILE_PERIOD_FRAMES, FileOutput, FileOutputMode};
 pub use format::*;
 pub use hash_tap::HashTap;

@@ -3,6 +3,7 @@
 
 pub mod bit_perfect_status;
 pub mod dsd;
+pub mod endpoint_volume_integrity;
 pub mod flac_stream_source;
 pub mod pcm_decoder;
 pub mod source_codec_kind;

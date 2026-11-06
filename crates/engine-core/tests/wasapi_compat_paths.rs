@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use bitmusic_engine_core::{
-    AudioOutput, BackendKind, BitPerfectInput, DeviceFormat, DsdMode, Encoding, FileOutput,
-    HashTap, NegotiateCtx, NotBitPerfectReason, NullOutput, OpenFailure, OpenOptions, OutputError,
-    OutputErrorFlags as Flag, OutputShared, Player, PlayerEvent, PlayerOptions, PlayerState,
-    SessionReport, SourceFormat, SourceKind, TrackRef, evaluate_bit_perfect_status,
-    is_format_bit_perfect_match, negotiate, run_file_with_candidate,
+    AudioOutput, BackendKind, BitPerfectInput, DeviceFormat, DsdMode, Encoding,
+    EndpointVolumeIntegrity, FileOutput, HashTap, NegotiateCtx, NotBitPerfectReason, NullOutput,
+    OpenFailure, OpenOptions, OutputError, OutputErrorFlags as Flag, OutputShared, Player,
+    PlayerEvent, PlayerOptions, PlayerState, SessionReport, SourceFormat, SourceKind, TrackRef,
+    evaluate_bit_perfect_status, is_format_bit_perfect_match, negotiate, run_file_with_candidate,
 };
 use bitmusic_test_fixtures::{
     COMMITTED_FLAC_16_44100_FRAMES as F16, COMMITTED_FLAC_16_44100_SEED as S16,
@@ -133,6 +133,7 @@ fn row_a_bit_perfect_status_and_hash_tap_enforces_24_in_32_rules() {
         marker_violations: 0,
         lossy_transport: false,
         unverified_asio_wrapper: false,
+        endpoint_volume: EndpointVolumeIntegrity::Untouched,
     });
     assert!((!st.ok, &st.reasons[..]) == (true, &[NotBitPerfectReason::FormatMismatch][..]));
     let r_lossy = NotBitPerfectReason::LossyTransport;

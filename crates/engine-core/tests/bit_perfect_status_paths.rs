@@ -192,6 +192,7 @@ fn medium_dop_corrupted_marker_and_table_reasons() {
         marker_violations: 4,
         lossy_transport: false,
         unverified_asio_wrapper: false,
+        endpoint_volume: EndpointVolumeIntegrity::Untouched,
     });
     assert_eq!(eval.reasons.len(), 6);
     let r = NotBitPerfectReason::FormatMismatch;

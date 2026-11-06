@@ -8,7 +8,8 @@ use crate::playback::play_queue::{PlayQueue, TrackId, TrackRef};
 use crate::playback::player_control::PlayerCore;
 pub use crate::playback::player_snapshot::PlayerOptions;
 use crate::playback::player_snapshot::{
-    BitPerfectStatus, PlayerCommand, PlayerEvent, PlayerSharedState, PlayerSnapshot, PlayerState,
+    BitPerfectStatus, EndpointVolumeIntegrity, PlayerCommand, PlayerEvent, PlayerSharedState,
+    PlayerSnapshot, PlayerState,
 };
 use crate::playback::player_worker::CtrlMsg;
 use crate::playback::track_boundaries::TrackBoundaries;
@@ -120,6 +121,12 @@ impl Player {
     }
     pub fn set_hardware_volume(&self, db: f32) -> Result<(), OutputError> {
         self.send(PlayerCommand::SetHardwareVolume { db })
+    }
+    pub fn set_endpoint_volume_integrity(
+        &self,
+        s: EndpointVolumeIntegrity,
+    ) -> Result<(), OutputError> {
+        self.send(PlayerCommand::SetEndpointVolumeIntegrity(s))
     }
     #[must_use]
     pub fn snapshot(&self) -> PlayerSnapshot {

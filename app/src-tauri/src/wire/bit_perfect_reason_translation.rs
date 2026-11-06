@@ -35,5 +35,11 @@ pub fn translate_bit_perfect_reason(reason: &NotBitPerfectReason) -> String {
         NotBitPerfectReason::DopMarkerViolation { count } => {
             format!("Vi phạm chuỗi marker DoP 0x05/0xFA ({count} khung)")
         }
+        NotBitPerfectReason::EndpointVolumeAltered => {
+            "Volume Windows đã giảm tín hiệu (không ở 100%) trong bài này".to_string()
+        }
+        NotBitPerfectReason::EndpointVolumeUnverified => {
+            "Chưa xác minh được volume Windows của thiết bị".to_string()
+        }
     }
 }

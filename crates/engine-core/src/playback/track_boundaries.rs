@@ -3,6 +3,7 @@
 use crate::contract::format::{BackendKind, DeviceFormat, Encoding, SourceFormat};
 use crate::contract::output_shared::OutputShared;
 use crate::decode::bit_perfect_status::BitPerfectStatus;
+use crate::decode::endpoint_volume_integrity::EndpointVolumeIntegrity;
 use crate::playback::play_queue::TrackId;
 use std::sync::atomic::Ordering::Acquire;
 
@@ -34,6 +35,7 @@ pub(crate) struct TrackLedger {
     pub(crate) device_format: DeviceFormat,
     pub(crate) underruns: u64,
     pub(crate) telemetry: [u64; 4],
+    pub(crate) endpoint_altered: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +43,7 @@ pub struct TrackBoundaries {
     pub(crate) backend: BackendKind,
     pub(crate) lossy_transport: bool,
     pub(crate) unverified_asio_wrapper: bool,
+    pub(crate) endpoint_volume: EndpointVolumeIntegrity,
     boundaries: Vec<TrackBoundary>,
     pub(crate) ledger: Vec<TrackLedger>,
     session_data_frames_base: u64,
@@ -53,6 +56,7 @@ impl Default for TrackBoundaries {
             backend: BackendKind::WasapiExclusive,
             lossy_transport: false,
             unverified_asio_wrapper: false,
+            endpoint_volume: EndpointVolumeIntegrity::NotMonitored,
             boundaries: Vec::new(),
             ledger: Vec::new(),
             session_data_frames_base: 0,
@@ -85,6 +89,7 @@ impl TrackBoundaries {
                 device_format: b.device_format,
                 underruns: b.underruns,
                 telemetry: [0; 4],
+                endpoint_altered: self.endpoint_volume.is_altered(),
             });
         }
         let same = |x: &&mut TrackBoundary| {
