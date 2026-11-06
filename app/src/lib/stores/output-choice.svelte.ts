@@ -28,6 +28,28 @@ export function recommendMode(endpointId: string | null, drivers: readonly Outpu
   return asioCandidatesFor(endpointId, drivers).length === 1 ? 'asio' : 'exclusive'
 }
 
+export interface ModeContext {
+  resolvedEndpointId: string | null
+  candidates: OutputDeviceDto[]
+  driverOptions: OutputDeviceDto[]
+  recommended: 'asio' | 'exclusive'
+}
+
+export function resolveModeContext(
+  endpointId: string | null,
+  drivers: readonly OutputDeviceDto[],
+  windowsDefaultId: string | null,
+): ModeContext {
+  const resolvedEndpointId = endpointId ?? windowsDefaultId
+  const candidates = asioCandidatesFor(resolvedEndpointId, drivers)
+  return {
+    resolvedEndpointId,
+    candidates,
+    driverOptions: candidates.length === 1 ? candidates : [...drivers],
+    recommended: candidates.length === 1 ? 'asio' : 'exclusive',
+  }
+}
+
 export function currentChoiceFromSettings(s: AppSettings, effectiveDeviceId: string | null): OutputChoice {
   if (s.backend === 'asio') return { mode: 'asio', endpointId: null, asioDriver: s.device_id }
   const target = s.device_id ?? effectiveDeviceId

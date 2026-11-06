@@ -13,6 +13,9 @@
     error: string | null
     laterLabel: string
     lockDisabled?: boolean
+    lockFirst?: boolean
+    focusLater?: boolean
+    clickGuard?: () => boolean
     onLock: () => void
     onDecline: () => void
     onLater: () => void
@@ -25,6 +28,9 @@
     error,
     laterLabel,
     lockDisabled = false,
+    lockFirst = false,
+    focusLater = false,
+    clickGuard = () => false,
     onLock,
     onDecline,
     onLater,
@@ -36,6 +42,16 @@
     status.muted ? copy.consentLevelMuted : copy.consentLevelPercent(String(status.percent ?? '?')),
   )
   const errorParts = $derived(splitErrorDetail(error))
+
+  function guarded(action: () => void): () => void {
+    return () => {
+      if (!clickGuard()) action()
+    }
+  }
+
+  function autofocus(node: HTMLElement, enabled: boolean): void {
+    if (enabled) node.focus()
+  }
 </script>
 
 <div class="ev-consent">
@@ -56,14 +72,21 @@
       {/if}
     </div>
   {/if}
-  <div class="ev-actions">
-    <button type="button" class="btn-ghost" onclick={onLater}>{laterLabel}</button>
-    <button type="button" class="btn-secondary" disabled={busy} onclick={onDecline}>
+  <div class="ev-actions" class:ev-actions-start={lockFirst}>
+    {#if lockFirst}
+      <button type="button" class="btn-primary" disabled={busy || lockDisabled} onclick={guarded(onLock)}>
+        {copy.consentConfirm(deviceName)}
+      </button>
+    {/if}
+    <button type="button" class="btn-ghost" use:autofocus={focusLater} onclick={guarded(onLater)}>{laterLabel}</button>
+    <button type="button" class="btn-secondary" disabled={busy} onclick={guarded(onDecline)}>
       {copy.consentDecline}
     </button>
-    <button type="button" class="btn-primary" disabled={busy || lockDisabled} onclick={onLock}>
-      {copy.consentConfirm(deviceName)}
-    </button>
+    {#if !lockFirst}
+      <button type="button" class="btn-primary" disabled={busy || lockDisabled} onclick={guarded(onLock)}>
+        {copy.consentConfirm(deviceName)}
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -98,6 +121,9 @@
     justify-content: flex-end;
     flex-wrap: wrap;
     margin-top: 6px;
+  }
+  .ev-actions-start {
+    justify-content: flex-start;
   }
   .btn-primary {
     background: var(--accent-gold);

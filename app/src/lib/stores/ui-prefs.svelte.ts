@@ -46,7 +46,7 @@ function writeNowPlayingMode(storage: PrefsStorage | null, mode: NowPlayingMode)
   }
 }
 
-function browserStorage(): PrefsStorage | null {
+export function browserStorage(): PrefsStorage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage
   } catch {

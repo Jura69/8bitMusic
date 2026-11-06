@@ -39,6 +39,7 @@ export class LibraryStore {
   activeView = $state<ActiveView>('tracks')
   previousView = $state<ActiveView>('tracks')
   folders = $state<FolderDto[]>([])
+  catalogLoaded = $state(false)
   albums = $state<AlbumDto[]>([])
   artists = $state<ArtistDto[]>([])
   quarantined = $state<QuarantinedTrackDto[]>([])
@@ -70,6 +71,7 @@ export class LibraryStore {
       this.albums = albums
       this.artists = artists
       this.quarantined = quarantined
+      this.catalogLoaded = true
       await this.resetAndLoadFirstPage()
     } catch (err) {
       this.errorBanner = String(err)

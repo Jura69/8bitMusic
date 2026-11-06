@@ -79,6 +79,11 @@ class EndpointVolumeStore {
     if (s) this.status = s
   }
 
+  async refreshStatus(): Promise<void> {
+    const s = await apiEndpointVolumeStatus()
+    if (s) this.status = s
+  }
+
   async setLock(lock: boolean): Promise<void> {
     const id = this.status.endpoint_id
     if (!id || this.busy) return

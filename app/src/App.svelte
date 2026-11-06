@@ -10,6 +10,7 @@
   import NowPlayingCoverMode from './lib/components/now-playing/NowPlayingCoverMode.svelte'
   import PlaylistEditor from './lib/components/PlaylistEditor.svelte'
   import SettingsView from './lib/components/settings/SettingsView.svelte'
+  import SetupWizard from './lib/components/setup/SetupWizard.svelte'
   import AppSidebar from './lib/components/shell/AppSidebar.svelte'
   import AppTopbar from './lib/components/shell/AppTopbar.svelte'
   import VirtualTrackTable from './lib/components/VirtualTrackTable.svelte'
@@ -18,7 +19,9 @@
   import { libraryStore } from './lib/stores/library.svelte'
   import { playerStore } from './lib/stores/player.svelte'
   import { playlistsStore } from './lib/stores/playlists.svelte'
-  import { decideCoverModeKey, isTextEntryTarget, uiPrefsStore } from './lib/stores/ui-prefs.svelte'
+  import { setupWizardStore, shouldOpenOnStartup } from './lib/stores/setup-wizard.svelte'
+  import { browserStorage, decideCoverModeKey, isTextEntryTarget, uiPrefsStore } from './lib/stores/ui-prefs.svelte'
+  import { apiOutputSettings } from './lib/api/commands'
 
   let searchInputEl = $state<HTMLInputElement | null>(null)
 
@@ -42,7 +45,10 @@
     return tag === 'BUTTON' || role === 'button' || role === 'radio' || role === 'tab'
   }
 
+  const overlaysAllowed = $derived(!setupWizardStore.open && !setupWizardStore.decisionPending)
+
   function handleGlobalKeydown(e: KeyboardEvent): void {
+    if (setupWizardStore.open) return
     if (e.defaultPrevented) return
     if (compatStore.activeIncompat && e.key === 'Escape') {
       e.preventDefault()
@@ -114,7 +120,19 @@
     void endpointVolumeStore.init()
     void libraryStore.refreshCatalog()
     void playlistsStore.refreshPlaylists()
+    void decideSetupOnStartup()
   })
+
+  async function decideSetupOnStartup(): Promise<void> {
+    try {
+      const settings = await apiOutputSettings()
+      if (shouldOpenOnStartup(browserStorage(), settings)) setupWizardStore.start()
+    } catch {
+      return
+    } finally {
+      setupWizardStore.decisionPending = false
+    }
+  }
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
@@ -123,7 +141,7 @@
 {#if coverModeActive}
   <div class="cover-shell">
     <div class="cover-banners">
-      <AppBanners />
+      <AppBanners showFolderPrompt={overlaysAllowed} />
     </div>
     <NowPlayingCoverMode />
   </div>
@@ -131,7 +149,7 @@
   <div class="studio-shell">
     <AppTopbar bind:searchInputEl />
 
-    <AppBanners />
+    <AppBanners showFolderPrompt={overlaysAllowed} />
 
     <div class="workspace-body">
       <AppSidebar />
@@ -159,11 +177,14 @@
   </div>
 {/if}
 
-{#if compatStore.activeIncompat}
+{#if overlaysAllowed && compatStore.activeIncompat}
   <IncompatibilityDialog payload={compatStore.activeIncompat} />
 {/if}
-{#if endpointVolumeStore.consentOpen}
+{#if overlaysAllowed && endpointVolumeStore.consentOpen}
   <EndpointVolumeLockDialog />
+{/if}
+{#if setupWizardStore.open}
+  <SetupWizard />
 {/if}
 
 <style>

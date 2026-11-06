@@ -6,7 +6,7 @@
   import { splitErrorDetail } from '../../api/error-detail-split'
   import type { OutputDeviceDto, OutputMode } from '../../api/types'
   import { compatStore, currentOutputMode } from '../../stores/compat.svelte'
-  import { asioCandidatesFor, outputChoiceStore, recommendMode } from '../../stores/output-choice.svelte'
+  import { outputChoiceStore, resolveModeContext } from '../../stores/output-choice.svelte'
   import { playerStore } from '../../stores/player.svelte'
   import EndpointVolumeSection from '../device-settings/EndpointVolumeSection.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -33,17 +33,16 @@
     playerStore.backend === 'asio' ? null : (playerStore.devices.find((d) => d.is_default)?.id ?? compatStore.effectiveDeviceId),
   )
   const endpointId = $derived(selectedEndpoint === DEFAULT_OPTION ? null : selectedEndpoint)
-  const resolvedEndpointId = $derived(endpointId ?? windowsDefaultId)
+  const ctx = $derived(resolveModeContext(endpointId, outputChoiceStore.asioDrivers, windowsDefaultId))
+  const resolvedEndpointId = $derived(ctx.resolvedEndpointId)
   const resolvedEndpointName = $derived(
     outputChoiceStore.endpoints.find((e) => e.id === resolvedEndpointId)?.name ?? null,
   )
-  const candidates = $derived(asioCandidatesFor(resolvedEndpointId, outputChoiceStore.asioDrivers))
-  const driverOptions = $derived<OutputDeviceDto[]>(
-    candidates.length === 1 ? candidates : outputChoiceStore.asioDrivers,
-  )
+  const candidates = $derived(ctx.candidates)
+  const driverOptions = $derived<OutputDeviceDto[]>(ctx.driverOptions)
   const asioDriver = $derived(chosenDriver ?? currentAsioDriver ?? candidates[0]?.id ?? driverOptions[0]?.id ?? null)
   const selectedMode = $derived<OutputMode | null>(endpointId === currentEndpoint ? currentMode : null)
-  const recommended = $derived(recommendMode(resolvedEndpointId, outputChoiceStore.asioDrivers))
+  const recommended = $derived(ctx.recommended)
   const unpairedDriver = $derived(currentMode === 'asio' && currentAsioDriver && !currentAsioEndpoint ? currentAsioDriver : null)
   const errorParts = $derived(splitErrorDetail(applyError))
   const techLines = $derived.by(() => {

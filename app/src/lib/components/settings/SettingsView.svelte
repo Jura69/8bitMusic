@@ -1,5 +1,6 @@
 <script lang="ts">
   import { SETTINGS_COPY_VI } from '../../api/copy/settings-copy-vi'
+  import { setupWizardStore } from '../../stores/setup-wizard.svelte'
   import { uiPrefsStore, type SettingsTab } from '../../stores/ui-prefs.svelte'
   import AudioSettingsTab from './AudioSettingsTab.svelte'
   import LibrarySettingsTab from './LibrarySettingsTab.svelte'
@@ -33,6 +34,9 @@
 <section class="settings-view" aria-labelledby="settings-title">
   <header class="settings-header">
     <h1 id="settings-title">{SETTINGS_COPY_VI.pageTitle}</h1>
+    <button type="button" class="rerun-btn" onclick={() => setupWizardStore.start()}>
+      {SETTINGS_COPY_VI.rerunSetup}
+    </button>
   </header>
 
   <div class="settings-tabs" role="tablist" aria-label={SETTINGS_COPY_VI.tabsAria} tabindex="-1" onkeydown={handleTabKeydown}>
@@ -76,6 +80,24 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+  .settings-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .rerun-btn {
+    border-radius: 4px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-hairline);
+    cursor: pointer;
+  }
+  .rerun-btn:focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
   }
   .settings-header h1 {
     margin: 0;
