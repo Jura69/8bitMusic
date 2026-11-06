@@ -174,7 +174,14 @@ export class PlayerStore {
   async init(
     onScanProgress?: (p: ScanProgressPayload) => void,
     onLibraryChanged?: () => void,
+    onLibraryCoversUpdated?: () => void,
   ): Promise<void> {
+    await subscribeEngineEvents({
+      onLibraryCoversUpdated: () => {
+        void this.refreshSnapshot()
+        onLibraryCoversUpdated?.()
+      },
+    })
     await this.pullPendingOpenRequests(onLibraryChanged)
     await this.loadDevices(this.backend)
     await apiSubscribePlayback((tick) => this.applyTick(tick))

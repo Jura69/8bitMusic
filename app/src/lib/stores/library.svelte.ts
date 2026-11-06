@@ -88,6 +88,22 @@ export class LibraryStore {
     }
   }
 
+  async refreshAfterCoverBackfill(): Promise<void> {
+    if (!this.isScanning) this.scanProgress = null
+    await this.refreshCatalog()
+    const shown = this.selectedAlbum
+    const detailVisible = this.activeView === 'album_detail'
+      || (this.activeView === 'now_playing' && this.previousView === 'album_detail')
+    if (!shown || !detailVisible) return
+    const fresh = this.albums.find((a) => a.album_artist === shown.album_artist && a.album === shown.album)
+    if (fresh) this.selectedAlbum = fresh
+    try {
+      this.albumDetailTracks = await fetchAllAlbumTracks(fresh ?? shown, CATALOG_PAGE_SIZE)
+    } catch (err) {
+      this.errorBanner = String(err)
+    }
+  }
+
   closeAlbumDetail(): void { this.activeView = 'albums' }
   openNowPlaying(): void {
     if (this.activeView !== 'now_playing') this.previousView = this.activeView

@@ -11,6 +11,7 @@ import type {
   DsdModeChoice,
   FolderDto,
   IncompatPayload,
+  LibraryCoversUpdatedPayload,
   OutputDeviceDto,
   PendingOpenRequestsDto,
   PlaybackTick,
@@ -269,6 +270,7 @@ export interface EngineEventCallbacks {
   onFormatReopened?: (payload: { gap_ms: number; device_label: string }) => void
   onScanProgress?: (payload: ScanProgressPayload) => void
   onOpenRequestsUpdated?: (payload: { source?: string; imported_ids?: number[] }) => void
+  onLibraryCoversUpdated?: (payload: LibraryCoversUpdatedPayload) => void
 }
 
 export async function subscribeEngineEvents(
@@ -350,6 +352,13 @@ export async function subscribeEngineEvents(
     unlistens.push(
       await listen<{ source?: string; imported_ids?: number[] }>('open-requests-updated', (e) =>
         cbs.onOpenRequestsUpdated?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onLibraryCoversUpdated) {
+    unlistens.push(
+      await listen<LibraryCoversUpdatedPayload>('library-covers-updated', (e) =>
+        cbs.onLibraryCoversUpdated?.(e.payload),
       ),
     )
   }

@@ -15,7 +15,9 @@ pub use cover::{
 };
 pub use playlist::{m3u8_export, playlists, queue_store};
 pub use query::{fts_search, library_album_queries, library_queries};
-pub use scan::{cover_backfill, external_track_db, folder_scanner, tag_reader};
+pub use scan::{
+    cover_backfill, external_track_db, folder_scanner, startup_cover_backfill, tag_reader,
+};
 pub use store::{schema_migrations, schema_v2_covers_queue};
 
 pub use cover_cache_store::{
@@ -61,6 +63,7 @@ pub use schema_migrations::{
     migrate_with_list, open_and_migrate, open_connection,
 };
 pub use schema_v2_covers_queue::SCHEMA_V2;
+pub use startup_cover_backfill::{StartupBackfillReport, backfill_pending_covers};
 pub use tag_reader::{
     AnalyzedTrack, TrackTags, analyze_count, read_embedded_picture, read_track_metadata,
     reset_analyze_count, reset_tags_read_count, set_panic_on_filename, tags_read_count,

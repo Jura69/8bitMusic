@@ -17,3 +17,4 @@ pub mod output_device_enumeration;
 pub mod playback_ticker;
 pub mod queue_persistence;
 pub mod smtc_bridge;
+pub mod startup_cover_backfill_worker;

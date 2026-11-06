@@ -31,12 +31,16 @@ mod tests_compat;
 #[cfg(test)]
 mod tests_windows_integration;
 
+#[cfg(test)]
+mod tests_startup_cover_backfill;
+
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
 
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::playback_ticker::{PlaybackSubscriberState, spawn_playback_ticker};
+use crate::bridge::startup_cover_backfill_worker::spawn_startup_cover_backfill;
 use crate::commands::*;
 use crate::protocol::cover_protocol::handle_cover_uri_scheme;
 use std::path::PathBuf;
@@ -110,6 +114,12 @@ fn main() {
             };
             let open_state =
                 init_open_and_smtc_workers(app, &engine_handle, &lib_handle, &cover_ctx);
+            spawn_startup_cover_backfill(
+                app.handle().clone(),
+                lib_handle.clone(),
+                cover_ctx.clone(),
+                lock_app_scan,
+            );
             let sub_state = PlaybackSubscriberState::new();
             spawn_playback_ticker(
                 app.handle().clone(),

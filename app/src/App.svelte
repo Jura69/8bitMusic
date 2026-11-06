@@ -105,6 +105,7 @@
     void playerStore.init(
       (progress) => libraryStore.handleScanProgress(progress),
       () => void libraryStore.refreshCatalog(),
+      () => void libraryStore.refreshAfterCoverBackfill(),
     )
     void compatStore.init()
     void libraryStore.refreshCatalog()

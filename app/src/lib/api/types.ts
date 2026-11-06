@@ -70,6 +70,9 @@ export interface ScanProgressPayload {
   processed: number
   total: number
 }
+export interface LibraryCoversUpdatedPayload {
+  updated: number
+}
 export interface ScanReportDto {
   total_files_seen: number
   tags_read_count: number
