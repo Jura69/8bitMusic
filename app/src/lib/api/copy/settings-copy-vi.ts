@@ -1,0 +1,53 @@
+export const SETTINGS_COPY_VI = {
+  pageTitle: 'Cài đặt',
+  tabAudio: 'Âm thanh',
+  tabLibrary: 'Thư viện',
+  tabsAria: 'Nhóm cài đặt',
+  rerunSetup: 'Chạy lại thiết lập',
+  deviceLabel: 'Thiết bị phát',
+  deviceInfo: 'Chưa thấy DAC? Cắm DAC rồi bấm làm mới.',
+  windowsDefault: 'Mặc định Windows',
+  defaultSuffix: '(mặc định)',
+  refreshAria: 'Làm mới danh sách thiết bị',
+  loadFailed: 'Không tải được danh sách thiết bị.',
+  advanced: 'Nâng cao',
+  dsdModeLabel: 'Cách gửi DSD (chỉ ASIO)',
+  dsdModeInfo: 'DSD gốc gửi thẳng DSD tới DAC; DoP gói DSD vào luồng PCM. Chọn DSD gốc nếu DAC hỗ trợ (Native DSD).',
+  dsdNative: 'DSD gốc',
+  dsdDop: 'DoP',
+  dopToggleLabel: 'Cho phép DoP trên thiết bị này',
+  dopOn: 'Đang bật',
+  dopOff: 'Đang tắt',
+  dopLockedWrapper: 'DoP không dùng được với driver trung gian',
+  dopLockedShared: 'DoP không dùng được ở chế độ chia sẻ',
+  wrapperNoDsd: 'Driver trung gian không phát được DSD',
+  knownDopDevice: 'Đã kiểm tra với SHANLING ONIX Alpha XI1',
+  techDriver: (name: string) => `Driver: ${name}`,
+  techDriverFile: (path: string) => `Tệp driver: ${path}`,
+  techEndpointId: (id: string) => `Mã thiết bị: ${id}`,
+} as const
+
+export const DOP_CONFIRM_COPY_VI = {
+  aria: 'Bật DoP',
+  title: 'DAC của bạn có hỗ trợ DSD không?',
+  info: 'Không chắc thì xem hộp hoặc trang của hãng DAC, tìm chữ DSD hoặc DoP. DoP gói dữ liệu DSD vào luồng PCM kèm dấu để DAC nhận ra (DSD over PCM).',
+  body: (deviceName: string) => `Bật DoP để gửi file DSD tới ${deviceName}.`,
+  confirm: 'Có, bật DoP',
+  decline: 'Không chắc, để tắt',
+} as const
+
+export const LIBRARY_SETTINGS_COPY_VI = {
+  foldersTitle: 'Thư mục nhạc',
+  foldersInfo: 'App đọc thông tin bài và ảnh bìa từ các thư mục này. Bấm Quét lại sau khi thêm hoặc xóa file.',
+  addFolder: 'Thêm thư mục nhạc',
+  rescan: 'Quét lại',
+  scanning: (processed: number, total: number) => `Đang quét ${processed}/${total} tệp…`,
+  scanDone: (total: number) => `Đã quét xong ${total} tệp.`,
+  scanTech: (read: number, unchanged: number, unreadable: number) =>
+    `Đọc mới ${read} • Không đổi ${unchanged} • Không đọc được ${unreadable}`,
+  removeFolder: 'Gỡ',
+  removeConfirm: (folder: string) => `Gỡ «${folder}» khỏi thư viện? File trên ổ đĩa vẫn giữ nguyên.`,
+  noFolders: 'Chưa có thư mục nhạc nào.',
+  unreadableTitle: (count: number) => `Tệp không đọc được (${count})`,
+  unreadableInfo: 'Tệp hỏng hoặc định dạng app chưa đọc được; app bỏ qua chúng khi quét.',
+} as const

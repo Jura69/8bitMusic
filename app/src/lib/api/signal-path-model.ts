@@ -1,3 +1,4 @@
+import { reasonCopy } from './copy/bit-perfect-copy-vi'
 import type { BackendChoice, BitPerfectDto, EffectiveBackendKind } from './types'
 
 export type SignalNodeId = 'source' | 'decoder' | 'engine' | 'backend' | 'device'
@@ -22,23 +23,6 @@ export interface SignalPathInput {
   bitPerfect: BitPerfectDto
   specWarnings?: string[]
   windowsVolumeLabel?: string | null
-}
-
-const DEFAULT_REASON_VI: Readonly<Record<string, string>> = {
-  NO_ACTIVE_SESSION: 'Chưa có phiên phát đang hoạt động',
-  NON_EXCLUSIVE_BACKEND: 'Backend đầu ra không ở chế độ độc quyền (Exclusive)',
-  LOSSY_SOURCE: 'Nguồn lossy',
-  FLOAT_SOURCE: 'Nguồn PCM số thực (float)',
-  FORMAT_MISMATCH: 'Định dạng thiết bị không khớp bit-perfect với nguồn',
-  UNDERRUN: 'Xảy ra hụt bộ đệm (underrun)',
-  SILENCE_INSIDE_DATA: 'Chèn frame im lặng giữa luồng dữ liệu',
-  WRITE_FAILURES: 'Lỗi ghi dữ liệu xuống thiết bị',
-  PADDING_VIOLATION: 'Vi phạm byte đệm 0 trong khung mẫu',
-  DOP_MARKER_VIOLATION: 'Vi phạm chuỗi marker DoP 0x05/0xFA',
-  UNVERIFIED_ASIO_WRAPPER: 'Driver cầu nối trung gian không đảm bảo bit-perfect',
-  LOSSY_TRANSPORT: 'Đường truyền thiết bị nén có suy hao (Bluetooth)',
-  ENDPOINT_VOLUME_ALTERED: 'Volume Windows đã giảm tín hiệu (không ở 100%) trong bài này',
-  ENDPOINT_VOLUME_UNVERIFIED: 'Chưa xác minh được volume Windows của thiết bị',
 }
 
 export function reasonCodeToNodeId(code: string): SignalNodeId | null {
@@ -110,14 +94,14 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
   codes.forEach((code, idx) => {
     const target = reasonCodeToNodeId(code)
     if (!target) return
-    const textVi = reasonsVi[idx] || DEFAULT_REASON_VI[code] || code
+    const textVi = reasonsVi[idx] || reasonCopy(code).short
     buckets[target].codes.push(code)
     buckets[target].reasons.push(textVi)
   })
 
   if (input.backend === 'wasapi_shared' && !buckets.backend.codes.includes('NON_EXCLUSIVE_BACKEND')) {
     buckets.backend.codes.push('NON_EXCLUSIVE_BACKEND')
-    buckets.backend.reasons.push(DEFAULT_REASON_VI.NON_EXCLUSIVE_BACKEND)
+    buckets.backend.reasons.push(reasonCopy('NON_EXCLUSIVE_BACKEND').short)
   }
 
   if (!bitPerfect.software_volume_untouched) {
@@ -177,7 +161,7 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
         detail: def.detail,
         status: 'warn',
         fault: false,
-        reasons_vi: [DEFAULT_REASON_VI.NO_ACTIVE_SESSION],
+        reasons_vi: [reasonCopy('NO_ACTIVE_SESSION').short],
         reason_codes: ['NO_ACTIVE_SESSION'],
       }
     }

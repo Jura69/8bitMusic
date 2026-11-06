@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as commands from '../api/commands'
+import { COMPAT_ACTION_LABELS_VI } from '../api/copy/incompat-copy-vi'
 import type { AppSettings, IncompatPayload, PlayerSnapshotDto } from '../api/types'
 import {
   actionLabelVi,
@@ -67,7 +68,7 @@ describe('IncompatPayload wire contract & IncompatibilityDialog view model', () 
     expect(vm.volumeWarningVi).toBe('Cảnh báo âm lượng từ backend cho chuyển đổi chế độ')
     expect(vm.actionButtons[0]).toEqual({
       action: 'use_exclusive',
-      labelVi: 'Về chế độ WASAPI Exclusive',
+      labelVi: COMPAT_ACTION_LABELS_VI.use_exclusive,
       isPrimary: true,
     })
 

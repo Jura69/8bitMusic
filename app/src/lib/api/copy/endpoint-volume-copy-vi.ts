@@ -1,0 +1,37 @@
+export const ENDPOINT_VOLUME_COPY_VI = {
+  sectionTitle: 'Volume Windows',
+  sectionInfo:
+    'Volume Windows giảm tín hiệu sau app, kể cả khi phát ASIO/Exclusive. Giữ ở 100% và chỉnh âm lượng trên DAC.',
+  labelLocked: 'Volume Windows: đã khóa 100%',
+  labelUnity: 'Volume Windows: 100%',
+  labelMuted: 'Volume Windows đang tắt tiếng',
+  labelAltered: (percent: string) => `Volume Windows: ${percent}%, đang giảm tín hiệu`,
+  labelUnverified: 'Volume Windows: chưa đọc được',
+  notApplicableShared: 'Chế độ chia sẻ dùng volume Windows, không cần khóa.',
+  notApplicable: 'Không áp dụng cho chế độ này',
+  lockButton: 'Khóa 100%…',
+  unlockButton: 'Bỏ khóa',
+  lockedHint: 'Volume Windows đã khóa 100%, hãy chỉnh âm lượng trên DAC',
+  pairQuestion: (driverName: string) => `Driver «${driverName}» thuộc thiết bị nào?`,
+  pairInfo: 'Ghép giúp app biết volume Windows nào thuộc DAC này để khóa và kiểm tra.',
+  pairOpen: 'Ghép driver với thiết bị',
+  pairSelectAria: 'Thiết bị Windows của driver',
+  pairPlaceholder: 'Chọn thiết bị',
+  pairConfirm: 'Ghép',
+  pairNameMismatch: 'Tên thiết bị khác tên driver — kiểm tra lại trước khi ghép.',
+  consentTitle: (deviceName: string) => `Khóa volume Windows ở 100% cho ${deviceName}?`,
+  consentLevelPercent: (percent: string) =>
+    `Volume Windows đang ở ${percent}% và làm giảm tín hiệu tới DAC.`,
+  consentLevelMuted: 'Volume Windows đang tắt tiếng và làm giảm tín hiệu tới DAC.',
+  consentInfo:
+    'Việc này xảy ra cả khi phát ASIO/Exclusive. App khác phát qua thiết bị này cũng sẽ ở 100%; chỉnh riêng chúng bằng Volume Mixer của Windows.',
+  consentConfirm: (deviceName: string) => `Tôi đã hạ volume DAC — Khóa 100% cho ${deviceName}`,
+  consentDecline: 'Không khóa thiết bị này',
+  consentLater: 'Hỏi lại sau',
+  fallbackDeviceName: 'thiết bị này',
+  revertNotice: 'Volume Windows vừa bị đổi, app đã đưa lại 100% — hãy chỉnh âm lượng trên DAC',
+  revertInfo: (deviceName: string, before: string) =>
+    `Phím volume trên bàn phím chỉ đổi volume Windows, không đổi âm lượng DAC. ${deviceName} được giữ ở 100% (vừa bị đổi thành ${before}).`,
+  revertBeforeMuted: 'tắt tiếng',
+  revertBeforeBalance: 'lệch trái phải',
+} as const

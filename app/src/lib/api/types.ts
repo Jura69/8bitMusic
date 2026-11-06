@@ -14,6 +14,26 @@ export type IncompatKind =
   | 'asio_float_only'
   | 'dsd_requires_exclusive'
 
+export type EngineReasonCode =
+  | 'NO_ACTIVE_SESSION'
+  | 'NON_EXCLUSIVE_BACKEND'
+  | 'LOSSY_TRANSPORT'
+  | 'UNVERIFIED_ASIO_WRAPPER'
+  | 'LOSSY_SOURCE'
+  | 'FLOAT_SOURCE'
+  | 'FORMAT_MISMATCH'
+  | 'UNDERRUN'
+  | 'SILENCE_INSIDE_DATA'
+  | 'WRITE_FAILURES'
+  | 'PADDING_VIOLATION'
+  | 'DOP_MARKER_VIOLATION'
+  | 'ENDPOINT_VOLUME_ALTERED'
+  | 'ENDPOINT_VOLUME_UNVERIFIED'
+
+export type ReasonCode = EngineReasonCode | 'SOFTWARE_VOLUME_MODIFIED' | 'DSP_ACTIVE'
+
+export type OutputMode = 'asio' | 'exclusive' | 'shared'
+
 export type CompatAction =
   | 'use_shared'
   | 'use_exclusive'

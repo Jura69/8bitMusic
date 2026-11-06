@@ -38,6 +38,9 @@ mod tests_endpoint_volume_guard;
 #[cfg(test)]
 mod tests_endpoint_volume_guard_engine;
 
+#[cfg(test)]
+mod tests_reason_code_fixture;
+
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
 

@@ -5,6 +5,7 @@ import {
   apiPlayerSnapshot,
   subscribeEngineEvents,
 } from '../api/commands'
+import { COMPAT_ACTION_LABELS_VI } from '../api/copy/incompat-copy-vi'
 import type {
   AppSettings,
   BackendChoice,
@@ -18,17 +19,8 @@ import type {
 import { libraryStore } from './library.svelte'
 import { playerStore } from './player.svelte'
 
-const ACTION_LABELS_VI: Readonly<Record<CompatAction, string>> = {
-  use_shared: 'Dùng WASAPI Shared cho thiết bị này',
-  use_exclusive: 'Về chế độ WASAPI Exclusive',
-  retry: 'Thử lại',
-  skip_track: 'Bỏ qua bài này',
-  choose_device: 'Chọn thiết bị khác',
-  open_sound_settings: 'Mở Cài đặt Âm thanh Windows',
-}
-
 export function actionLabelVi(action: CompatAction): string {
-  return ACTION_LABELS_VI[action] ?? action
+  return COMPAT_ACTION_LABELS_VI[action] ?? action
 }
 
 export function isModeSwitchAction(action: CompatAction): boolean {
