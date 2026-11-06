@@ -59,6 +59,31 @@ export interface AppSettings {
   dop_disabled_devices?: string[]
   shared_devices?: string[]
 }
+export type EndpointVolumeIntegrity =
+  | 'not_monitored'
+  | 'not_applicable'
+  | 'untouched'
+  | 'unverified'
+  | 'altered'
+export type EndpointVolumeLock = 'locked' | 'unlocked' | 'unset'
+export interface EndpointVolumeStatusDto {
+  endpoint_id: string | null
+  name: string | null
+  percent: number | null
+  muted: boolean
+  integrity: EndpointVolumeIntegrity
+  lock: EndpointVolumeLock
+  consent_required: boolean
+}
+export interface EndpointChoiceDto {
+  id: string
+  name: string
+}
+export interface EndpointVolumeRevertedPayload {
+  name: string | null
+  previous_percent: number
+  previous_muted: boolean
+}
 export interface PlaybackTick {
   position_ms: number
   duration_ms: number

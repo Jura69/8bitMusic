@@ -67,6 +67,9 @@ pub fn core_player_seek(engine: &EngineHandle, ms: u64) -> Result<(), String> {
 }
 
 pub fn core_player_set_volume(engine: &EngineHandle, db: f32) -> Result<(), String> {
+    if engine.hardware_volume_blocked_by_lock() {
+        return Err("Volume Windows đang khóa 100% để giữ tín hiệu nguyên vẹn — hãy chỉnh âm lượng trên DAC.".to_string());
+    }
     engine.record_command_result(engine.player().set_hardware_volume(db))
 }
 

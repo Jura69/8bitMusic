@@ -3,6 +3,7 @@
 use crate::bridge::device_watch_bridge::DeviceWatchState;
 use crate::bridge::dynamic_output::{AppAudioOutput, OutputTargetConfig};
 use crate::bridge::effective_output::{resolve_effective_output, resolve_startup_device_id};
+use crate::bridge::endpoint_volume_guard::EndpointGuardShared;
 use crate::bridge::engine_event_fanout::{EngineEventFanout, build_rich_snapshot};
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::queue_persistence::AppQueueState;
@@ -35,6 +36,7 @@ pub struct EngineHandle {
     #[cfg(test)]
     pub(crate) sound_settings_opens: Arc<AtomicUsize>,
     pub(crate) spec_cache: Arc<Mutex<Option<SpecCacheEntry>>>,
+    pub(crate) endpoint_guard: EndpointGuardShared,
 }
 
 impl EngineHandle {
@@ -83,6 +85,7 @@ impl EngineHandle {
             #[cfg(test)]
             sound_settings_opens: Arc::default(),
             spec_cache: Arc::default(),
+            endpoint_guard: EndpointGuardShared::default(),
         })
     }
     #[must_use]

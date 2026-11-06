@@ -1,5 +1,6 @@
 <script lang="ts">
   import { compatStore } from '../stores/compat.svelte'
+  import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
   import { libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
   import { playlistsStore } from '../stores/playlists.svelte'
@@ -39,6 +40,15 @@
 {/if}
 
 <AddFolderPrompt />
+
+{#if endpointVolumeStore.revertNotice}
+  <div class="reconnect-banner" role="status">
+    <span>🔒 {endpointVolumeStore.revertNotice}</span>
+    <button type="button" class="error-close" onclick={() => endpointVolumeStore.clearRevertNotice()}>
+      Đã hiểu ✕
+    </button>
+  </div>
+{/if}
 
 {#if activeError}
   <div class="error-banner" role="alert">

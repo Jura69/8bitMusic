@@ -1,6 +1,7 @@
 <script lang="ts">
   import { buildSignalPathNodes } from '../api/signal-path-model'
   import { compatStore } from '../stores/compat.svelte'
+  import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
   import { playerStore } from '../stores/player.svelte'
 
   const activeDeviceName = $derived.by(() => {
@@ -25,6 +26,7 @@
       deviceName: activeDeviceName,
       bitPerfect: playerStore.bitPerfect,
       specWarnings: playerStore.specWarnings,
+      windowsVolumeLabel: endpointVolumeStore.windowsVolumeLabel,
     }),
   )
 </script>

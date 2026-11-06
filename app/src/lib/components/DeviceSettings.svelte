@@ -1,10 +1,12 @@
 <script lang="ts">
+  import EndpointVolumeSection from './device-settings/EndpointVolumeSection.svelte'
   import ExclusiveOutputSection from './device-settings/ExclusiveOutputSection.svelte'
   import LibraryFoldersSection from './device-settings/LibraryFoldersSection.svelte'
 </script>
 
 <section class="settings-view" aria-label="Cài đặt Thư viện và Thiết bị Đầu ra">
   <ExclusiveOutputSection />
+  <EndpointVolumeSection />
   <LibraryFoldersSection />
 </section>
 

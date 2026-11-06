@@ -32,6 +32,7 @@ fn query_current_process_cpu_seconds() -> Option<f64> {
 
 #[test]
 fn xi1_hw_full_ui_bridge_scenarios_and_cpu_budget() {
+    crate::bridge::endpoint_volume_guard::assert_xi1_endpoint_unity_for_hw();
     let dir = std::env::temp_dir().join("bitmusic_p9_hw_xi1_test");
     let _ = fs::remove_dir_all(&dir);
     let music_dir = dir.join("music");

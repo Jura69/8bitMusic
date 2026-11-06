@@ -32,9 +32,16 @@ mod tests_windows_integration;
 #[cfg(test)]
 mod tests_startup_cover_backfill;
 
+#[cfg(test)]
+mod tests_endpoint_volume_guard;
+
+#[cfg(test)]
+mod tests_endpoint_volume_guard_engine;
+
 #[cfg(all(test, feature = "hw-tests"))]
 mod hw_tests;
 
+use crate::bridge::endpoint_volume_guard::spawn_endpoint_volume_guard;
 use crate::bridge::engine_bridge::EngineHandle;
 use crate::bridge::library_handle::LibraryHandle;
 use crate::bridge::playback_ticker::{PlaybackSubscriberState, spawn_playback_ticker};
@@ -118,6 +125,7 @@ fn main() {
                 cover_ctx.clone(),
                 lock_app_scan,
             );
+            spawn_endpoint_volume_guard(app.handle().clone(), engine_handle.clone());
             let sub_state = PlaybackSubscriberState::new();
             spawn_playback_ticker(
                 app.handle().clone(),
@@ -156,6 +164,10 @@ fn main() {
             output_set_dop_enabled,
             output_settings,
             output_apply_compat_action,
+            endpoint_volume_status,
+            endpoint_volume_set_lock,
+            endpoint_volume_link,
+            endpoint_volume_choices,
             player_snapshot,
             player_load,
             player_play,

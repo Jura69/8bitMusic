@@ -9,6 +9,9 @@ import type {
   CompatAction,
   DroppedFolderPromptDto,
   DsdModeChoice,
+  EndpointChoiceDto,
+  EndpointVolumeRevertedPayload,
+  EndpointVolumeStatusDto,
   FolderDto,
   IncompatPayload,
   LibraryCoversUpdatedPayload,
@@ -181,6 +184,32 @@ export async function apiOutputSettings(): Promise<AppSettings> {
   return invoke<AppSettings>('output_settings')
 }
 
+export async function apiEndpointVolumeStatus(): Promise<EndpointVolumeStatusDto | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<EndpointVolumeStatusDto>('endpoint_volume_status')
+}
+
+export async function apiEndpointVolumeSetLock(
+  endpointId: string,
+  lock: boolean,
+): Promise<EndpointVolumeStatusDto | null> {
+  if (!isTauriRuntime()) return null
+  return invoke<EndpointVolumeStatusDto>('endpoint_volume_set_lock', { endpointId, lock })
+}
+
+export async function apiEndpointVolumeLink(
+  asioName: string,
+  endpointId: string | null,
+): Promise<void> {
+  if (!isTauriRuntime()) return
+  await invoke('endpoint_volume_link', { asioName, endpointId })
+}
+
+export async function apiEndpointVolumeChoices(): Promise<EndpointChoiceDto[]> {
+  if (!isTauriRuntime()) return []
+  return invoke<EndpointChoiceDto[]>('endpoint_volume_choices')
+}
+
 export async function apiPlayerSnapshot(): Promise<PlayerSnapshotDto | null> {
   if (!isTauriRuntime()) return null
   return invoke<PlayerSnapshotDto>('player_snapshot')
@@ -272,6 +301,8 @@ export interface EngineEventCallbacks {
   onOpenRequestsUpdated?: (payload: { source?: string; imported_ids?: number[] }) => void
   onLibraryCoversUpdated?: (payload: LibraryCoversUpdatedPayload) => void
   onWindowMinimizedChanged?: (payload: { minimized: boolean }) => void
+  onEndpointVolumeChanged?: (payload: EndpointVolumeStatusDto) => void
+  onEndpointVolumeReverted?: (payload: EndpointVolumeRevertedPayload) => void
 }
 
 export async function subscribeEngineEvents(
@@ -367,6 +398,20 @@ export async function subscribeEngineEvents(
     unlistens.push(
       await listen<{ minimized: boolean }>('window-minimized-changed', (e) =>
         cbs.onWindowMinimizedChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onEndpointVolumeChanged) {
+    unlistens.push(
+      await listen<EndpointVolumeStatusDto>('endpoint-volume-changed', (e) =>
+        cbs.onEndpointVolumeChanged?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onEndpointVolumeReverted) {
+    unlistens.push(
+      await listen<EndpointVolumeRevertedPayload>('endpoint-volume-reverted', (e) =>
+        cbs.onEndpointVolumeReverted?.(e.payload),
       ),
     )
   }

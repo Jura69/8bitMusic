@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sanitizeDominantColor } from '../api/cover-url'
   import { formatDurationMs } from '../api/types'
+  import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
   import { libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
   import { uiPrefsStore } from '../stores/ui-prefs.svelte'
@@ -132,7 +133,7 @@
         </div>
 
         <div class="npv-vol">
-          {#if !playerStore.volumeCaps.locked}
+          {#if !playerStore.volumeCaps.locked && !endpointVolumeStore.isLocked}
             <label class="vol-wrap">
               <span>{playerStore.volumeDb.toFixed(1)} dB</span>
               <input
@@ -146,7 +147,11 @@
               />
             </label>
           {:else}
-            <span class="vol-locked">Volume: khóa 100% — chỉnh trên DAC/amp</span>
+            <span class="vol-locked">
+              {endpointVolumeStore.isLocked && endpointVolumeStore.status.integrity === 'untouched'
+                ? 'Volume Windows khóa 100% — chỉnh âm lượng trên DAC'
+                : (endpointVolumeStore.windowsVolumeLabel ?? 'Volume phần mềm 100% — chỉnh trên DAC/amp')}
+            </span>
           {/if}
         </div>
       </div>

@@ -5,6 +5,7 @@
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
   import AppBanners from './lib/components/AppBanners.svelte'
   import DeviceSettings from './lib/components/DeviceSettings.svelte'
+  import EndpointVolumeLockDialog from './lib/components/EndpointVolumeLockDialog.svelte'
   import IncompatibilityDialog from './lib/components/IncompatibilityDialog.svelte'
   import NowPlayingBar from './lib/components/NowPlayingBar.svelte'
   import NowPlayingView from './lib/components/NowPlayingView.svelte'
@@ -13,6 +14,7 @@
   import SearchBox from './lib/components/SearchBox.svelte'
   import VirtualTrackTable from './lib/components/VirtualTrackTable.svelte'
   import { compatStore, formatTopbarBackendLabel } from './lib/stores/compat.svelte'
+  import { endpointVolumeStore } from './lib/stores/endpoint-volume.svelte'
   import { libraryStore } from './lib/stores/library.svelte'
   import { playerStore } from './lib/stores/player.svelte'
   import { playlistsStore } from './lib/stores/playlists.svelte'
@@ -82,7 +84,7 @@
       altKey: e.altKey,
       metaKey: e.metaKey,
       textEntryFocused: e.target instanceof HTMLElement && isTextEntryTarget(e.target),
-      dialogOpen: compatStore.activeIncompat !== null,
+      dialogOpen: compatStore.activeIncompat !== null || endpointVolumeStore.consentOpen,
       activeView: libraryStore.activeView,
       mode: uiPrefsStore.nowPlayingMode,
     })
@@ -122,6 +124,7 @@
       () => void libraryStore.refreshAfterCoverBackfill(),
     )
     void compatStore.init()
+    void endpointVolumeStore.init()
     void libraryStore.refreshCatalog()
     void playlistsStore.refreshPlaylists()
   })
@@ -201,6 +204,9 @@
 
 {#if compatStore.activeIncompat}
   <IncompatibilityDialog payload={compatStore.activeIncompat} />
+{/if}
+{#if endpointVolumeStore.consentOpen}
+  <EndpointVolumeLockDialog />
 {/if}
 
 <style>

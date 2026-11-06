@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::settings::endpoint_volume_settings::EndpointVolumeSettings;
 use bitmusic_engine_core::{BackendKind, DsdMode, is_known_dop_device};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -74,6 +75,8 @@ pub struct AppSettings {
     pub dop_disabled_devices: Vec<String>,
     #[serde(default)]
     pub shared_devices: Vec<String>,
+    #[serde(default)]
+    pub endpoint_volume: EndpointVolumeSettings,
 }
 
 impl Default for AppSettings {
@@ -85,6 +88,7 @@ impl Default for AppSettings {
             dop_enabled_devices: vec![XI1_WASAPI_ID.to_string(), XI1_ASIO_NAME.to_string()],
             dop_disabled_devices: Vec::new(),
             shared_devices: Vec::new(),
+            endpoint_volume: EndpointVolumeSettings::default(),
         }
     }
 }

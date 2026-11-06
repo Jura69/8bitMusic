@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub mod asio_endpoint_match;
 pub mod compat_actions;
 pub mod device_watch_bridge;
 pub mod dropped_folder_tokens;
 pub mod dynamic_output;
 pub mod effective_output;
+pub mod endpoint_volume_guard;
+pub mod endpoint_volume_guard_engine;
+pub mod endpoint_volume_guard_state;
 pub mod engine_bridge;
 pub mod engine_event_fanout;
 pub mod external_track_import;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BitPerfectDto } from '../api/types'
   import { buildBitPerfectBadgeModel, compatStore } from '../stores/compat.svelte'
+  import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
 
   interface Props {
     status: BitPerfectDto
@@ -86,6 +87,16 @@
           Volume phần mềm:
           <span>{status.software_volume_untouched ? 'Nguyên vẹn 100%' : 'Đã can thiệp'}</span>
         </div>
+        {#if endpointVolumeStore.windowsVolumeLabel}
+          <div>
+            {endpointVolumeStore.windowsVolumeLabel}
+            {#if endpointVolumeStore.status.endpoint_id && !endpointVolumeStore.isLocked}
+              <button type="button" class="bp-lock" onclick={() => endpointVolumeStore.requestLock()}>
+                Khóa 100%…
+              </button>
+            {/if}
+          </div>
+        {/if}
         <div>
           DSP / Resampler:
           <span>{status.dsp_bypassed ? 'Đã bỏ qua hoàn toàn' : 'Đang bật'}</span>
@@ -163,6 +174,18 @@
     margin-bottom: 8px;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .bp-lock {
+    margin-left: 8px;
+    background: var(--accent-gold);
+    color: #0b0d11;
+    border: none;
+    border-radius: 3px;
+    padding: 1px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .bp-close {

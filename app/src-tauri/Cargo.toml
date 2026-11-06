@@ -10,7 +10,7 @@ repository.workspace = true
 
 [features]
 default = []
-hw-tests = []
+hw-tests = ["bitmusic-output-wasapi/hw-tests"]
 
 [build-dependencies]
 tauri-build = { workspace = true }

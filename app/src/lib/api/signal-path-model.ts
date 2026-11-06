@@ -21,6 +21,7 @@ export interface SignalPathInput {
   deviceName?: string | null
   bitPerfect: BitPerfectDto
   specWarnings?: string[]
+  windowsVolumeLabel?: string | null
 }
 
 const DEFAULT_REASON_VI: Readonly<Record<string, string>> = {
@@ -36,6 +37,8 @@ const DEFAULT_REASON_VI: Readonly<Record<string, string>> = {
   DOP_MARKER_VIOLATION: 'Vi phạm chuỗi marker DoP 0x05/0xFA',
   UNVERIFIED_ASIO_WRAPPER: 'Driver cầu nối trung gian không đảm bảo bit-perfect',
   LOSSY_TRANSPORT: 'Đường truyền thiết bị nén có suy hao (Bluetooth)',
+  ENDPOINT_VOLUME_ALTERED: 'Volume Windows đã giảm tín hiệu (không ở 100%) trong bài này',
+  ENDPOINT_VOLUME_UNVERIFIED: 'Chưa xác minh được volume Windows của thiết bị',
 }
 
 export function reasonCodeToNodeId(code: string): SignalNodeId | null {
@@ -55,6 +58,8 @@ export function reasonCodeToNodeId(code: string): SignalNodeId | null {
     case 'FORMAT_MISMATCH':
     case 'WRITE_FAILURES':
     case 'LOSSY_TRANSPORT':
+    case 'ENDPOINT_VOLUME_ALTERED':
+    case 'ENDPOINT_VOLUME_UNVERIFIED':
       return 'device'
     default:
       return null
@@ -126,10 +131,13 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
 
   const dspLabel = bitPerfect.dsp_bypassed ? 'Không DSP' : 'DSP đang bật'
   const volLabel = bitPerfect.software_volume_untouched ? 'Volume 100%' : 'Volume can thiệp'
-  const deviceDetail =
+  const baseDeviceDetail =
     input.deviceName && input.deviceLabel
       ? `${input.deviceName} • ${input.deviceLabel}`
       : (input.deviceLabel ?? input.deviceName ?? 'Chưa mở thiết bị')
+  const deviceDetail = input.windowsVolumeLabel
+    ? `${baseDeviceDetail} • ${input.windowsVolumeLabel}`
+    : baseDeviceDetail
 
   const defs: { id: SignalNodeId; title: string; detail: string }[] = [
     {
