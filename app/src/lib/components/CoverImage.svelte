@@ -6,6 +6,7 @@
     dominantColor?: string | null
     size?: CoverSize
     px?: number
+    fluid?: boolean
     alt?: string
     rounded?: number
   }
@@ -15,6 +16,7 @@
     dominantColor = null,
     size = 's',
     px,
+    fluid = false,
     alt = 'Ảnh bìa nhạc',
     rounded = 4,
   }: Props = $props()
@@ -26,11 +28,13 @@
   const resolvedUrl = $derived(coverUrl(coverId, size))
   const bgColor = $derived(sanitizeDominantColor(dominantColor) ?? 'var(--bg-surface)')
   const showImg = $derived(resolvedUrl !== null && failedUrl !== resolvedUrl)
+  const frameSize = $derived(fluid ? 'width: 100%; aspect-ratio: 1 / 1;' : `width: ${dim}px; height: ${dim}px;`)
 </script>
 
 <div
   class="cover-frame"
-  style={`width: ${dim}px; height: ${dim}px; border-radius: ${rounded}px; background-color: ${bgColor};`}
+  class:cover-fluid={fluid}
+  style={`${frameSize} border-radius: ${rounded}px; background-color: ${bgColor};`}
   role={showImg ? undefined : 'img'}
   aria-label={showImg ? undefined : alt}
 >
@@ -39,8 +43,8 @@
       class="cover-img"
       src={resolvedUrl}
       {alt}
-      width={dim}
-      height={dim}
+      width={fluid ? undefined : dim}
+      height={fluid ? undefined : dim}
       loading="lazy"
       decoding="async"
       onerror={() => {
@@ -62,6 +66,10 @@
     flex-shrink: 0;
     border: 1px solid var(--border-hairline);
     user-select: none;
+  }
+
+  .cover-fluid .cover-glyph {
+    font-size: clamp(32px, 12vmin, 96px);
   }
 
   .cover-img {

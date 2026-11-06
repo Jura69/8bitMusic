@@ -79,22 +79,31 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 ## 5. Hệ thống Cover Art, Gradient Màu Chủ Đạo & Ngân sách Motion
 
 ### 5.1. Quy chuẩn Cover Art (`CoverImage`)
-- **Tỉ lệ & Chống nhảy bố cục (Zero CLS):** Mọi khung ảnh bìa bắt buộc có tỉ lệ vuông `1:1` (`object-fit: cover`) với `width` và `height` cố định theo pixel, `loading="lazy"`, `decoding="async"`, và `alt` tiếng Việt mô tả rõ đối tượng (`"Ảnh bìa album <tên>"`).
+- **Tỉ lệ & Chống nhảy bố cục (Zero CLS):** Mọi khung ảnh bìa bắt buộc có tỉ lệ vuông `1:1` (`object-fit: cover`) với `width` và `height` cố định theo pixel (hoặc prop `fluid`: `width: 100%` + `aspect-ratio: 1 / 1` theo khung chứa), `loading="lazy"`, `decoding="async"`, và `alt` tiếng Việt mô tả rõ đối tượng (`"Ảnh bìa album <tên>"`).
 - **Ba cấp kích thước (`http://cover.localhost/<32-hex>/<xs|s|l>`, JPEG q85):**
   - **`xs` (cache 96×96 px):** Dùng cho cột thumbnail trong bảng bài hát (`28×28 px`, bo góc `3px` bên trong hàng cao `36px`) và thanh điều khiển dưới đáy `NowPlayingBar` (`48×48 px`, bo góc `4px`).
   - **`s` (cache 320×320 px):** Dùng cho thẻ album trong lưới `AlbumGrid` / `AlbumCard` (khung vuông cố định `164×164 px` bên trong thẻ lưới, bo góc `4px`). **Tuyệt đối không** nạp ảnh cỡ `l` trong lưới album.
-  - **`l` (cache 800×800 px):** Dùng cho header trang chi tiết `AlbumDetailView` (`176×176 px`, bo góc `6px`) và màn toàn khung `NowPlayingView` (`236×236 px`, bo góc `8px`).
+  - **`l` (cache 800×800 px):** Dùng cho header trang chi tiết `AlbumDetailView` (`176×176 px`, bo góc `6px`) màn Đang phát chế độ Console (`NowPlayingView`, `fluid` trong khung `clamp(180px, 30vw, 440px)`, bo góc `8px`) và cover chính của chế độ Cover (`fluid` trong khung `min(52vh, 62vw, 640px)`, bo góc `10px`).
 - **Placeholder:** Khi bài/album không có ảnh (`cover_id = null`) hoặc ảnh lỗi (`onerror`), hiển thị khung vuông cùng kích thước với nền `dominant_color` (nếu hợp lệ `#RRGGBB`) hoặc `--bg-surface` (`#181D27`), viền `1px solid var(--border-hairline)` và ký hiệu `♪` màu `--text-muted`.
 
 ### 5.2. Gradient tĩnh từ Màu Chủ Đạo (`dominant_color`)
 - Giá trị `dominant_color` đã được tầng Rust chuẩn hóa độ tối để bảo đảm độ tương phản **≥ 4.5:1 (WCAG AA)** với `--text-primary` (`#EEF1F6`) và `--text-secondary` (`#9CA8BC`).
 - Header của `AlbumDetailView` và nền `NowPlayingView` dùng `linear-gradient` CSS tĩnh pha từ `dominant_color` sang `--bg-panel` (`#12161E`) / `--bg-chassis` (`#0B0D11`).
-- **Nghiêm cấm** sử dụng `backdrop-filter` hoặc `filter: blur()` trên ảnh bìa lớn để tránh tiêu tốn GPU/CPU của WebView2.
+- **Nghiêm cấm** `backdrop-filter`, và cấm `filter: blur()` trên ảnh bìa cỡ `l`, để tránh tiêu tốn GPU/CPU của WebView2. Ngoại lệ duy nhất là nền chế độ Cover (§5.4): ảnh cỡ `s` (320 px) phóng to với `filter: blur()` **tĩnh**, không animation.
 
 ### 5.3. Ngân sách Chuyển động & Hiệu năng (Motion & CPU Budget < 2%)
 - **Không animation vô hạn khi đang phát:** Không dùng `@keyframes` quay đĩa, sóng nhạc, hay hiệu ứng nhấp nháy liên tục trong lúc phát nhạc.
 - **Transition ngắn khi tương tác:** Chỉ dùng CSS transition ngắn (`120ms–150ms ease`) cho trạng thái hover/focus của nút phát phủ trên `AlbumCard`, nút điều khiển và viền tiêu điểm.
 - **Tối ưu khi cửa sổ ẩn (`playerStore.isHidden`):** Khi cửa sổ thu nhỏ hoặc bị che khuất (`document.hidden`), giao diện ngừng cập nhật DOM thanh tiến độ seek và thời gian phát để giữ mức sử dụng CPU toàn ứng dụng `≤ 0,65%` khi thu nhỏ và `< 2%` khi mở màn `NowPlayingView`.
+
+### 5.4. Chế độ Cover của màn Đang phát (`now-playing/NowPlayingCoverMode.svelte`)
+- **Hai chế độ:** màn Đang phát có **Console** (bố cục studio, sơ đồ tín hiệu, volume, cảnh báo spec) và **Cover** (cover lớn, ẩn mọi thứ khác). Lựa chọn lưu ở `localStorage` key `bitmusic.nowPlayingMode` (`ui-prefs.svelte.ts`); giá trị lạ hoặc không đọc được thì về `console`.
+- **Toàn cửa sổ:** khi `activeView === 'now_playing'` và chế độ là `cover`, `App.svelte` render khung Cover **thay cho** topbar, sidebar, nội dung và thanh đang phát (không chồng lớp, nên phần ẩn không nhận Tab). `AppBanners` (banner kết nối lại, nhắc thêm thư mục, banner lỗi) xếp phía trên khung Cover; `IncompatibilityDialog` nằm ngoài cả hai nhánh nên luôn nổi trên cùng.
+- **Bố cục:** trên cùng có nút `← Quay lại (Esc)` và `Console (C)`; giữa là cover `l`, tên bài, nghệ sĩ, album • năm, thanh seek, `⏮ ⏯ ⏭`, huy hiệu Bit-Perfect thu nhỏ `0.9`. Không có sơ đồ tín hiệu, volume, cảnh báo spec.
+- **Nền và tương phản:** ảnh `s` phủ toàn khung (`object-fit: cover`, `filter: blur(48px) saturate(1.15)` tĩnh), trên đó lớp màu chủ đạo `opacity: 0.5` và lớp tối cố định `rgba(11,13,17,0.45 → 0.78)` để chữ `--text-primary` (`#EEF1F6`) đủ đọc trên ảnh sáng. Không có cover hoặc ảnh lỗi: nền gradient màu chủ đạo như Console, cover hiện glyph `♪` trên màu chủ đạo.
+- **Chuyển động:** chỉ fade-in một lần `180ms` khi vào; tắt hẳn dưới `@media (prefers-reduced-motion: reduce)`.
+- **Tiêu điểm:** khi mở, focus về chính khung Cover (`tabindex="-1"`), không về nút, để `Space`, `←/→` và `C` hoạt động ngay.
+- **Điểm vào:** nút `⛶ Cover` trên thanh đang phát (đặt chế độ Cover rồi mở màn Đang phát), nút `⛶ Cover (C)` trong Console, mục sidebar "Đang phát" (dùng chế độ đã nhớ), phím `C`.
 
 ## 6. Sơ đồ bố cục tổng thể (Application Wireframe)
 
@@ -123,4 +132,5 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 - `Enter`: Khi tiêu điểm đang ở thẻ `AlbumCard`, nhấn `Enter` mở trang chi tiết album (`AlbumDetailView`).
 - `ArrowLeft` / `ArrowRight`: Tua lùi / tua tới `5 giây` (`±5000 ms`).
 - `Ctrl+F`: Đưa tiêu điểm vào ô tìm kiếm toàn cục (`SearchBox`, debounce `150 ms`).
-- `Escape`: Đóng popover huy hiệu Bit-Perfect, hộp thoại xác nhận DoP, hoặc quay lại từ trang `AlbumDetailView` / `NowPlayingView`.
+- `C` (không kèm Ctrl/Alt/Meta, tiêu điểm không ở ô nhập chữ; nút và thanh trượt không chặn): đang ở chế độ Cover thì về Console; mọi trường hợp khác thì bật chế độ Cover và mở màn Đang phát.
+- `Escape`: Đóng popover huy hiệu Bit-Perfect, hộp thoại không tương thích (ưu tiên trước), hộp thoại xác nhận DoP, hoặc quay lại từ trang `AlbumDetailView` / `NowPlayingView`. Ở chế độ Cover, `Escape` đóng màn Đang phát và vẫn giữ lựa chọn Cover cho lần mở sau.

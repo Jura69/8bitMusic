@@ -2,6 +2,7 @@
   import { formatDurationMs, formatSignalChain } from '../api/types'
   import { libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
+  import { uiPrefsStore } from '../stores/ui-prefs.svelte'
   import BitPerfectBadge from './BitPerfectBadge.svelte'
   import CoverImage from './CoverImage.svelte'
 
@@ -20,6 +21,11 @@
   function handleSeekChange(e: Event): void {
     const target = e.currentTarget as HTMLInputElement
     void playerStore.seek(Number(target.value))
+  }
+
+  function openCoverMode(): void {
+    uiPrefsStore.setNowPlayingMode('cover')
+    libraryStore.openNowPlaying()
   }
 
   function handleVolumeInput(e: Event): void {
@@ -123,7 +129,18 @@
   </div>
 
   <div class="np-right">
-    <BitPerfectBadge status={playerStore.bitPerfect} />
+    <div class="np-right-row">
+      <button
+        type="button"
+        class="np-cover-btn"
+        onclick={openCoverMode}
+        title="Mở chế độ Cover (C)"
+        aria-label="Mở chế độ Cover toàn cửa sổ"
+      >
+        ⛶ Cover
+      </button>
+      <BitPerfectBadge status={playerStore.bitPerfect} />
+    </div>
     <div class="np-volume">
       {#if !playerStore.volumeCaps.locked}
         <label class="np-vol-slider-wrap">
@@ -191,6 +208,13 @@
   .np-time { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); min-width: 40px; font-variant-numeric: tabular-nums; }
   .np-seek-slider { flex: 1; accent-color: var(--accent-gold); }
   .np-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .np-right-row { display: flex; align-items: center; gap: 8px; }
+  .np-cover-btn {
+    background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-hairline);
+    border-radius: 3px; padding: 3px 9px; font-family: var(--font-mono); font-size: 11px; cursor: pointer;
+  }
+  .np-cover-btn:hover { color: var(--text-primary); }
+  .np-cover-btn:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
   .np-vol-locked { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); }
   .np-vol-slider-wrap { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-primary); }
 </style>

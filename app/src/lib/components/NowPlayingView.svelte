@@ -3,6 +3,7 @@
   import { formatDurationMs } from '../api/types'
   import { libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
+  import { uiPrefsStore } from '../stores/ui-prefs.svelte'
   import BitPerfectBadge from './BitPerfectBadge.svelte'
   import CoverImage from './CoverImage.svelte'
   import SignalPathDiagram from './SignalPathDiagram.svelte'
@@ -36,19 +37,29 @@
       ← Quay lại (Esc)
     </button>
     <div class="npv-badge-row">
+      <button
+        type="button"
+        class="btn-back"
+        onclick={() => uiPrefsStore.setNowPlayingMode('cover')}
+        title="Chuyển sang chế độ Cover (C)"
+      >
+        ⛶ Cover (C)
+      </button>
       <BitPerfectBadge status={playerStore.bitPerfect} placement="down" />
     </div>
   </header>
 
   <div class="npv-hero">
-    <CoverImage
-      coverId={track?.cover_id}
-      dominantColor={track?.dominant_color}
-      size="l"
-      px={236}
-      rounded={8}
-      alt={track ? `Ảnh bìa ${track.album || track.title}` : 'Ảnh bìa bài đang phát'}
-    />
+    <div class="npv-cover">
+      <CoverImage
+        coverId={track?.cover_id}
+        dominantColor={track?.dominant_color}
+        size="l"
+        fluid
+        rounded={8}
+        alt={track ? `Ảnh bìa ${track.album || track.title}` : 'Ảnh bìa bài đang phát'}
+      />
+    </div>
 
     <div class="npv-meta">
       <span class="npv-eyebrow">ĐANG PHÁT • STUDIO CONSOLE</span>
@@ -166,6 +177,8 @@
   }
   .btn-back:focus-visible, .ctrl-btn:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
   .npv-hero { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+  .npv-cover { width: clamp(180px, 30vw, 440px); flex-shrink: 0; }
+  .npv-badge-row { display: flex; align-items: center; gap: 10px; }
   .npv-meta { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 6px; }
   .npv-eyebrow { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--accent-gold); }
   .npv-title { font-family: var(--font-display); font-size: 26px; margin: 0; color: var(--text-primary); }

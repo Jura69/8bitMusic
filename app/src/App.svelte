@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { ActiveView } from './lib/api/types'
-  import AddFolderPrompt from './lib/components/AddFolderPrompt.svelte'
   import AlbumDetailView from './lib/components/AlbumDetailView.svelte'
   import AlbumGrid from './lib/components/AlbumGrid.svelte'
+  import AppBanners from './lib/components/AppBanners.svelte'
   import DeviceSettings from './lib/components/DeviceSettings.svelte'
   import IncompatibilityDialog from './lib/components/IncompatibilityDialog.svelte'
   import NowPlayingBar from './lib/components/NowPlayingBar.svelte'
   import NowPlayingView from './lib/components/NowPlayingView.svelte'
+  import NowPlayingCoverMode from './lib/components/now-playing/NowPlayingCoverMode.svelte'
   import PlaylistEditor from './lib/components/PlaylistEditor.svelte'
   import SearchBox from './lib/components/SearchBox.svelte'
   import VirtualTrackTable from './lib/components/VirtualTrackTable.svelte'
@@ -15,6 +16,7 @@
   import { libraryStore } from './lib/stores/library.svelte'
   import { playerStore } from './lib/stores/player.svelte'
   import { playlistsStore } from './lib/stores/playlists.svelte'
+  import { decideCoverModeKey, isTextEntryTarget, uiPrefsStore } from './lib/stores/ui-prefs.svelte'
 
   let searchInputEl = $state<HTMLInputElement | null>(null)
 
@@ -27,8 +29,8 @@
     { id: 'settings', label: 'Cài đặt & DAC' },
   ]
 
-  const activeError = $derived(
-    playerStore.errorBanner ?? libraryStore.errorBanner ?? playlistsStore.errorBanner,
+  const coverModeActive = $derived(
+    libraryStore.activeView === 'now_playing' && uiPrefsStore.nowPlayingMode === 'cover',
   )
 
   $effect(() => {
@@ -36,12 +38,6 @@
       void compatStore.refreshCompatState()
     }
   })
-
-  function dismissAllErrors(): void {
-    playerStore.clearError()
-    libraryStore.errorBanner = null
-    playlistsStore.errorBanner = null
-  }
 
   function isInteractiveTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false
@@ -77,6 +73,21 @@
         libraryStore.closeNowPlaying()
         return
       }
+    }
+    const coverAction = decideCoverModeKey({
+      key: e.key,
+      ctrlKey: e.ctrlKey,
+      altKey: e.altKey,
+      metaKey: e.metaKey,
+      textEntryFocused: e.target instanceof HTMLElement && isTextEntryTarget(e.target),
+      activeView: libraryStore.activeView,
+      mode: uiPrefsStore.nowPlayingMode,
+    })
+    if (coverAction !== 'none') {
+      e.preventDefault()
+      uiPrefsStore.setNowPlayingMode(coverAction === 'to_console' ? 'console' : 'cover')
+      if (coverAction === 'open_cover') libraryStore.openNowPlaying()
+      return
     }
     if (isInteractiveTarget(e.target)) return
 
@@ -116,98 +127,78 @@
 <svelte:window onkeydown={handleGlobalKeydown} />
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
-<div class="studio-shell">
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark">8bitMusic</span>
-      <span class="brand-sub">BIT-PERFECT STUDIO CONSOLE</span>
+{#if coverModeActive}
+  <div class="cover-shell">
+    <div class="cover-banners">
+      <AppBanners />
     </div>
-
-    <SearchBox bind:inputEl={searchInputEl} />
-
-    <div class="topbar-status">
-      <span
-        class="backend-pill"
-        class:backend-pill-shared={compatStore.effectiveBackend === 'wasapi_shared'}
-      >
-        {formatTopbarBackendLabel(playerStore.backend, compatStore.effectiveBackend)}
-      </span>
-    </div>
-  </header>
-
-  {#if compatStore.reconnectPrompt}
-    <div class="reconnect-banner" role="status">
-      <span>🔌 Đã kết nối lại thiết bị: {compatStore.reconnectPrompt.device_name}</span>
-      <div class="reconnect-actions">
-        <button
-          type="button"
-          class="reconnect-btn"
-          onclick={() => void compatStore.acceptReconnectPrompt()}
-        >
-          [{compatStore.reconnectPrompt.label_vi}]
-        </button>
-        <button
-          type="button"
-          class="error-close"
-          onclick={() => compatStore.dismissReconnectPrompt()}
-        >
-          Đóng ✕
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  <AddFolderPrompt />
-
-  {#if activeError}
-    <div class="error-banner" role="alert">
-      <span>⚠ {activeError}</span>
-      <button type="button" class="error-close" onclick={dismissAllErrors}>Đã hiểu ✕</button>
-    </div>
-  {/if}
-
-  <div class="workspace-body">
-    <nav class="sidebar" aria-label="Điều hướng chính">
-      {#each navItems as item (item.id)}
-        <button
-          type="button"
-          class="nav-btn"
-          class:nav-active={isNavActive(item.id)}
-          onclick={() => (libraryStore.activeView = item.id)}
-        >
-          <span>{item.label}</span>
-          {#if item.badge}
-            <span class="nav-count">{item.badge()}</span>
-          {/if}
-        </button>
-      {/each}
-    </nav>
-
-    <main class="main-stage">
-      {#if libraryStore.activeView === 'tracks'}
-        <VirtualTrackTable />
-      {:else if libraryStore.activeView === 'albums'}
-        <AlbumGrid mode="albums" />
-      {:else if libraryStore.activeView === 'album_detail'}
-        <AlbumDetailView />
-      {:else if libraryStore.activeView === 'artists'}
-        <AlbumGrid mode="artists" />
-      {:else if libraryStore.activeView === 'playlists'}
-        <PlaylistEditor />
-      {:else if libraryStore.activeView === 'now_playing'}
-        <NowPlayingView />
-      {:else if libraryStore.activeView === 'settings'}
-        <DeviceSettings />
-      {/if}
-    </main>
+    <NowPlayingCoverMode />
   </div>
+{:else}
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">8bitMusic</span>
+        <span class="brand-sub">BIT-PERFECT STUDIO CONSOLE</span>
+      </div>
 
-  <NowPlayingBar />
+      <SearchBox bind:inputEl={searchInputEl} />
 
-  {#if compatStore.activeIncompat}
-    <IncompatibilityDialog payload={compatStore.activeIncompat} />
-  {/if}
-</div>
+      <div class="topbar-status">
+        <span
+          class="backend-pill"
+          class:backend-pill-shared={compatStore.effectiveBackend === 'wasapi_shared'}
+        >
+          {formatTopbarBackendLabel(playerStore.backend, compatStore.effectiveBackend)}
+        </span>
+      </div>
+    </header>
+
+    <AppBanners />
+
+    <div class="workspace-body">
+      <nav class="sidebar" aria-label="Điều hướng chính">
+        {#each navItems as item (item.id)}
+          <button
+            type="button"
+            class="nav-btn"
+            class:nav-active={isNavActive(item.id)}
+            onclick={() => (libraryStore.activeView = item.id)}
+          >
+            <span>{item.label}</span>
+            {#if item.badge}
+              <span class="nav-count">{item.badge()}</span>
+            {/if}
+          </button>
+        {/each}
+      </nav>
+
+      <main class="main-stage">
+        {#if libraryStore.activeView === 'tracks'}
+          <VirtualTrackTable />
+        {:else if libraryStore.activeView === 'albums'}
+          <AlbumGrid mode="albums" />
+        {:else if libraryStore.activeView === 'album_detail'}
+          <AlbumDetailView />
+        {:else if libraryStore.activeView === 'artists'}
+          <AlbumGrid mode="artists" />
+        {:else if libraryStore.activeView === 'playlists'}
+          <PlaylistEditor />
+        {:else if libraryStore.activeView === 'now_playing'}
+          <NowPlayingView />
+        {:else if libraryStore.activeView === 'settings'}
+          <DeviceSettings />
+        {/if}
+      </main>
+    </div>
+
+    <NowPlayingBar />
+  </div>
+{/if}
+
+{#if compatStore.activeIncompat}
+  <IncompatibilityDialog payload={compatStore.activeIncompat} />
+{/if}
 
 <style>
   .studio-shell { display: flex; flex-direction: column; width: 100%; height: 100vh; background: var(--bg-chassis); color: var(--text-primary); }
@@ -223,21 +214,6 @@
     background: var(--bg-surface); border: 1px solid var(--border-hairline); padding: 3px 9px; border-radius: 3px;
   }
   .backend-pill-shared { color: var(--badge-warn-fg); background: var(--badge-warn-bg); border-color: rgba(251, 191, 36, 0.45); }
-  .reconnect-banner {
-    display: flex; justify-content: space-between; align-items: center; padding: 8px 18px;
-    background: var(--bg-surface); color: var(--accent-gold); border-bottom: 1px solid var(--border-hairline); font-size: 12.5px;
-  }
-  .reconnect-actions { display: flex; gap: 8px; align-items: center; }
-  .reconnect-btn { background: var(--accent-gold); color: #0b0d11; border: none; border-radius: 3px; padding: 3px 10px; font-weight: 700; cursor: pointer; font-size: 12px; }
-  .error-banner {
-    display: flex; justify-content: space-between; align-items: center; padding: 8px 18px;
-    background: var(--badge-err-bg); color: var(--badge-err-fg);
-    border-bottom: 1px solid rgba(248, 113, 113, 0.45); font-size: 12.5px;
-  }
-  .error-close {
-    background: transparent; color: var(--badge-err-fg); border: 1px solid rgba(248, 113, 113, 0.5);
-    border-radius: 3px; padding: 2px 8px; cursor: pointer; font-size: 11.5px;
-  }
   .workspace-body { flex: 1; display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
   .sidebar { background: var(--bg-panel); border-right: 1px solid var(--border-hairline); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }
   .nav-btn {
@@ -249,5 +225,7 @@
   .nav-btn:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
   .nav-active { background: var(--bg-surface); color: var(--accent-gold); border-color: rgba(224, 159, 90, 0.4); font-weight: 600; }
   .nav-count { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .cover-shell { display: flex; flex-direction: column; width: 100%; height: 100vh; background: var(--bg-chassis); }
+  .cover-banners { position: relative; z-index: 60; flex-shrink: 0; }
   .main-stage { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
 </style>
