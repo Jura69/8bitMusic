@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { BIT_PERFECT_COPY_VI } from '../api/copy/bit-perfect-copy-vi'
+  import { COMMON_COPY_VI } from '../api/copy/common-copy-vi'
   import type { BitPerfectDto } from '../api/types'
   import { buildBitPerfectBadgeModel, compatStore } from '../stores/compat.svelte'
   import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
+  import Icon from './ui/Icon.svelte'
+  import InfoTip from './ui/InfoTip.svelte'
+  import TechDetails from './ui/TechDetails.svelte'
 
   interface Props {
     status: BitPerfectDto
@@ -11,13 +16,12 @@
   let { status, placement = 'up' }: Props = $props()
   let open = $state(false)
 
+  const copy = BIT_PERFECT_COPY_VI
   const badge = $derived(buildBitPerfectBadgeModel(status, compatStore.effectiveBackend))
-  const isIdle = $derived(badge.isIdle)
-  const badgeText = $derived(badge.badgeText)
-
-  function togglePopover(): void {
-    open = !open
-  }
+  const techLines = $derived([
+    status.software_volume_untouched ? copy.softwareVolumeUntouched : copy.softwareVolumeModified,
+    status.dsp_bypassed ? copy.dspBypassed : copy.dspActive,
+  ])
 
   function handleKeydown(e: KeyboardEvent): void {
     if (e.key === 'Escape' && open) {
@@ -31,18 +35,18 @@
   <button
     type="button"
     class="bp-badge"
-    class:bp-ok={status.ok}
-    class:bp-idle={isIdle}
-    class:bp-warn={!status.ok && !isIdle}
+    class:bp-ok={badge.variant === 'ok'}
+    class:bp-idle={badge.variant === 'idle'}
+    class:bp-warn={badge.variant === 'warn'}
     aria-expanded={open}
     aria-haspopup="dialog"
-    onclick={togglePopover}
-    title="Nhấn để xem chi tiết trạng thái Bit-perfect"
+    aria-label={`${badge.badgeText}. ${copy.triggerAria}`}
+    onclick={() => (open = !open)}
   >
-    {#if !isIdle}
-      <span class="bp-dot" aria-hidden="true">{status.ok ? '●' : '▲'}</span>
+    {#if !badge.isIdle}
+      <span class="bp-dot" aria-hidden="true">{status.ok ? copy.dotOk : copy.dotWarn}</span>
     {/if}
-    <span class="bp-text">{badgeText}</span>
+    <span class="bp-text">{badge.badgeText}</span>
   </button>
 
   {#if open}
@@ -51,57 +55,48 @@
       class:bp-popover-up={placement === 'up'}
       class:bp-popover-down={placement === 'down'}
       role="dialog"
-      aria-label="Chi tiết trạng thái Bit-perfect"
+      aria-label={copy.popoverAria}
       tabindex="-1"
     >
       <div class="bp-popover-header">
-        <strong>
-          {isIdle
-            ? 'Chưa có phiên phát đang hoạt động'
-            : status.ok
-              ? 'Đường truyền Bit-perfect chuẩn xác'
-              : 'Không đạt Bit-perfect'}
+        <strong class="bp-heading">
+          {badge.headerText}
+          {#if !badge.isIdle}
+            <InfoTip text={copy.info} placement={placement === 'up' ? 'up' : 'down'} />
+          {/if}
         </strong>
-        <button
-          type="button"
-          class="bp-close"
-          onclick={() => (open = false)}
-          aria-label="Đóng bảng chi tiết"
-        >
-          ✕
+        <button type="button" class="bp-close" onclick={() => (open = false)} aria-label={COMMON_COPY_VI.close}>
+          <Icon name="close" size={14} />
         </button>
       </div>
 
-      {#if status.reasons_vi.length > 0}
-        <ul class="bp-reasons" class:bp-reasons-idle={isIdle}>
-          {#each status.reasons_vi as reason (reason)}
-            <li>{reason}</li>
+      {#if badge.reasons.length > 0}
+        <ul class="bp-reasons">
+          {#each badge.reasons as reason, idx (idx)}
+            <li class:bp-safety={reason.safety}>
+              <span>{reason.short}</span>
+              {#if reason.info}
+                <InfoTip text={reason.info} placement={placement === 'up' ? 'up' : 'down'} />
+              {/if}
+            </li>
           {/each}
         </ul>
-      {:else}
-        <p class="bp-clean">Mọi mẫu âm thanh gốc được truyền nguyên vẹn tới phần cứng DAC.</p>
       {/if}
 
-      <div class="bp-invariants">
-        <div>
-          Volume phần mềm:
-          <span>{status.software_volume_untouched ? 'Nguyên vẹn 100%' : 'Đã can thiệp'}</span>
+      {#if endpointVolumeStore.windowsVolumeLabel}
+        <div class="bp-volume">
+          {endpointVolumeStore.windowsVolumeLabel}
+          {#if endpointVolumeStore.status.endpoint_id && !endpointVolumeStore.isLocked}
+            <button type="button" class="bp-lock" onclick={() => endpointVolumeStore.requestLock()}>
+              {copy.lockButton}
+            </button>
+          {/if}
         </div>
-        {#if endpointVolumeStore.windowsVolumeLabel}
-          <div>
-            {endpointVolumeStore.windowsVolumeLabel}
-            {#if endpointVolumeStore.status.endpoint_id && !endpointVolumeStore.isLocked}
-              <button type="button" class="bp-lock" onclick={() => endpointVolumeStore.requestLock()}>
-                Khóa 100%…
-              </button>
-            {/if}
-          </div>
-        {/if}
-        <div>
-          DSP / Resampler:
-          <span>{status.dsp_bypassed ? 'Đã bỏ qua hoàn toàn' : 'Đang bật'}</span>
-        </div>
-      </div>
+      {/if}
+
+      {#if !badge.isIdle}
+        <TechDetails lines={techLines} />
+      {/if}
     </div>
   {/if}
 </div>
@@ -119,7 +114,7 @@
     gap: 6px;
     padding: 4px 10px;
     border-radius: 4px;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -203,31 +198,25 @@
     color: var(--badge-warn-fg);
   }
 
-  .bp-reasons-idle {
-    color: var(--text-secondary);
-  }
-
   .bp-reasons li {
     margin-bottom: 4px;
-  }
-
-  .bp-clean {
-    margin: 0 0 10px;
-    color: var(--badge-bp-fg);
-  }
-
-  .bp-invariants {
-    border-top: 1px solid var(--border-hairline);
-    padding-top: 8px;
-    color: var(--text-secondary);
-    font-family: var(--font-mono);
-    font-size: 11.5px;
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: 4px;
   }
 
-  .bp-invariants span {
-    color: var(--text-primary);
+  .bp-reasons li.bp-safety {
+    font-weight: 600;
+  }
+
+  .bp-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .bp-volume {
+    margin-bottom: 8px;
+    color: var(--text-secondary);
   }
 </style>

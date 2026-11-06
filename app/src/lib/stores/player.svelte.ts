@@ -1,3 +1,5 @@
+import { BIT_PERFECT_COPY_VI, REASON_COPY_VI } from '../api/copy/bit-perfect-copy-vi'
+import { PLAYER_COPY_VI } from '../api/copy/player-copy-vi'
 import {
   apiLibraryAddDroppedFolder,
   apiLibraryDismissDroppedFolder,
@@ -35,8 +37,8 @@ import type {
 
 const DEFAULT_BIT_PERFECT: BitPerfectDto = {
   ok: false,
-  badge_label: 'Không bit-perfect',
-  reasons_vi: ['Chưa có phiên phát đang hoạt động'],
+  badge_label: BIT_PERFECT_COPY_VI.badgeNotOk,
+  reasons_vi: [REASON_COPY_VI.NO_ACTIVE_SESSION.short],
   reason_codes: ['NO_ACTIVE_SESSION'],
   software_volume_untouched: true,
   dsp_bypassed: true,
@@ -45,7 +47,7 @@ const DEFAULT_BIT_PERFECT: BitPerfectDto = {
 const DEFAULT_VOLUME_CAPS: VolumeCapsDto = {
   locked: true,
   reason_code: 'NON_HARDWARE_BACKEND',
-  label_vi: 'Volume: khóa 100% — chỉnh trên DAC/amp',
+  label_vi: PLAYER_COPY_VI.volumeOnDac,
   min_db: null,
   max_db: null,
   step_db: null,
@@ -125,7 +127,7 @@ export class PlayerStore {
       this.bitPerfect = {
         ...this.bitPerfect,
         ok: tick.bit_perfect_ok,
-        badge_label: tick.bit_perfect_ok ? 'Bit-perfect' : 'Không bit-perfect',
+        badge_label: tick.bit_perfect_ok ? BIT_PERFECT_COPY_VI.badgeOk : BIT_PERFECT_COPY_VI.badgeNotOk,
       }
     }
   }

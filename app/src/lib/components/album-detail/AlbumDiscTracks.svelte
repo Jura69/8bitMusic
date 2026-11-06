@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI } from '../../api/copy/library-copy-vi'
   import { formatDurationMs, type TrackDto } from '../../api/types'
   import { playerStore } from '../../stores/player.svelte'
   import { playlistsStore } from '../../stores/playlists.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   export interface DiscGroup {
     discNo: number
@@ -19,19 +22,19 @@
 
 <div class="album-discs">
   {#each groups as group (group.discNo)}
-    <section class="disc-section" aria-label={`Đĩa ${group.discNo}`}>
+    <section class="disc-section" aria-label={LIBRARY_COPY_VI.discHeading(group.discNo)}>
       {#if groups.length > 1}
-        <h3 class="disc-heading">ĐĨA {group.discNo}</h3>
+        <h3 class="disc-heading">{LIBRARY_COPY_VI.discHeading(group.discNo)}</h3>
       {/if}
 
       <div class="disc-table" role="table" aria-label={`Danh sách bài đĩa ${group.discNo}`}>
         <div class="disc-row disc-header" role="row">
           <span class="c-no">#</span>
-          <span class="c-title">TIÊU ĐỀ</span>
-          <span class="c-artist">NGHỆ SĨ</span>
-          <span class="c-spec">ĐỊNH DẠNG</span>
-          <span class="c-dur">THỜI GIAN</span>
-          <span class="c-act">THAO TÁC</span>
+          <span class="c-title">{LIBRARY_COPY_VI.colTitle}</span>
+          <span class="c-artist">{LIBRARY_COPY_VI.colArtist}</span>
+          <span class="c-spec">{LIBRARY_COPY_VI.colFormat}</span>
+          <span class="c-dur">{LIBRARY_COPY_VI.colDuration}</span>
+          <span class="c-act"></span>
         </div>
 
         {#each group.tracks as track, idx (track.id)}
@@ -44,12 +47,16 @@
             <span class="c-title" title={track.title}>
               {track.title}
               {#if track.spec_mismatch}
-                <span class="spec-flag" title="Header khai báo sai lệch với luồng âm thanh thực">
-                  ⚠
+                <span class="spec-flag">
+                  <Icon name="warning" size={13} />
+                  <InfoTip label={LIBRARY_COPY_VI.specMismatch} text={LIBRARY_COPY_VI.specMismatchInfo} />
                 </span>
               {/if}
               {#if track.missing}
-                <span class="missing-flag">[Mất file]</span>
+                <span class="missing-flag">
+                  {LIBRARY_COPY_VI.missingFile}
+                  <InfoTip text={LIBRARY_COPY_VI.missingFileInfo} />
+                </span>
               {/if}
             </span>
             <span class="c-artist" title={track.artist}>{track.artist || '—'}</span>
@@ -60,19 +67,18 @@
                 type="button"
                 class="row-btn"
                 onclick={() => onPlayTrack(track.id)}
-                aria-label={`Phát ${track.title}`}
+                aria-label={LIBRARY_COPY_VI.playTrackAria(track.title)}
               >
-                ▶
+                <Icon name="play" size={12} />
               </button>
               {#if playlistsStore.playlists.length > 0}
                 <button
                   type="button"
                   class="row-btn"
                   onclick={() => onAddTrackToPlaylist(track.id)}
-                  title="Thêm bài vào playlist"
-                  aria-label={`Thêm ${track.title} vào playlist`}
+                  aria-label={LIBRARY_COPY_VI.addToPlaylistAria(track.title)}
                 >
-                  +PL
+                  <Icon name="plus" size={13} />
                 </button>
               {/if}
             </span>
@@ -124,10 +130,8 @@
   .disc-header {
     height: 32px;
     background: var(--bg-surface);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--text-secondary);
-    letter-spacing: 0.05em;
   }
 
   .disc-row:not(.disc-header):hover {
@@ -156,6 +160,8 @@
   }
 
   .spec-flag {
+    display: inline-flex;
+    align-items: center;
     color: var(--badge-warn-fg);
     margin-left: 4px;
   }
@@ -179,5 +185,7 @@
     padding: 2px 7px;
     font-size: 11px;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
   }
 </style>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as commands from '../api/commands'
+import { REASON_COPY_VI } from '../api/copy/bit-perfect-copy-vi'
 import {
   buildSignalPathNodes, reasonCodeToNodeId,
   type AlbumDto, type BitPerfectDto, type TrackDto,
@@ -38,8 +39,8 @@ describe('SignalPathDiagram pure mapping (Scenarios #1 and #2)', () => {
     }
     expect(nodes[0].detail).toBe('FLAC 24/96')
     expect(nodes[1].detail).toBe('FLAC nguyên bản')
-    expect(nodes[2].detail).toBe('Không DSP • Volume 100%')
-    expect(nodes[3].detail).toBe('WASAPI Exclusive')
+    expect(nodes[2].detail).toBe('Không xử lý • Không dùng volume phần mềm')
+    expect(nodes[3].detail).toBe('Exclusive')
     expect(nodes[4].detail).toContain('24-bit packed 96 kHz, WASAPI Exclusive')
   })
 
@@ -52,7 +53,8 @@ describe('SignalPathDiagram pure mapping (Scenarios #1 and #2)', () => {
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
     expect(byId.source.status).toBe('warn')
     expect(byId.source.fault).toBe(true)
-    expect(byId.source.reasons_vi).toEqual(['Nguồn lossy'])
+    expect(byId.source.reasons_vi).toEqual([REASON_COPY_VI.LOSSY_SOURCE.short])
+    expect(byId.source.reasons[0].info).toBe(REASON_COPY_VI.LOSSY_SOURCE.info)
     expect([byId.decoder.status, byId.engine.status, byId.backend.status, byId.device.status]).toEqual([
       'ok', 'ok', 'ok', 'ok',
     ])
@@ -67,7 +69,7 @@ describe('SignalPathDiagram pure mapping (Scenarios #1 and #2)', () => {
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
     expect(byId.source.status).toBe('warn')
     expect(byId.source.fault).toBe(true)
-    expect(byId.source.reasons_vi).toEqual(['Nguồn PCM số thực (float)'])
+    expect(byId.source.reasons_vi).toEqual([REASON_COPY_VI.FLOAT_SOURCE.short])
     expect([byId.decoder.status, byId.engine.status, byId.backend.status, byId.device.status]).toEqual([
       'ok', 'ok', 'ok', 'ok',
     ])
@@ -99,7 +101,7 @@ describe('SignalPathDiagram pure mapping (Scenarios #1 and #2)', () => {
     const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
     expect(byId.backend.status).toBe('warn')
     expect(byId.backend.fault).toBe(true)
-    expect(byId.backend.reasons_vi).toEqual(['Backend đầu ra không ở chế độ độc quyền (Exclusive)'])
+    expect(byId.backend.reasons_vi).toEqual([REASON_COPY_VI.NON_EXCLUSIVE_BACKEND.short])
     expect([byId.source.status, byId.decoder.status, byId.engine.status, byId.device.status]).toEqual([
       'ok', 'ok', 'ok', 'ok',
     ])

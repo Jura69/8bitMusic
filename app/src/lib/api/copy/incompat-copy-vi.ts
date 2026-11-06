@@ -61,6 +61,7 @@ export const COMPAT_ACTION_LABELS_VI: Readonly<Record<CompatAction, string>> = {
 }
 
 export const INCOMPAT_DIALOG_COPY_VI = {
+  fallbackTitle: 'Không phát được ở chế độ hiện tại',
   closeAria: 'Đóng, giữ nguyên cài đặt',
   close: 'Đóng',
   stopsPlayback: 'Đổi chế độ hoặc thiết bị sẽ dừng nhạc, không tự phát lại.',

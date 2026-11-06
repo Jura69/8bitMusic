@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { SIGNAL_PATH_COPY_VI } from '../api/copy/bit-perfect-copy-vi'
   import { buildSignalPathNodes } from '../api/signal-path-model'
   import { compatStore } from '../stores/compat.svelte'
   import { endpointVolumeStore } from '../stores/endpoint-volume.svelte'
   import { playerStore } from '../stores/player.svelte'
+  import InfoTip from './ui/InfoTip.svelte'
 
   const activeDeviceName = $derived.by(() => {
     const devId = playerStore.deviceId
@@ -31,19 +33,22 @@
   )
 </script>
 
-<section class="signal-path-panel" aria-label="Sơ đồ đường truyền tín hiệu âm thanh">
+<section class="signal-path-panel" aria-label={SIGNAL_PATH_COPY_VI.aria}>
   <header class="sp-header">
-    <span class="sp-title">ĐƯỜNG TRUYỀN TÍN HIỆU (SIGNAL PATH)</span>
+    <span class="sp-title">
+      {SIGNAL_PATH_COPY_VI.title}
+      <InfoTip text={SIGNAL_PATH_COPY_VI.titleInfo} placement="down" />
+    </span>
     <span
       class="sp-summary"
       class:sp-summary-ok={playerStore.bitPerfect.ok}
       class:sp-summary-idle={isIdle}
     >
       {isIdle
-        ? '— Chưa phát (chờ phiên âm thanh)'
+        ? SIGNAL_PATH_COPY_VI.statusIdle
         : playerStore.bitPerfect.ok
-          ? '● Toàn chuỗi bảo toàn từng bit (Bit-perfect)'
-          : '▲ Phát hiện mắt xích làm mất Bit-perfect'}
+          ? SIGNAL_PATH_COPY_VI.statusOk
+          : SIGNAL_PATH_COPY_VI.statusWarn}
     </span>
   </header>
 
@@ -55,7 +60,6 @@
         class:sp-node-warn={node.status === 'warn'}
         class:sp-node-fault={node.fault}
         role="listitem"
-        title={node.reasons_vi.length > 0 ? node.reasons_vi.join(' • ') : 'Đạt chuẩn Bit-perfect'}
         data-node-id={node.id}
         data-node-status={node.status}
       >
@@ -66,12 +70,17 @@
           </span>
         </div>
 
-        <div class="sp-detail" title={node.detail}>{node.detail}</div>
+        <div class="sp-detail">{node.detail}</div>
 
-        {#if node.fault && node.reasons_vi.length > 0}
-          <div class="sp-fault-reasons" role="tooltip">
-            {#each node.reasons_vi as reason (reason)}
-              <div class="sp-fault-line">▲ {reason}</div>
+        {#if node.fault && node.reasons.length > 0}
+          <div class="sp-fault-reasons">
+            {#each node.reasons as reason, ridx (ridx)}
+              <div class="sp-fault-line">
+                <span>▲ {reason.short}</span>
+                {#if reason.info}
+                  <InfoTip text={reason.info} />
+                {/if}
+              </div>
             {/each}
           </div>
         {/if}
@@ -104,14 +113,15 @@
   }
 
   .sp-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-family: var(--font-display);
-    font-size: 12px;
-    letter-spacing: 0.08em;
+    font-size: 13px;
     color: var(--text-secondary);
   }
 
   .sp-summary {
-    font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--badge-warn-fg);
   }
@@ -171,7 +181,6 @@
     font-family: var(--font-display);
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.04em;
   }
 
   .sp-detail {
@@ -188,6 +197,12 @@
     border-top: 1px solid rgba(251, 191, 36, 0.35);
     font-size: 11px;
     color: var(--badge-warn-fg);
+  }
+
+  .sp-fault-line {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .sp-arrow {

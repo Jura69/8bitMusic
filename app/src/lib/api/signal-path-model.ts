@@ -1,4 +1,4 @@
-import { reasonCopy } from './copy/bit-perfect-copy-vi'
+import { SIGNAL_PATH_COPY_VI as SP, reasonCopy, type ResolvedReasonCopy } from './copy/bit-perfect-copy-vi'
 import type { BackendChoice, BitPerfectDto, EffectiveBackendKind } from './types'
 
 export type SignalNodeId = 'source' | 'decoder' | 'engine' | 'backend' | 'device'
@@ -12,6 +12,7 @@ export interface SignalPathNode {
   fault: boolean
   reasons_vi: string[]
   reason_codes: string[]
+  reasons: ResolvedReasonCopy[]
 }
 
 export interface SignalPathInput {
@@ -53,14 +54,14 @@ export function reasonCodeToNodeId(code: string): SignalNodeId | null {
 function formatBackendNodeDetail(backend: BackendChoice | EffectiveBackendKind): string {
   switch (backend) {
     case 'wasapi_exclusive':
-      return 'WASAPI Exclusive'
+      return SP.backendExclusive
     case 'asio':
-      return 'ASIO'
+      return SP.backendAsio
     case 'wasapi_shared':
-      return 'WASAPI Shared'
+      return SP.backendShared
     case 'null':
     case 'file':
-      return 'Shared / Null'
+      return SP.backendNone
   }
 }
 
@@ -72,9 +73,9 @@ function formatDecoderNodeDetail(
   const cleanCodec = codec?.trim() || (sourceLabel ? sourceLabel.split(' ')[0] : '')
   const isQuantized = codes.includes('LOSSY_SOURCE') || codes.includes('FLOAT_SOURCE')
   if (cleanCodec) {
-    return isQuantized ? `${cleanCodec} → lượng tử hóa i32` : `${cleanCodec} nguyên bản`
+    return isQuantized ? SP.decoderQuantized(cleanCodec) : SP.decoderNative(cleanCodec)
   }
-  return sourceLabel ? 'Giải mã nguyên bản' : 'Chờ giải mã'
+  return sourceLabel ? SP.decoderNativeGeneric : SP.decoderWaiting
 }
 
 export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
@@ -83,7 +84,7 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
   const reasonsVi = bitPerfect.reasons_vi ?? []
   const isNoSession = codes.includes('NO_ACTIVE_SESSION')
 
-  const buckets: Record<SignalNodeId, { codes: string[]; reasons: string[] }> = {
+  const buckets: Record<SignalNodeId, { codes: string[]; reasons: ResolvedReasonCopy[] }> = {
     source: { codes: [], reasons: [] },
     decoder: { codes: [], reasons: [] },
     engine: { codes: [], reasons: [] },
@@ -94,31 +95,30 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
   codes.forEach((code, idx) => {
     const target = reasonCodeToNodeId(code)
     if (!target) return
-    const textVi = reasonsVi[idx] || reasonCopy(code).short
     buckets[target].codes.push(code)
-    buckets[target].reasons.push(textVi)
+    buckets[target].reasons.push(reasonCopy(code, reasonsVi[idx]))
   })
 
   if (input.backend === 'wasapi_shared' && !buckets.backend.codes.includes('NON_EXCLUSIVE_BACKEND')) {
     buckets.backend.codes.push('NON_EXCLUSIVE_BACKEND')
-    buckets.backend.reasons.push(reasonCopy('NON_EXCLUSIVE_BACKEND').short)
+    buckets.backend.reasons.push(reasonCopy('NON_EXCLUSIVE_BACKEND'))
   }
 
   if (!bitPerfect.software_volume_untouched) {
     buckets.engine.codes.push('SOFTWARE_VOLUME_MODIFIED')
-    buckets.engine.reasons.push('Volume phần mềm đã can thiệp')
+    buckets.engine.reasons.push(reasonCopy('SOFTWARE_VOLUME_MODIFIED'))
   }
   if (!bitPerfect.dsp_bypassed) {
     buckets.engine.codes.push('DSP_ACTIVE')
-    buckets.engine.reasons.push('DSP / Resampler đang bật')
+    buckets.engine.reasons.push(reasonCopy('DSP_ACTIVE'))
   }
 
-  const dspLabel = bitPerfect.dsp_bypassed ? 'Không DSP' : 'DSP đang bật'
-  const volLabel = bitPerfect.software_volume_untouched ? 'Volume 100%' : 'Volume can thiệp'
+  const dspLabel = bitPerfect.dsp_bypassed ? SP.engineNoDsp : SP.engineDsp
+  const volLabel = bitPerfect.software_volume_untouched ? SP.engineNoSoftwareVolume : SP.engineSoftwareVolume
   const baseDeviceDetail =
     input.deviceName && input.deviceLabel
       ? `${input.deviceName} • ${input.deviceLabel}`
-      : (input.deviceLabel ?? input.deviceName ?? 'Chưa mở thiết bị')
+      : (input.deviceLabel ?? input.deviceName ?? SP.noDevice)
   const deviceDetail = input.windowsVolumeLabel
     ? `${baseDeviceDetail} • ${input.windowsVolumeLabel}`
     : baseDeviceDetail
@@ -126,53 +126,52 @@ export function buildSignalPathNodes(input: SignalPathInput): SignalPathNode[] {
   const defs: { id: SignalNodeId; title: string; detail: string }[] = [
     {
       id: 'source',
-      title: 'Nguồn',
-      detail: input.sourceLabel ?? 'Chưa có nguồn phát',
+      title: SP.nodeSource,
+      detail: input.sourceLabel ?? SP.noSource,
     },
     {
       id: 'decoder',
-      title: 'Decoder',
+      title: SP.nodeDecoder,
       detail: formatDecoderNodeDetail(input.codec, input.sourceLabel, codes),
     },
     {
       id: 'engine',
-      title: 'Engine',
+      title: SP.nodeEngine,
       detail: `${dspLabel} • ${volLabel}`,
     },
     {
       id: 'backend',
-      title: 'Backend',
+      title: SP.nodeBackend,
       detail: formatBackendNodeDetail(input.backend),
     },
     {
       id: 'device',
-      title: 'Thiết bị',
+      title: SP.nodeDevice,
       detail: deviceDetail,
     },
   ]
 
+  const idleReason = reasonCopy('NO_ACTIVE_SESSION')
   return defs.map((def) => {
     const b = buckets[def.id]
     const hasFault = b.codes.length > 0
     if (isNoSession && !hasFault) {
       return {
-        id: def.id,
-        title: def.title,
-        detail: def.detail,
+        ...def,
         status: 'warn',
         fault: false,
-        reasons_vi: [reasonCopy('NO_ACTIVE_SESSION').short],
+        reasons_vi: [idleReason.short],
         reason_codes: ['NO_ACTIVE_SESSION'],
+        reasons: [idleReason],
       }
     }
     return {
-      id: def.id,
-      title: def.title,
-      detail: def.detail,
+      ...def,
       status: hasFault ? 'warn' : 'ok',
       fault: hasFault,
-      reasons_vi: b.reasons,
+      reasons_vi: b.reasons.map((r) => r.short),
       reason_codes: b.codes,
+      reasons: b.reasons,
     }
   })
 }

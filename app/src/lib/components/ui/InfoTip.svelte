@@ -22,22 +22,42 @@
 
   let { text = '', children, label = COMMON_COPY_VI.infoLabel, placement = 'up' }: Props = $props()
 
+  const GAP_PX = 6
+  const HOVER_CLOSE_DELAY_MS = 120
   const tipId = $props.id()
   let tipState = $state(INFO_TIP_CLOSED)
-  let root = $state<HTMLSpanElement>()
   let trigger = $state<HTMLButtonElement>()
   let bubble = $state<HTMLSpanElement>()
   let resolvedPlacement = $state<InfoTipPlacement>('up')
-  let shift = $state(0)
+  let top = $state(0)
+  let left = $state(0)
+  let leaveTimer: ReturnType<typeof setTimeout> | null = null
   const open = $derived(isInfoTipOpen(tipState))
 
   function send(event: InfoTipEvent): void {
     tipState = reduceInfoTip(tipState, event)
   }
 
+  function pointerEnter(): void {
+    if (leaveTimer) clearTimeout(leaveTimer)
+    leaveTimer = null
+    send('pointerenter')
+  }
+
+  function pointerLeave(): void {
+    if (leaveTimer) clearTimeout(leaveTimer)
+    leaveTimer = setTimeout(() => {
+      leaveTimer = null
+      send('pointerleave')
+    }, HOVER_CLOSE_DELAY_MS)
+  }
+
+  function moveToBody(node: HTMLElement): { destroy: () => void } {
+    document.body.appendChild(node)
+    return { destroy: () => node.remove() }
+  }
+
   async function measure(): Promise<void> {
-    resolvedPlacement = placement
-    shift = 0
     await tick()
     if (!trigger || !bubble) return
     const t = trigger.getBoundingClientRect()
@@ -47,26 +67,44 @@
       triggerBottom: t.bottom,
       tipHeight: b.height,
       viewportHeight: window.innerHeight,
+      margin: GAP_PX,
     })
-    shift = clampInfoTipShift({
-      triggerCenterX: t.left + t.width / 2,
-      tipWidth: b.width,
-      viewportWidth: window.innerWidth,
-    })
+    const centerX = t.left + t.width / 2
+    const shift = clampInfoTipShift({ triggerCenterX: centerX, tipWidth: b.width, viewportWidth: window.innerWidth })
+    left = centerX - b.width / 2 + shift
+    top = resolvedPlacement === 'up' ? t.top - GAP_PX - b.height : t.bottom + GAP_PX
   }
 
   $effect(() => {
-    if (open) void measure()
+    if (!open) return
+    void measure()
+    const remeasure = (): void => void measure()
+    window.addEventListener('resize', remeasure)
+    window.addEventListener('scroll', remeasure, true)
+    return () => {
+      window.removeEventListener('resize', remeasure)
+      window.removeEventListener('scroll', remeasure, true)
+    }
   })
 
   $effect(() => {
     if (!tipState.pinned) return
     const onPointerDown = (e: PointerEvent): void => {
-      if (root && !root.contains(e.target as Node)) send('outside')
+      const target = e.target as Node
+      if (!trigger?.contains(target) && !bubble?.contains(target)) send('outside')
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   })
+
+  $effect(() => () => {
+    if (leaveTimer) clearTimeout(leaveTimer)
+  })
+
+  function handleClick(e: MouseEvent): void {
+    e.stopPropagation()
+    send('click')
+  }
 
   function handleKeydown(e: KeyboardEvent): void {
     if (e.key === 'Escape' && open) {
@@ -77,58 +115,48 @@
   }
 </script>
 
-<span
-  class="info-tip"
-  bind:this={root}
-  role="presentation"
-  onpointerenter={() => send('pointerenter')}
-  onpointerleave={() => send('pointerleave')}
+<button
+  type="button"
+  class="info-tip-trigger"
+  class:info-tip-pinned={tipState.pinned}
+  bind:this={trigger}
+  aria-label={label}
+  aria-expanded={tipState.pinned}
+  aria-describedby={tipId}
+  onclick={handleClick}
+  onfocus={() => send('focus')}
+  onblur={() => send('blur')}
+  onkeydown={handleKeydown}
+  onpointerenter={pointerEnter}
+  onpointerleave={pointerLeave}
 >
-  <button
-    type="button"
-    class="info-tip-trigger"
-    class:info-tip-pinned={tipState.pinned}
-    bind:this={trigger}
-    aria-label={label}
-    aria-expanded={tipState.pinned}
-    aria-describedby={tipId}
-    onclick={() => send('click')}
-    onfocus={() => send('focus')}
-    onblur={() => send('blur')}
-    onkeydown={handleKeydown}
-  >
-    <Icon name="info" size={14} />
-  </button>
-  <span
-    id={tipId}
-    role="tooltip"
-    class="info-tip-bubble"
-    class:info-tip-up={resolvedPlacement === 'up'}
-    class:info-tip-down={resolvedPlacement === 'down'}
-    hidden={!open}
-    bind:this={bubble}
-    style:--info-tip-shift={`${shift}px`}
-  >
-    {#if children}
-      {@render children()}
-    {:else}
-      {text}
-    {/if}
-  </span>
+  <Icon name="info" size={14} />
+</button>
+<span
+  id={tipId}
+  role="tooltip"
+  class="info-tip-bubble"
+  hidden={!open}
+  bind:this={bubble}
+  use:moveToBody
+  style:top={`${top}px`}
+  style:left={`${left}px`}
+  onpointerenter={pointerEnter}
+  onpointerleave={pointerLeave}
+>
+  {#if children}
+    {@render children()}
+  {:else}
+    {text}
+  {/if}
 </span>
 
 <style>
-  .info-tip {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    vertical-align: middle;
-  }
-
   .info-tip-trigger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: 20px;
     height: 20px;
     padding: 0;
@@ -137,6 +165,7 @@
     background: transparent;
     color: var(--text-muted);
     cursor: help;
+    vertical-align: middle;
   }
 
   .info-tip-trigger:hover,
@@ -151,9 +180,8 @@
   }
 
   .info-tip-bubble {
-    position: absolute;
-    left: 50%;
-    z-index: 60;
+    position: fixed;
+    z-index: 1000;
     width: max-content;
     max-width: 280px;
     padding: 8px 10px;
@@ -161,6 +189,7 @@
     border-radius: 6px;
     background: var(--bg-surface);
     color: var(--text-secondary);
+    font-family: var(--font-sans);
     font-size: 12.5px;
     font-weight: 400;
     line-height: 1.45;
@@ -169,34 +198,9 @@
     letter-spacing: normal;
     white-space: normal;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-    transform: translateX(calc(-50% + var(--info-tip-shift, 0px)));
   }
 
   .info-tip-bubble[hidden] {
     display: none;
-  }
-
-  .info-tip-bubble::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 8px;
-  }
-
-  .info-tip-up {
-    bottom: calc(100% + 6px);
-  }
-
-  .info-tip-up::before {
-    top: 100%;
-  }
-
-  .info-tip-down {
-    top: calc(100% + 6px);
-  }
-
-  .info-tip-down::before {
-    bottom: 100%;
   }
 </style>

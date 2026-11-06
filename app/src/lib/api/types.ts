@@ -298,8 +298,8 @@ export function formatMeasuredTrackSpec(
 }
 
 export function formatSignalChain(sourceLabel: string | null, deviceLabel: string | null): string {
-  if (!sourceLabel && !deviceLabel) return 'Chưa có tín hiệu phát'
+  if (!sourceLabel && !deviceLabel) return 'Chưa phát'
   if (sourceLabel && deviceLabel) return `${sourceLabel} → ${deviceLabel}`
-  return sourceLabel ?? deviceLabel ?? 'Chưa có tín hiệu phát'
+  return sourceLabel ?? deviceLabel ?? 'Chưa phát'
 }
 export { buildSignalPathNodes, reasonCodeToNodeId, type SignalNodeId, type SignalNodeStatus, type SignalPathInput, type SignalPathNode } from './signal-path-model'

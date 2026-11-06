@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BIT_PERFECT_COPY_VI, REASON_COPY_VI } from '../api/copy/bit-perfect-copy-vi'
 import type { BitPerfectDto } from '../api/types'
 import {
   buildBitPerfectBadgeModel,
@@ -32,8 +33,9 @@ describe('BitPerfectBadge idle & shared-mode display logic (R10 & R11)', () => {
       expect(m.isIdle).toBe(true)
       expect(m.isSharedSession).toBe(false)
       expect(m.variant).toBe('idle')
-      expect(m.badgeText).toBe('— Chưa phát')
-      expect(m.headerText).toBe('Chưa có phiên phát đang hoạt động')
+      expect(m.badgeText).toBe(BIT_PERFECT_COPY_VI.badgeIdle)
+      expect(m.headerText).toBe(BIT_PERFECT_COPY_VI.headerIdle)
+      expect(m.reasons).toEqual([])
     }
   })
 
@@ -47,7 +49,10 @@ describe('BitPerfectBadge idle & shared-mode display logic (R10 & R11)', () => {
     expect(m.isIdle).toBe(false)
     expect(m.isSharedSession).toBe(true)
     expect(m.variant).toBe('warn')
-    expect(m.badgeText).toBe('WASAPI Shared — Không bit-perfect')
+    expect(m.badgeText).toBe('Không Bit-perfect')
+    expect(m.headerText).toBe('Không Bit-perfect vì:')
+    expect(m.reasons.map((r) => r.short)).toEqual([REASON_COPY_VI.NON_EXCLUSIVE_BACKEND.short])
+    expect(m.reasons[0].info).toBe(REASON_COPY_VI.NON_EXCLUSIVE_BACKEND.info)
     expect(formatTopbarBackendLabel('wasapi_exclusive', 'wasapi_shared')).toBe(
       'WASAPI Shared — Không bit-perfect',
     )
@@ -65,6 +70,10 @@ describe('BitPerfectBadge idle & shared-mode display logic (R10 & R11)', () => {
     expect(lossyModel.isIdle).toBe(false)
     expect(lossyModel.isSharedSession).toBe(false)
     expect(lossyModel.variant).toBe('warn')
-    expect(lossyModel.badgeText).toBe('Không bit-perfect')
+    expect(lossyModel.badgeText).toBe('Không Bit-perfect')
+    expect(lossyModel.reasons.map((r) => r.short)).toEqual([REASON_COPY_VI.LOSSY_SOURCE.short])
+
+    const underrun = makeBitPerfect(false, ['UNDERRUN'], ['Âm thanh bị ngắt quãng 4 lần'])
+    expect(buildBitPerfectBadgeModel(underrun, 'asio').reasons[0].short).toBe('Âm thanh bị ngắt quãng 4 lần')
   })
 })

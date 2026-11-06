@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI } from '../api/copy/library-copy-vi'
   import { libraryStore } from '../stores/library.svelte'
   import { playerStore } from '../stores/player.svelte'
+  import Icon from './ui/Icon.svelte'
 
   let busyToken = $state<number | null>(null)
 
@@ -21,11 +23,12 @@
 </script>
 
 {#if playerStore.folderPrompts.length > 0}
-  <div class="folder-prompt-stack" role="region" aria-label="Xác nhận thêm thư mục">
+  <div class="folder-prompt-stack" role="region" aria-label={LIBRARY_COPY_VI.addFolderPromptAria}>
     {#each playerStore.folderPrompts as prompt (prompt.token)}
       <div class="folder-prompt-banner">
         <span class="folder-prompt-text">
-          📁 Thêm thư mục <strong>{prompt.display_name}</strong> vào thư viện?
+          <Icon name="folder" />
+          {LIBRARY_COPY_VI.addFolderPrompt(prompt.display_name)}
         </span>
         <div class="folder-prompt-actions">
           <button
@@ -34,7 +37,7 @@
             disabled={busyToken === prompt.token}
             onclick={() => void handleConfirm(prompt.token)}
           >
-            {busyToken === prompt.token ? 'Đang quét…' : 'Thêm vào thư viện'}
+            {busyToken === prompt.token ? LIBRARY_COPY_VI.addFolderScanning : LIBRARY_COPY_VI.addFolderConfirm}
           </button>
           <button
             type="button"
@@ -42,7 +45,7 @@
             disabled={busyToken === prompt.token}
             onclick={() => handleDismiss(prompt.token)}
           >
-            Bỏ qua ✕
+            {LIBRARY_COPY_VI.addFolderSkip}
           </button>
         </div>
       </div>
@@ -66,9 +69,10 @@
     border-bottom: 1px solid var(--border-hairline);
     font-size: 12.5px;
   }
-  .folder-prompt-text strong {
-    color: var(--accent-gold);
-    font-family: var(--font-mono);
+  .folder-prompt-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
   .folder-prompt-actions {
     display: flex;

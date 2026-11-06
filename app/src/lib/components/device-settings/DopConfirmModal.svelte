@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { SAFETY_COPY_VI } from '../../api/copy/safety-copy-vi'
+  import { DOP_CONFIRM_COPY_VI } from '../../api/copy/settings-copy-vi'
   import type { OutputDeviceDto } from '../../api/types'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   interface Props {
     device: OutputDeviceDto
@@ -9,20 +12,20 @@
   let { device, onConfirm }: Props = $props()
 </script>
 
-<div class="dop-modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận DoP">
+<div class="dop-modal-backdrop" role="dialog" aria-modal="true" aria-label={DOP_CONFIRM_COPY_VI.aria}>
   <div class="dop-modal">
-    <h3>DAC của bạn có báo DSD không?</h3>
-    <p>
-      Khung DoP chứa từ mã <code>0x05 / 0xFA</code> ở byte cao nhất. Chỉ bật DoP cho
-      <strong>{device.name}</strong> nếu DAC hỗ trợ giải mã DoP thật sự; nếu không
-      sẽ gây tiếng ồn tần số cao.
-    </p>
+    <h3>
+      {DOP_CONFIRM_COPY_VI.title}
+      <InfoTip text={DOP_CONFIRM_COPY_VI.info} placement="down" />
+    </h3>
+    <p>{DOP_CONFIRM_COPY_VI.body(device.name)}</p>
+    <p class="dop-safety" role="note">{SAFETY_COPY_VI.dopOnlyForDsdCapableDac}</p>
     <div class="dop-modal-actions">
-      <button type="button" class="btn-primary" onclick={() => onConfirm(true)}>
-        Có, DAC báo DSD (Bật DoP)
-      </button>
       <button type="button" class="btn-secondary" onclick={() => onConfirm(false)}>
-        Không — Tắt DoP ngay
+        {DOP_CONFIRM_COPY_VI.decline}
+      </button>
+      <button type="button" class="btn-primary" onclick={() => onConfirm(true)}>
+        {DOP_CONFIRM_COPY_VI.confirm}
       </button>
     </div>
   </div>
@@ -49,6 +52,9 @@
   }
 
   .dop-modal h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0 0 8px;
     color: var(--badge-warn-fg);
   }
@@ -57,6 +63,14 @@
     font-size: 13px;
     color: var(--text-secondary);
     margin: 0 0 14px;
+  }
+
+  .dop-modal .dop-safety {
+    color: var(--badge-warn-fg);
+    padding: 6px 8px;
+    border-left: 3px solid var(--badge-warn-fg);
+    background: var(--badge-warn-bg);
+    border-radius: 3px;
   }
 
   .dop-modal-actions {

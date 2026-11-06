@@ -5,6 +5,7 @@ import {
   apiEndpointVolumeStatus,
   subscribeEngineEvents,
 } from '../api/commands'
+import { ENDPOINT_VOLUME_COPY_VI } from '../api/copy/endpoint-volume-copy-vi'
 import type {
   EndpointChoiceDto,
   EndpointVolumeRevertedPayload,
@@ -22,15 +23,14 @@ const IDLE_STATUS: EndpointVolumeStatusDto = {
 }
 
 export function formatWindowsVolumeLabel(s: EndpointVolumeStatusDto): string | null {
+  const copy = ENDPOINT_VOLUME_COPY_VI
   switch (s.integrity) {
     case 'untouched':
-      return s.lock === 'locked' ? 'Volume Windows: khóa 100%' : 'Volume Windows: 100%'
+      return s.lock === 'locked' ? copy.labelLocked : copy.labelUnity
     case 'altered':
-      return s.muted
-        ? 'Volume Windows: tắt tiếng — đang can thiệp'
-        : `Volume Windows: ${s.percent ?? '?'}% — đang can thiệp`
+      return s.muted ? copy.labelMuted : copy.labelAltered(String(s.percent ?? '?'))
     case 'unverified':
-      return 'Volume Windows: chưa xác minh'
+      return copy.labelUnverified
     case 'not_applicable':
     case 'not_monitored':
       return null
@@ -38,13 +38,13 @@ export function formatWindowsVolumeLabel(s: EndpointVolumeStatusDto): string | n
 }
 
 export function formatRevertNotice(p: EndpointVolumeRevertedPayload): string {
-  const name = p.name ?? 'thiết bị'
+  const copy = ENDPOINT_VOLUME_COPY_VI
   const before = p.previous_muted
-    ? 'tắt tiếng'
+    ? copy.revertBeforeMuted
     : p.previous_percent >= 100
-      ? 'cân bằng kênh L/R'
+      ? copy.revertBeforeBalance
       : `${p.previous_percent}%`
-  return `Windows vừa đổi volume ${name} (${before}) — đã khóa lại 100%. Hãy chỉnh âm lượng trên DAC (chế độ volume của DAC).`
+  return copy.revertInfo(p.name ?? copy.fallbackDeviceName, before)
 }
 
 class EndpointVolumeStore {

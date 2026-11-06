@@ -149,7 +149,7 @@ describe('PlayerStore runes & visibility throttling', () => {
     )
     expect(store.positionMs).toBe(2300)
     expect(store.bitPerfect.ok).toBe(false)
-    expect(store.bitPerfect.badge_label).toBe('Không bit-perfect')
+    expect(store.bitPerfect.badge_label).toBe('Không Bit-perfect')
   })
 })
 

@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { CompatAction, IncompatPayload } from '../api/types'
+  import { INCOMPAT_DIALOG_COPY_VI } from '../api/copy/incompat-copy-vi'
   import { buildIncompatDialogViewModel, compatStore } from '../stores/compat.svelte'
+  import Icon from './ui/Icon.svelte'
+  import InfoTip from './ui/InfoTip.svelte'
+  import TechDetails from './ui/TechDetails.svelte'
 
   interface Props {
     payload: IncompatPayload
@@ -80,38 +84,36 @@
     tabindex="-1"
   >
     <header class="incompat-header">
-      <span class="incompat-badge">⚠ KHÔNG TƯƠNG THÍCH ĐẦU RA</span>
+      <h3 id="incompat-dialog-title" class="incompat-title">
+        <Icon name="warning" />
+        {vm.title}
+        {#if vm.infoVi}
+          <InfoTip text={vm.infoVi} placement="down" />
+        {/if}
+      </h3>
       <button
         type="button"
         class="incompat-close"
         onclick={handleDismiss}
-        aria-label="Đóng hộp thoại và giữ nguyên cài đặt (Esc)"
+        aria-label={INCOMPAT_DIALOG_COPY_VI.closeAria}
       >
-        ✕
+        <Icon name="close" size={14} />
       </button>
     </header>
 
-    <h3 id="incompat-dialog-title" class="incompat-title">
-      Không thể phát ở chế độ hiện tại
-    </h3>
-
-    <p id="incompat-dialog-desc" class="incompat-message">
-      {payload.message_vi}
+    <p id="incompat-dialog-desc" class="incompat-message" hidden={!vm.messageVi}>
+      {vm.messageVi}
     </p>
-
-    {#if vm.showDetails}
-      <div class="incompat-details">
-        <span>Chi tiết kỹ thuật:</span>
-        {#each vm.detailLines as line, idx (idx)}
-          <code class="incompat-detail-line">{line}</code>
-        {/each}
-      </div>
-    {/if}
 
     {#if vm.showVolumeWarning}
       <div class="incompat-volume-note" role="note">
-        ⚠ {vm.volumeWarningVi}. Đổi chế độ hoặc thiết bị sẽ dừng phát và không tự phát lại.
+        <p>{vm.volumeWarningVi}</p>
+        <p>{INCOMPAT_DIALOG_COPY_VI.stopsPlayback}</p>
       </div>
+    {/if}
+
+    {#if vm.showDetails}
+      <TechDetails lines={vm.detailLines} />
     {/if}
 
     <div class="incompat-actions">
@@ -132,7 +134,7 @@
         class="action-btn action-cancel"
         onclick={handleDismiss}
       >
-        Đóng (Esc — giữ nguyên)
+        {INCOMPAT_DIALOG_COPY_VI.close}
       </button>
     </div>
   </div>
@@ -167,13 +169,6 @@
     justify-content: space-between;
     align-items: center;
   }
-  .incompat-badge {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--badge-warn-fg);
-    letter-spacing: 0.06em;
-  }
   .incompat-close {
     background: transparent;
     border: none;
@@ -183,6 +178,9 @@
     padding: 2px 6px;
   }
   .incompat-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     font-family: var(--font-display);
     font-size: 16px;
@@ -194,22 +192,6 @@
     line-height: 1.5;
     color: var(--text-primary);
   }
-  .incompat-details {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-hairline);
-    border-radius: 4px;
-    padding: 8px 10px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .incompat-details code {
-    font-family: var(--font-mono);
-    color: var(--accent-gold);
-    word-break: break-word;
-  }
   .incompat-volume-note {
     background: var(--badge-warn-bg);
     color: var(--badge-warn-fg);
@@ -218,6 +200,13 @@
     padding: 8px 10px;
     font-size: 12px;
     line-height: 1.45;
+  }
+  .incompat-volume-note p {
+    margin: 0;
+  }
+  .incompat-volume-note p + p {
+    margin-top: 4px;
+    color: var(--text-secondary);
   }
   .incompat-actions {
     display: flex;

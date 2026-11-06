@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { LIBRARY_COPY_VI } from '../../api/copy/library-copy-vi'
+  import { PLAYER_COPY_VI } from '../../api/copy/player-copy-vi'
   import { formatDurationMs, type TrackDto } from '../../api/types'
   import { playerStore } from '../../stores/player.svelte'
   import { playlistsStore } from '../../stores/playlists.svelte'
   import CoverImage from '../CoverImage.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   interface Props {
     track: TrackDto | undefined
@@ -32,18 +36,22 @@
         size="xs"
         px={28}
         rounded={3}
-        alt={`Ảnh bìa ${track.album || track.title}`}
+        alt={PLAYER_COPY_VI.coverAlt(track.album || track.title)}
       />
     </span>
     <span class="col-title" title={track.title}>
       {track.title}
       {#if track.spec_mismatch}
-        <span class="spec-flag" title="Header khai báo sai lệch với luồng âm thanh thực">
-          ⚠
+        <span class="spec-flag">
+          <Icon name="warning" size={13} />
+          <InfoTip label={LIBRARY_COPY_VI.specMismatch} text={LIBRARY_COPY_VI.specMismatchInfo} />
         </span>
       {/if}
       {#if track.missing}
-        <span class="missing-flag" title="Không tìm thấy tệp trên ổ đĩa">[Mất file]</span>
+        <span class="missing-flag">
+          {LIBRARY_COPY_VI.missingFile}
+          <InfoTip text={LIBRARY_COPY_VI.missingFileInfo} />
+        </span>
       {/if}
     </span>
     <span class="col-artist" title={track.artist}>{track.artist || '—'}</span>
@@ -55,26 +63,25 @@
         type="button"
         class="row-btn"
         onclick={() => onPlay(track, rowIndex)}
-        aria-label={`Phát ${track.title}`}
+        aria-label={LIBRARY_COPY_VI.playTrackAria(track.title)}
       >
-        ▶
+        <Icon name="play" size={12} />
       </button>
       {#if playlistsStore.selectedPlaylistId !== null}
         <button
           type="button"
           class="row-btn"
           onclick={() => onAddToPlaylist(track)}
-          title="Thêm vào playlist đang chọn"
-          aria-label={`Thêm ${track.title} vào playlist`}
+          aria-label={LIBRARY_COPY_VI.addToPlaylistAria(track.title)}
         >
-          +PL
+          <Icon name="plus" size={13} />
         </button>
       {/if}
     </span>
   {:else}
     <span class="col-no">{rowIndex + 1}</span>
     <span class="col-cover"></span>
-    <span class="col-title loading-cell">Đang tải trang dữ liệu...</span>
+    <span class="col-title loading-cell">{LIBRARY_COPY_VI.loadingRow}</span>
   {/if}
 </div>
 
@@ -126,11 +133,15 @@
   }
 
   .spec-flag {
+    display: inline-flex;
+    align-items: center;
     color: var(--badge-warn-fg);
     margin-left: 4px;
   }
 
   .missing-flag {
+    display: inline-flex;
+    align-items: center;
     color: var(--badge-err-fg);
     font-size: 11px;
     margin-left: 4px;
@@ -149,5 +160,7 @@
     padding: 2px 7px;
     font-size: 11px;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
   }
 </style>

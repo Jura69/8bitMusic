@@ -22,16 +22,16 @@ function status(over: Partial<EndpointVolumeStatusDto>): EndpointVolumeStatusDto
 
 describe('Windows endpoint volume labels', () => {
   it('describes locked, free, altered, muted and unverified states', () => {
-    expect(formatWindowsVolumeLabel(status({}))).toBe('Volume Windows: khóa 100%')
+    expect(formatWindowsVolumeLabel(status({}))).toBe('Volume Windows: đã khóa 100%')
     expect(formatWindowsVolumeLabel(status({ lock: 'unlocked' }))).toBe('Volume Windows: 100%')
     expect(formatWindowsVolumeLabel(status({ integrity: 'altered', percent: 48 }))).toBe(
-      'Volume Windows: 48% — đang can thiệp',
+      'Volume Windows: 48%, đang giảm tín hiệu',
     )
     expect(formatWindowsVolumeLabel(status({ integrity: 'altered', muted: true }))).toBe(
-      'Volume Windows: tắt tiếng — đang can thiệp',
+      'Volume Windows đang tắt tiếng',
     )
     expect(formatWindowsVolumeLabel(status({ integrity: 'unverified' }))).toBe(
-      'Volume Windows: chưa xác minh',
+      'Volume Windows: chưa đọc được',
     )
     expect(formatWindowsVolumeLabel(status({ integrity: 'not_applicable' }))).toBeNull()
   })
@@ -42,13 +42,13 @@ describe('Windows endpoint volume labels', () => {
       previous_percent: 30,
       previous_muted: false,
     })
-    expect(msg).toContain('(30%)')
-    expect(msg).toContain('đã khóa lại 100%')
-    expect(msg).toContain('trên DAC')
+    expect(msg).toContain('Speakers (ONIX XI1) được giữ ở 100%')
+    expect(msg).toContain('vừa bị đổi thành 30%')
+    expect(msg).toContain('âm lượng DAC')
     const balance = formatRevertNotice({ name: null, previous_percent: 100, previous_muted: false })
-    expect(balance).toContain('(cân bằng kênh L/R)')
+    expect(balance).toContain('vừa bị đổi thành lệch trái phải')
     const muted = formatRevertNotice({ name: null, previous_percent: 100, previous_muted: true })
-    expect(muted).toContain('(tắt tiếng)')
+    expect(muted).toContain('vừa bị đổi thành tắt tiếng')
   })
 })
 
@@ -96,7 +96,7 @@ describe('Signal path shows Windows volume on the device node', () => {
       deviceLabel: 'PCM 24/96',
       deviceName: 'ONIX_XI1 ASIO',
       bitPerfect: bp,
-      windowsVolumeLabel: 'Volume Windows: 48% — đang can thiệp',
+      windowsVolumeLabel: 'Volume Windows: 48%, đang giảm tín hiệu',
     })
     const device = nodes.find((n) => n.id === 'device')
     expect(device?.fault).toBe(true)

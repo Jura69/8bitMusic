@@ -5,7 +5,8 @@ import {
   apiPlayerSnapshot,
   subscribeEngineEvents,
 } from '../api/commands'
-import { COMPAT_ACTION_LABELS_VI } from '../api/copy/incompat-copy-vi'
+import { BIT_PERFECT_COPY_VI, reasonCopy, type ResolvedReasonCopy } from '../api/copy/bit-perfect-copy-vi'
+import { COMPAT_ACTION_LABELS_VI, INCOMPAT_DIALOG_COPY_VI, incompatCopy } from '../api/copy/incompat-copy-vi'
 import type {
   AppSettings,
   BackendChoice,
@@ -34,6 +35,9 @@ export interface IncompatActionButtonVm {
 }
 
 export interface IncompatDialogViewModel {
+  title: string
+  messageVi: string
+  infoVi: string | null
   showDetails: boolean
   detailLines: string[]
   showVolumeWarning: boolean
@@ -47,7 +51,11 @@ export function buildIncompatDialogViewModel(payload: IncompatPayload): Incompat
     : []
   const hasModeSwitch = payload.actions.some(isModeSwitchAction)
   const volumeWarningVi = (payload.volume_warning_vi ?? '').trim()
+  const copy = incompatCopy(payload.kind)
   return {
+    title: copy?.title ?? INCOMPAT_DIALOG_COPY_VI.fallbackTitle,
+    messageVi: !copy || copy.shortFromMessage ? payload.message_vi : (copy.short ?? ''),
+    infoVi: copy?.info ?? null,
     showDetails: detailLines.length > 0,
     detailLines,
     showVolumeWarning: hasModeSwitch && volumeWarningVi.length > 0,
@@ -66,28 +74,28 @@ export interface BitPerfectBadgeModel {
   badgeText: string
   headerText: string
   variant: 'idle' | 'ok' | 'warn'
+  reasons: ResolvedReasonCopy[]
+}
+
+export function badgeReasons(status: BitPerfectDto): ResolvedReasonCopy[] {
+  const codes = status.reason_codes ?? []
+  const texts = status.reasons_vi ?? []
+  if (codes.length === 0) return texts.map((t) => reasonCopy(t, t))
+  return codes.map((code, i) => reasonCopy(code, texts[i]))
 }
 
 export function buildBitPerfectBadgeModel(
   status: BitPerfectDto,
   effectiveBackend: EffectiveBackendKind,
 ): BitPerfectBadgeModel {
+  const copy = BIT_PERFECT_COPY_VI
   const isIdle = !status.ok && (status.reason_codes ?? []).includes('NO_ACTIVE_SESSION')
   const isSharedSession = !isIdle && !status.ok && effectiveBackend === 'wasapi_shared'
-  const badgeText = isIdle
-    ? '— Chưa phát'
-    : status.ok
-      ? 'Bit-perfect'
-      : isSharedSession
-        ? 'WASAPI Shared — Không bit-perfect'
-        : 'Không bit-perfect'
-  const headerText = isIdle
-    ? 'Chưa có phiên phát đang hoạt động'
-    : status.ok
-      ? 'Đường truyền Bit-perfect chuẩn xác'
-      : 'Không đạt Bit-perfect'
+  const badgeText = isIdle ? copy.badgeIdle : status.ok ? copy.badgeOk : copy.badgeNotOk
+  const headerText = isIdle ? copy.headerIdle : status.ok ? copy.headerOk : copy.headerNotOk
   const variant = isIdle ? 'idle' : status.ok ? 'ok' : 'warn'
-  return { isIdle, isSharedSession, badgeText, headerText, variant }
+  const reasons = isIdle || status.ok ? [] : badgeReasons(status)
+  return { isIdle, isSharedSession, badgeText, headerText, variant, reasons }
 }
 
 export function formatTopbarBackendLabel(

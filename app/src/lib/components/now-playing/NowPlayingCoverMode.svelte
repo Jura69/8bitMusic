@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { COMMON_COPY_VI } from '../../api/copy/common-copy-vi'
+  import { PLAYER_COPY_VI } from '../../api/copy/player-copy-vi'
   import { coverUrl, sanitizeDominantColor } from '../../api/cover-url'
   import { formatDurationMs } from '../../api/types'
   import { libraryStore } from '../../stores/library.svelte'
@@ -7,14 +9,15 @@
   import { uiPrefsStore } from '../../stores/ui-prefs.svelte'
   import BitPerfectBadge from '../BitPerfectBadge.svelte'
   import CoverImage from '../CoverImage.svelte'
+  import Icon from '../ui/Icon.svelte'
 
   let frameEl = $state<HTMLElement | null>(null)
   let failedBackdropUrl = $state<string | null>(null)
 
   const track = $derived(playerStore.track)
-  const title = $derived(track?.title || 'Chưa chọn bài phát')
-  const artist = $derived(track?.artist || 'Nghệ sĩ chưa rõ')
-  const album = $derived(track?.album || 'Album chưa rõ')
+  const title = $derived(track?.title || PLAYER_COPY_VI.noTrack)
+  const artist = $derived(track?.artist || COMMON_COPY_VI.unknownArtist)
+  const album = $derived(track?.album || COMMON_COPY_VI.unknownAlbum)
   const tint = $derived(sanitizeDominantColor(track?.dominant_color) ?? '#181d27')
   const backdropUrl = $derived(coverUrl(track?.cover_id, 's'))
   const showBackdrop = $derived(backdropUrl !== null && failedBackdropUrl !== backdropUrl)
@@ -35,7 +38,7 @@
   bind:this={frameEl}
   tabindex="-1"
   style={`--cover-tint: ${tint};`}
-  aria-label="Chế độ Cover"
+  aria-label={PLAYER_COPY_VI.coverModeViewAria}
 >
   {#if showBackdrop && backdropUrl}
     <img
@@ -53,16 +56,18 @@
   <div class="cover-scrim" aria-hidden="true"></div>
 
   <header class="cover-top">
-    <button type="button" class="cover-btn" onclick={() => libraryStore.closeNowPlaying()}>
-      ← Quay lại (Esc)
+    <button type="button" class="cover-btn" aria-keyshortcuts="Escape" onclick={() => libraryStore.closeNowPlaying()}>
+      <Icon name="chevron" size={14} />
+      {COMMON_COPY_VI.back}
     </button>
     <button
       type="button"
       class="cover-btn"
       onclick={() => uiPrefsStore.setNowPlayingMode('console')}
-      title="Chuyển sang chế độ Console (C)"
+      aria-label={PLAYER_COPY_VI.consoleModeAria}
+      aria-keyshortcuts="C"
     >
-      Console (C)
+      <Icon name="now-playing" size={14} />
     </button>
   </header>
 
@@ -74,7 +79,7 @@
         size="l"
         fluid
         rounded={10}
-        alt={track ? `Ảnh bìa ${track.album || track.title}` : 'Ảnh bìa bài đang phát'}
+        alt={track ? PLAYER_COPY_VI.coverAlt(track.album || track.title) : PLAYER_COPY_VI.coverAltIdle}
       />
     </div>
 
@@ -93,22 +98,26 @@
         max={Math.max(1, playerStore.durationMs)}
         value={displayedPosMs}
         onchange={handleSeekChange}
-        aria-label="Vị trí phát nhạc"
+        aria-label={PLAYER_COPY_VI.seekAria}
       />
       <span class="cover-time">{formatDurationMs(playerStore.durationMs)}</span>
     </div>
 
     <div class="cover-transport">
-      <button type="button" class="cover-ctrl" onclick={() => void playerStore.previous()} aria-label="Bài trước">⏮</button>
+      <button type="button" class="cover-ctrl" onclick={() => void playerStore.previous()} aria-label={PLAYER_COPY_VI.prev}>
+        <Icon name="prev" size={18} />
+      </button>
       <button
         type="button"
         class="cover-ctrl cover-ctrl-primary"
         onclick={() => void playerStore.togglePlayPause()}
-        aria-label={playerStore.state === 'playing' ? 'Tạm dừng' : 'Phát'}
+        aria-label={playerStore.state === 'playing' ? PLAYER_COPY_VI.pause : PLAYER_COPY_VI.play}
       >
-        {playerStore.state === 'playing' ? '⏸' : '▶'}
+        <Icon name={playerStore.state === 'playing' ? 'pause' : 'play'} size={22} />
       </button>
-      <button type="button" class="cover-ctrl" onclick={() => void playerStore.next()} aria-label="Bài tiếp theo">⏭</button>
+      <button type="button" class="cover-ctrl" onclick={() => void playerStore.next()} aria-label={PLAYER_COPY_VI.next}>
+        <Icon name="next" size={18} />
+      </button>
     </div>
 
     <div class="cover-badge">
@@ -219,6 +228,10 @@
     padding: 6px 12px;
     font-size: 12.5px;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
   }
   .cover-ctrl { font-size: 16px; min-width: 44px; padding: 8px 14px; }
   .cover-ctrl-primary { background: var(--accent-gold); color: #0b0d11; border-color: var(--accent-gold); font-weight: 700; }
