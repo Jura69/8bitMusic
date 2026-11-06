@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
-use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+use crate::cover::cover_cache_store::{CoverContext, CoverRecord, CoverStoreOutcome};
+use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_and_store_cover};
 use crate::scan::folder_scanner::ScanReport;
 use crate::scan::folder_scanner_db::now_unix_secs;
 use crate::scan::scan_classification::BackfillItem;
@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-type BackfillOutcome = Result<Option<CoverRecord>, Box<dyn std::any::Any + Send>>;
+type BackfillOutcome = Result<CoverStoreOutcome, Box<dyn std::any::Any + Send>>;
 
 pub(crate) const COVER_JOURNAL_CHUNK: usize = 16;
 
@@ -79,8 +79,7 @@ fn backfill_chunk_parallel(
                     let path = &chunk[idx].1;
                     let res = catch_unwind(AssertUnwindSafe(|| {
                         let embedded = read_embedded_picture(path);
-                        resolve_cover_bytes(path, embedded, memo)
-                            .and_then(|bytes| ensure_cover(ctx, &bytes))
+                        resolve_and_store_cover(path, embedded, memo, ctx)
                     }));
                     results.lock().expect("backfill lock").push((idx, res));
                 }
@@ -115,7 +114,11 @@ pub(crate) fn run_cover_backfill_batches<F: FnMut(usize, usize)>(
         let tx = conn.transaction()?;
         for ((track_id, _, ps), outcome) in chunk.iter().zip(outcomes) {
             match outcome {
-                Ok(cov_opt) => {
+                Ok(CoverStoreOutcome::CacheUnavailable) => {
+                    tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [ps])?;
+                }
+                Ok(stored_or_unusable) => {
+                    let cov_opt = stored_or_unusable.into_record();
                     if let Some(ref cov) = cov_opt {
                         upsert_cover_record(&tx, cov)?;
                     }

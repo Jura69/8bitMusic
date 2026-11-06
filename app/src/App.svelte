@@ -107,7 +107,7 @@
   }
 
   function handleVisibilityChange(): void {
-    playerStore.isHidden = document.hidden
+    playerStore.setDocumentHidden(document.hidden)
   }
 
   function isNavActive(id: ActiveView): boolean {

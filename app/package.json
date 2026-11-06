@@ -29,5 +29,8 @@
   "dependencies": {
     "@tanstack/virtual-core": "^3.13.0",
     "@tauri-apps/api": "^2.12.4"
+  },
+  "overrides": {
+    "minimatch": "^11.0.5"
   }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::cover::cover_cache_store::{CoverContext, CoverRecord, ensure_cover};
-use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+use crate::cover::cover_cache_store::{CoverContext, CoverStoreOutcome};
+use crate::cover::cover_source_resolver::{FolderSidecarMemo, resolve_and_store_cover};
 use crate::scan::cover_backfill::upsert_cover_record;
 use crate::scan::tag_reader::{AnalyzedTrack, read_track_metadata_with_picture};
 use crate::store::schema_migrations::LibraryError;
@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) type ParseItem = (PathBuf, String, i64, i64);
-pub(crate) type ParseSuccess = (AnalyzedTrack, Option<CoverRecord>);
+pub(crate) type ParseSuccess = (AnalyzedTrack, CoverStoreOutcome);
 pub(crate) type ParseOutcome =
     Result<Result<ParseSuccess, LibraryError>, Box<dyn std::any::Any + Send>>;
 
@@ -58,8 +58,7 @@ pub(crate) fn parse_chunk_parallel(
                     let path = &chunk[idx].0;
                     let res = catch_unwind(AssertUnwindSafe(|| {
                         let (tr, embedded) = read_track_metadata_with_picture(path)?;
-                        let cov = resolve_cover_bytes(path, embedded, memo)
-                            .and_then(|bytes| ensure_cover(ctx, &bytes));
+                        let cov = resolve_and_store_cover(path, embedded, memo, ctx);
                         Ok((tr, cov))
                     }));
                     results.lock().expect("results lock").push((idx, res));
@@ -111,8 +110,13 @@ pub(crate) fn upsert_analyzed_track(
     mtime: i64,
     size: i64,
     tr: &AnalyzedTrack,
-    cov: Option<&CoverRecord>,
+    cover: &CoverStoreOutcome,
 ) -> Result<usize, LibraryError> {
+    let cov = match cover {
+        CoverStoreOutcome::Stored(record) => Some(record),
+        CoverStoreOutcome::Unusable | CoverStoreOutcome::CacheUnavailable => None,
+    };
+    let cover_scanned = *cover != CoverStoreOutcome::CacheUnavailable;
     if let Some(c) = cov {
         upsert_cover_record(tx, c)?;
     }
@@ -135,7 +139,7 @@ pub(crate) fn upsert_analyzed_track(
             track_no, disc_no, year, genre, duration_ms, sample_rate, bit_depth,
             effective_bits, spec_mismatch, channels, codec, dsd_rate, lossless,
             cover_id, cover_scanned, external, missing, quarantined
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, 1, 0, 0, 0)
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, 0, 0, 0)
         ON CONFLICT(path) DO UPDATE SET
             folder_id = excluded.folder_id, mtime = excluded.mtime, size = excluded.size,
             title = excluded.title, artist = excluded.artist, album = excluded.album,
@@ -145,7 +149,7 @@ pub(crate) fn upsert_analyzed_track(
             bit_depth = excluded.bit_depth, effective_bits = excluded.effective_bits,
             spec_mismatch = excluded.spec_mismatch, channels = excluded.channels,
             codec = excluded.codec, dsd_rate = excluded.dsd_rate, lossless = excluded.lossless,
-            cover_id = excluded.cover_id, cover_scanned = 1, external = 0, missing = 0, quarantined = 0;";
+            cover_id = excluded.cover_id, cover_scanned = excluded.cover_scanned, external = 0, missing = 0, quarantined = 0;";
     tx.execute(
         sql,
         params![
@@ -170,7 +174,8 @@ pub(crate) fn upsert_analyzed_track(
             tr.codec,
             dsd,
             ll,
-            cid
+            cid,
+            i64::from(cover_scanned)
         ],
     )?;
     tx.execute("DELETE FROM scan_journal WHERE path = ?1;", [path])?;

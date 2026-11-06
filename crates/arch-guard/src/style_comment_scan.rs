@@ -39,6 +39,12 @@ pub fn svelte_style_comment_starts(src: &str) -> Vec<usize> {
     let mut starts = Vec::new();
     let mut from = 0usize;
     while let Some(tag) = src[from..].find("<style").map(|p| from + p) {
+        if let Some(script) = src[from..tag].find("<script").map(|p| from + p) {
+            from = src[script..]
+                .find("</script>")
+                .map_or(src.len(), |p| script + p + "</script>".len());
+            continue;
+        }
         let Some(body) = src[tag..].find('>').map(|p| tag + p + 1) else {
             break;
         };

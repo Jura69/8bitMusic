@@ -107,3 +107,28 @@ describe('player subscription to library-covers-updated', () => {
     expect(onCovers).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('player visibility while minimized or hidden', () => {
+  it('is hidden while either the document is hidden or the window is minimized', () => {
+    const player = new PlayerStore()
+    player.setWindowMinimized(true)
+    expect(player.isHidden).toBe(true)
+    player.setDocumentHidden(false)
+    expect(player.isHidden).toBe(true)
+    player.setWindowMinimized(false)
+    expect(player.isHidden).toBe(false)
+    player.setDocumentHidden(true)
+    expect(player.isHidden).toBe(true)
+    player.setDocumentHidden(false)
+    expect(player.isHidden).toBe(false)
+  })
+
+  it('refreshes the library after the first pull even when the pull fails', async () => {
+    vi.spyOn(commands, 'apiPendingOpenRequests').mockRejectedValue(new Error('ipc down'))
+    const onLibraryChanged = vi.fn()
+    const player = new PlayerStore()
+    await player.pullPendingOpenRequests(onLibraryChanged)
+    expect(onLibraryChanged).toHaveBeenCalledTimes(1)
+    expect(player.errorBanner).toContain('ipc down')
+  })
+})

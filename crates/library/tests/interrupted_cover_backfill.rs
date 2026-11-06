@@ -89,3 +89,34 @@ fn a_panic_while_reading_a_picture_only_drops_that_cover() {
     assert_eq!(rep.quarantined_count, 0);
     assert_eq!(state(&conn, "poison.wav"), (1, None, 0));
 }
+
+#[test]
+fn an_unwritable_cover_cache_leaves_tracks_pending_until_it_works_again() {
+    let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (root, db, _) = env("cache_unavailable");
+    let blocked = root.join("covers-blocked");
+    fs::write(&blocked, b"not a directory").unwrap();
+    let broken = CoverContext::new(&blocked);
+    let music = root.join("m");
+    fs::create_dir_all(&music).unwrap();
+    let sig = hw_safe_signal(11, 44_100, 256, 2, 16);
+    let tags = FixtureTags::sample("n.wav", "Art", "Alb");
+    write_tagged_wav(&music.join("n.wav"), 44_100, 2, 16, &sig, &tags).unwrap();
+    fs::write(music.join("cover.png"), build_rgb_png(64, 64, 40, 120, 90)).unwrap();
+    let conn = open_and_migrate(&db).unwrap();
+    let fid = add_folder(&conn, &music).unwrap();
+
+    scan_folder(&db, fid, &broken, |_, _| {}).unwrap();
+    assert_eq!(state(&conn, "n.wav"), (0, None, 0));
+    let first = backfill_pending_covers(&db, &broken, 100, |_, _| {}).unwrap();
+    assert_eq!((first.processed, first.updated_with_cover), (1, 0));
+    assert_eq!(state(&conn, "n.wav"), (0, None, 0));
+    assert_eq!(journal_rows(&conn), 0);
+
+    let working = CoverContext::new(root.join("covers"));
+    let second = backfill_pending_covers(&db, &working, 100, |_, _| {}).unwrap();
+    assert_eq!(second.updated_with_cover, 1);
+    let (scanned, cover_id, _) = state(&conn, "n.wav");
+    assert_eq!(scanned, 1);
+    assert!(has_all_cover_files(&working.covers_dir, &cover_id.unwrap()));
+}

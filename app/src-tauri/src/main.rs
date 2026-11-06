@@ -92,7 +92,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(handle_second_instance))
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("cover", handle_cover_uri_scheme)
-        .on_window_event(handle_window_drag_drop)
+        .on_window_event(handle_window_event)
         .setup(|app| {
             let data_dir = resolve_app_data_dir(app);
             let _ = std::fs::create_dir_all(&data_dir);

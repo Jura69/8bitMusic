@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::cover::cover_cache_file_write::write_unique_tmp_and_rename;
 use crate::cover::cover_image_processing::process_cover_image;
 use crate::cover::cover_picture_select::is_acceptable_cover_bytes;
 use md5::{Digest, Md5};
 use std::collections::HashMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-
-static TMP_NONCE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoverRecord {
@@ -20,7 +17,24 @@ pub struct CoverRecord {
     pub source_height: u32,
 }
 
-type InFlightCell = Arc<OnceLock<Option<CoverRecord>>>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoverStoreOutcome {
+    Stored(CoverRecord),
+    Unusable,
+    CacheUnavailable,
+}
+
+impl CoverStoreOutcome {
+    #[must_use]
+    pub fn into_record(self) -> Option<CoverRecord> {
+        match self {
+            Self::Stored(record) => Some(record),
+            Self::Unusable | Self::CacheUnavailable => None,
+        }
+    }
+}
+
+type InFlightCell = Arc<OnceLock<CoverStoreOutcome>>;
 
 #[derive(Debug, Default)]
 pub struct CoverInFlight {
@@ -122,47 +136,23 @@ pub fn has_all_cover_files(covers_dir: &Path, id: &str) -> bool {
     })
 }
 
-fn write_unique_tmp_and_rename(covers_dir: &Path, id: &str, size: &str, data: &[u8]) -> Option<()> {
-    let final_path = cover_file_path(covers_dir, id, size)?;
-    let pid = std::process::id();
-    let nonce = TMP_NONCE.fetch_add(1, Ordering::Relaxed);
-    let tid = format!("{:?}", std::thread::current().id());
-    let tid_digits: String = tid.chars().filter(char::is_ascii_digit).collect();
-    let tid_part = if tid_digits.is_empty() {
-        "0"
-    } else {
-        &tid_digits
-    };
-    let tmp_name = format!("{id}-{size}.{pid}-{tid_part}-{nonce}.tmp");
-    let tmp_path = covers_dir.join(tmp_name);
-    let write_res = (|| -> std::io::Result<()> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        f.write_all(data)?;
-        f.flush()
-    })();
-    if write_res.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-        return None;
+fn decode_and_store(covers_dir: &Path, id: &str, bytes: &[u8]) -> CoverStoreOutcome {
+    if fs::create_dir_all(covers_dir).is_err() {
+        return CoverStoreOutcome::CacheUnavailable;
     }
-    if fs::rename(&tmp_path, &final_path).is_err() {
-        let _ = fs::remove_file(&tmp_path);
-        if !final_path.is_file() {
-            return None;
+    let Some(proc) = process_cover_image(bytes) else {
+        return CoverStoreOutcome::Unusable;
+    };
+    for (size, data) in [
+        ("xs", &proc.xs_jpeg),
+        ("s", &proc.s_jpeg),
+        ("l", &proc.l_jpeg),
+    ] {
+        if write_unique_tmp_and_rename(covers_dir, id, size, data).is_none() {
+            return CoverStoreOutcome::CacheUnavailable;
         }
     }
-    Some(())
-}
-
-fn decode_and_store(covers_dir: &Path, id: &str, bytes: &[u8]) -> Option<CoverRecord> {
-    fs::create_dir_all(covers_dir).ok()?;
-    let proc = process_cover_image(bytes)?;
-    write_unique_tmp_and_rename(covers_dir, id, "xs", &proc.xs_jpeg)?;
-    write_unique_tmp_and_rename(covers_dir, id, "s", &proc.s_jpeg)?;
-    write_unique_tmp_and_rename(covers_dir, id, "l", &proc.l_jpeg)?;
-    Some(CoverRecord {
+    CoverStoreOutcome::Stored(CoverRecord {
         id: id.to_string(),
         dominant_color: proc.dominant_color,
         source_width: proc.source_width,
@@ -171,17 +161,22 @@ fn decode_and_store(covers_dir: &Path, id: &str, bytes: &[u8]) -> Option<CoverRe
 }
 
 #[must_use]
-pub fn ensure_cover(ctx: &CoverContext, bytes: &[u8]) -> Option<CoverRecord> {
+pub fn store_cover(ctx: &CoverContext, bytes: &[u8]) -> CoverStoreOutcome {
     if !is_acceptable_cover_bytes(bytes) {
-        return None;
+        return CoverStoreOutcome::Unusable;
     }
     let id = compute_cover_id(bytes);
     let cell = ctx.in_flight.acquire_cell(&ctx.covers_dir, &id);
     let res = cell
         .get_or_init(|| decode_and_store(&ctx.covers_dir, &id, bytes))
         .clone();
-    if res.is_none() {
+    if !matches!(res, CoverStoreOutcome::Stored(_)) {
         ctx.in_flight.remove_if_same(&id, &cell);
     }
     res
+}
+
+#[must_use]
+pub fn ensure_cover(ctx: &CoverContext, bytes: &[u8]) -> Option<CoverRecord> {
+    store_cover(ctx, bytes).into_record()
 }

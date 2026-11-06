@@ -271,6 +271,7 @@ export interface EngineEventCallbacks {
   onScanProgress?: (payload: ScanProgressPayload) => void
   onOpenRequestsUpdated?: (payload: { source?: string; imported_ids?: number[] }) => void
   onLibraryCoversUpdated?: (payload: LibraryCoversUpdatedPayload) => void
+  onWindowMinimizedChanged?: (payload: { minimized: boolean }) => void
 }
 
 export async function subscribeEngineEvents(
@@ -359,6 +360,13 @@ export async function subscribeEngineEvents(
     unlistens.push(
       await listen<LibraryCoversUpdatedPayload>('library-covers-updated', (e) =>
         cbs.onLibraryCoversUpdated?.(e.payload),
+      ),
+    )
+  }
+  if (cbs.onWindowMinimizedChanged) {
+    unlistens.push(
+      await listen<{ minimized: boolean }>('window-minimized-changed', (e) =>
+        cbs.onWindowMinimizedChanged?.(e.payload),
       ),
     )
   }

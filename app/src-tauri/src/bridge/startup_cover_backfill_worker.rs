@@ -2,7 +2,9 @@
 
 use crate::bridge::library_handle::LibraryHandle;
 use crate::wire::dto::ScanProgressPayload;
-use bitmusic_library::{BATCH_SIZE, CoverContext, backfill_pending_covers};
+use bitmusic_library::{
+    BATCH_SIZE, CoverContext, backfill_pending_slice, select_pending_cover_backfill,
+};
 use serde_json::json;
 use std::sync::MutexGuard;
 use std::thread;
@@ -31,30 +33,39 @@ where
     D: FnOnce(usize),
 {
     let mut outcome = StartupBackfillOutcome::default();
-    let mut previous_remaining = usize::MAX;
-    loop {
-        let offset = outcome.processed;
+    let selected = {
+        let _scan_guard = lock_fn();
+        select_pending_cover_backfill(lib.db_path(), ctx)
+    };
+    let pending = match selected {
+        Ok(pending) => pending,
+        Err(err) => {
+            eprintln!("8bitMusic startup cover backfill failed: {err}");
+            return outcome;
+        }
+    };
+    let total = pending.len();
+    let mut start = 0usize;
+    while start < total {
+        let end = (start + batch_size.max(1)).min(total);
         let result = {
             let _scan_guard = lock_fn();
-            backfill_pending_covers(lib.db_path(), ctx, batch_size, |done, total| {
-                on_progress(offset + done, offset + total);
-            })
+            backfill_pending_slice(lib.db_path(), ctx, &pending, start..end, &mut on_progress)
         };
-        let report = match result {
-            Ok(report) => report,
+        match result {
+            Ok(report) => {
+                outcome.processed += report.processed;
+                outcome.updated_with_cover += report.updated_with_cover;
+            }
             Err(err) => {
                 eprintln!("8bitMusic startup cover backfill failed: {err}");
                 break;
             }
-        };
-        outcome.processed += report.processed;
-        outcome.updated_with_cover += report.updated_with_cover;
-        let stalled = report.remaining >= previous_remaining;
-        if report.processed == 0 || report.remaining == 0 || stalled {
-            break;
         }
-        previous_remaining = report.remaining;
-        thread::sleep(PAUSE_BETWEEN_BATCHES);
+        start = end;
+        if start < total {
+            thread::sleep(PAUSE_BETWEEN_BATCHES);
+        }
     }
     if outcome.processed > 0 {
         on_done(outcome.updated_with_cover);

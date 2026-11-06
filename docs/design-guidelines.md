@@ -94,7 +94,7 @@ Do chính sách bảo mật CSP `default-src 'self'` cấm tải font từ mạn
 ### 5.3. Ngân sách Chuyển động & Hiệu năng (Motion & CPU Budget < 2%)
 - **Không animation vô hạn khi đang phát:** Không dùng `@keyframes` quay đĩa, sóng nhạc, hay hiệu ứng nhấp nháy liên tục trong lúc phát nhạc.
 - **Transition ngắn khi tương tác:** Chỉ dùng CSS transition ngắn (`120ms–150ms ease`) cho trạng thái hover/focus của nút phát phủ trên `AlbumCard`, nút điều khiển và viền tiêu điểm.
-- **Tối ưu khi cửa sổ ẩn (`playerStore.isHidden`):** Khi cửa sổ thu nhỏ hoặc bị che khuất (`document.hidden`), giao diện ngừng cập nhật DOM thanh tiến độ seek và thời gian phát để giữ mức sử dụng CPU toàn ứng dụng `≤ 0,65%` khi thu nhỏ và `< 2%` khi mở màn `NowPlayingView`.
+- **Tối ưu khi cửa sổ ẩn (`playerStore.isHidden`):** Khi cửa sổ thu nhỏ (sự kiện `window-minimized-changed` từ Rust, vì WebView2 trong wry không tự báo `document.hidden` khi thu nhỏ) hoặc `document.hidden`, giao diện ngừng cập nhật DOM thanh tiến độ seek và thời gian phát để giữ mức sử dụng CPU toàn ứng dụng `≤ 0,65%` khi thu nhỏ và `< 2%` khi mở màn `NowPlayingView`.
 
 ### 5.4. Chế độ Cover của màn Đang phát (`now-playing/NowPlayingCoverMode.svelte`)
 - **Hai chế độ:** màn Đang phát có **Console** (bố cục studio, sơ đồ tín hiệu, volume, cảnh báo spec) và **Cover** (cover lớn, ẩn mọi thứ khác). Lựa chọn lưu ở `localStorage` key `bitmusic.nowPlayingMode` (`ui-prefs.svelte.ts`); giá trị lạ hoặc không đọc được thì về `console`.

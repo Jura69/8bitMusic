@@ -107,5 +107,5 @@ fn startup_backfill_worker_waits_for_held_scan_lock_and_relocks_per_batch() {
     let (outcome, progress) = worker.join().unwrap();
     assert_eq!(outcome.processed, 3);
     assert_eq!(progress, vec![(1, 3), (2, 3), (3, 3)]);
-    assert_eq!(LOCK_ACQUISITIONS.load(Ordering::SeqCst), 3);
+    assert_eq!(LOCK_ACQUISITIONS.load(Ordering::SeqCst), 4);
 }

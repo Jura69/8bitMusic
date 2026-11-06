@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::cover::cover_cache_store::{CoverContext, CoverStoreOutcome, store_cover};
 use crate::cover::cover_picture_select::{MAX_COVER_BYTES, is_acceptable_cover_bytes};
 use std::collections::HashMap;
 use std::fs;
@@ -82,6 +83,19 @@ pub fn resolve_cover_bytes(
     }
     let bytes = fs::read(&sidecar_path).ok()?;
     is_acceptable_cover_bytes(&bytes).then_some(bytes)
+}
+
+#[must_use]
+pub fn resolve_and_store_cover(
+    track_path: &Path,
+    embedded: Option<Vec<u8>>,
+    memo: &FolderSidecarMemo,
+    ctx: &CoverContext,
+) -> CoverStoreOutcome {
+    match resolve_cover_bytes(track_path, embedded, memo) {
+        Some(bytes) => store_cover(ctx, &bytes),
+        None => CoverStoreOutcome::Unusable,
+    }
 }
 
 #[cfg(test)]

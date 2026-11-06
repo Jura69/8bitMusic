@@ -128,15 +128,9 @@ pub fn scan_folder<F: FnMut(usize, usize)>(
         for ((_, ps, mtime, size), outcome) in chunk.iter().zip(outcomes) {
             if let Ok(res) = outcome {
                 match res {
-                    Ok((tr, cov)) => {
+                    Ok((tr, outcome)) => {
                         let rl = upsert_analyzed_track(
-                            &tx,
-                            folder_id,
-                            ps,
-                            *mtime,
-                            *size,
-                            &tr,
-                            cov.as_ref(),
+                            &tx, folder_id, ps, *mtime, *size, &tr, &outcome,
                         )?;
                         (rep.relinked_playlist_items, rep.tags_read_count) =
                             (rep.relinked_playlist_items + rl, rep.tags_read_count + 1);

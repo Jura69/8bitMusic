@@ -18,8 +18,8 @@ pub use scan::{
 pub use store::{schema_migrations, schema_v2_covers_queue};
 
 pub use cover_cache_store::{
-    CoverContext, CoverInFlight, CoverRecord, compute_cover_id, cover_file_path,
-    has_all_cover_files, is_valid_cover_id, is_valid_cover_size,
+    CoverContext, CoverInFlight, CoverRecord, CoverStoreOutcome, compute_cover_id, cover_file_path,
+    has_all_cover_files, is_valid_cover_id, is_valid_cover_size, store_cover,
 };
 pub use cover_image_processing::{
     COVER_SIZES, DEFAULT_GRAY_DOMINANT_COLOR, MAX_IMAGE_ALLOC_BYTES, MAX_IMAGE_DIMENSION,
@@ -30,7 +30,7 @@ pub use cover_picture_select::{
     MAX_COVER_BYTES, has_jpeg_or_png_magic, is_acceptable_cover_bytes, select_id3_picture,
     select_lofty_picture,
 };
-pub use cover_source_resolver::{FolderSidecarMemo, resolve_cover_bytes};
+pub use cover_source_resolver::{FolderSidecarMemo, resolve_and_store_cover, resolve_cover_bytes};
 pub use external_track_db::{
     ExternalImportReport, ExternalImportedTrack, TrackPathStatus, import_external_files,
     lookup_track_path_status, upsert_external_track,
@@ -60,7 +60,10 @@ pub use schema_migrations::{
     migrate_with_list, open_and_migrate, open_connection,
 };
 pub use schema_v2_covers_queue::SCHEMA_V2;
-pub use startup_cover_backfill::{StartupBackfillReport, backfill_pending_covers};
+pub use startup_cover_backfill::{
+    PendingCoverBackfill, StartupBackfillReport, backfill_pending_covers, backfill_pending_slice,
+    select_pending_cover_backfill,
+};
 pub use tag_reader::{
     AnalyzedTrack, TrackTags, analyze_count, read_embedded_picture, read_track_metadata,
     reset_analyze_count, reset_tags_read_count, set_panic_on_filename, tags_read_count,

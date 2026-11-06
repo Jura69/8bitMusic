@@ -128,6 +128,10 @@ fn css_and_svelte_style_comments_are_red_and_literals_green() {
         "app/src/B.svelte",
         "<p>x</p>\n<style>\n  p { content: '/* no */'; }\n</style>\n",
     );
+    t.write(
+        "app/src/C.svelte",
+        "<script lang=\"ts\">\n  const css = `<style> /* inside a template literal */ </style>`\n</script>\n<p>{css}</p>\n",
+    );
     assert_clean(&t.raw("no_comments", ""));
 }
 

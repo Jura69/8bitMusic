@@ -9,6 +9,7 @@ use crate::store::schema_migrations::{LibraryError, open_connection};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -19,9 +20,27 @@ pub struct StartupBackfillReport {
     pub remaining: usize,
 }
 
-struct PendingCoverCandidates {
+#[derive(Debug, Default)]
+pub struct PendingCoverBackfill {
     present: Vec<BackfillItem>,
     skipped_absent: usize,
+}
+
+impl PendingCoverBackfill {
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.present.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.present.is_empty()
+    }
+
+    #[must_use]
+    pub fn skipped_absent(&self) -> usize {
+        self.skipped_absent
+    }
 }
 
 type CandidateRow = (i64, String, bool, Option<String>);
@@ -64,7 +83,7 @@ fn resolve_interrupted_cover_attempts(conn: &mut Connection) -> Result<(), Libra
 fn select_pending_candidates(
     conn: &Connection,
     ctx: &CoverContext,
-) -> Result<PendingCoverCandidates, LibraryError> {
+) -> Result<PendingCoverBackfill, LibraryError> {
     let mut cover_files_ok: HashMap<String, bool> = HashMap::new();
     let mut present = Vec::new();
     let mut skipped_absent = 0usize;
@@ -84,7 +103,7 @@ fn select_pending_candidates(
             skipped_absent += 1;
         }
     }
-    Ok(PendingCoverCandidates {
+    Ok(PendingCoverBackfill {
         present,
         skipped_absent,
     })
@@ -103,21 +122,33 @@ fn count_tracks_with_cover(
     Ok(count)
 }
 
-pub fn backfill_pending_covers<F: FnMut(usize, usize)>(
+pub fn select_pending_cover_backfill(
     db_path: &Path,
     ctx: &CoverContext,
-    max_items: usize,
-    mut on_progress: F,
-) -> Result<StartupBackfillReport, LibraryError> {
+) -> Result<PendingCoverBackfill, LibraryError> {
     let mut conn = open_connection(db_path)?;
     resolve_interrupted_cover_attempts(&mut conn)?;
-    let candidates = select_pending_candidates(&conn, ctx)?;
-    let pending_total = candidates.present.len();
-    let batch = &candidates.present[..pending_total.min(max_items)];
-    let mut processed = 0usize;
+    select_pending_candidates(&conn, ctx)
+}
+
+pub fn backfill_pending_slice<F: FnMut(usize, usize)>(
+    db_path: &Path,
+    ctx: &CoverContext,
+    pending: &PendingCoverBackfill,
+    range: Range<usize>,
+    mut on_progress: F,
+) -> Result<StartupBackfillReport, LibraryError> {
+    let total = pending.len();
+    let (start, end) = (
+        range.start.min(total),
+        range.end.min(total).max(range.start.min(total)),
+    );
+    let batch = &pending.present[start..end];
+    let mut conn = open_connection(db_path)?;
+    let mut processed = start;
     if !batch.is_empty() {
         let mut rep = ScanReport {
-            total_files_seen: pending_total,
+            total_files_seen: total,
             ..Default::default()
         };
         run_cover_backfill_batches(
@@ -131,9 +162,19 @@ pub fn backfill_pending_covers<F: FnMut(usize, usize)>(
         )?;
     }
     Ok(StartupBackfillReport {
-        processed,
+        processed: processed - start,
         updated_with_cover: count_tracks_with_cover(&conn, batch)?,
-        skipped_absent: candidates.skipped_absent,
-        remaining: pending_total - batch.len(),
+        skipped_absent: pending.skipped_absent,
+        remaining: total - end,
     })
+}
+
+pub fn backfill_pending_covers<F: FnMut(usize, usize)>(
+    db_path: &Path,
+    ctx: &CoverContext,
+    max_items: usize,
+    on_progress: F,
+) -> Result<StartupBackfillReport, LibraryError> {
+    let pending = select_pending_cover_backfill(db_path, ctx)?;
+    backfill_pending_slice(db_path, ctx, &pending, 0..max_items, on_progress)
 }

@@ -75,6 +75,18 @@ export class PlayerStore {
   queueIndex = $state<number | null>(null)
   isHidden = $state<boolean>(false)
   private lastHiddenTickAt = 0
+  private documentHidden = false
+  private windowMinimized = false
+
+  setDocumentHidden(hidden: boolean): void {
+    this.documentHidden = hidden
+    this.isHidden = this.documentHidden || this.windowMinimized
+  }
+
+  setWindowMinimized(minimized: boolean): void {
+    this.windowMinimized = minimized
+    this.isHidden = this.documentHidden || this.windowMinimized
+  }
 
   applySnapshot(snap: PlayerSnapshotDto): void {
     this.state = snap.state
@@ -139,9 +151,10 @@ export class PlayerStore {
         this.errorBanner = pending.notices.join(' • ')
       }
       await this.refreshSnapshot()
-      onLibraryChanged?.()
     } catch (err) {
       this.errorBanner = String(err)
+    } finally {
+      onLibraryChanged?.()
     }
   }
 
@@ -208,6 +221,7 @@ export class PlayerStore {
         this.deviceLabel = device_label
       },
       onScanProgress,
+      onWindowMinimizedChanged: ({ minimized }) => this.setWindowMinimized(minimized),
       onOpenRequestsUpdated: () => {
         void this.pullPendingOpenRequests(onLibraryChanged)
       },
