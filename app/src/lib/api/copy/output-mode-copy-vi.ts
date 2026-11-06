@@ -37,6 +37,7 @@ export const OUTPUT_MODE_UI_COPY_VI = {
   driverLabel: 'Driver',
   wrapperSuffix: '(trung gian)',
   appliesTo: (deviceName: string) => `Áp dụng cho ${deviceName}`,
+  windowsDefaultDevice: 'thiết bị mặc định hiện tại của Windows',
   applying: 'Đang áp dụng…',
   applyFailed: 'Chưa đổi được chế độ phát.',
 } as const

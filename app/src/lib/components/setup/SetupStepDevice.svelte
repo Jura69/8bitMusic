@@ -49,7 +49,10 @@
         type="radio"
         name="setup-device"
         checked={setupWizardStore.selectedEndpointId === opt.id}
-        onchange={() => (setupWizardStore.selectedEndpointId = opt.id)}
+        onchange={() => {
+          setupWizardStore.selectedEndpointId = opt.id
+          setupWizardStore.selectedDriver = null
+        }}
       />
       <span>{opt.name}</span>
     </label>

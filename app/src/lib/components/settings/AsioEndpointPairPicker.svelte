@@ -13,6 +13,7 @@
   let open = $state(false)
   let selected = $state('')
   let saving = $state(false)
+  let failed = $state(false)
 
   const selectedName = $derived(endpointVolumeStore.choices.find((c) => c.id === selected)?.name ?? null)
   const nameMismatch = $derived(selectedName !== null && !pairNameLooksRelated(asioName, selectedName))
@@ -25,10 +26,13 @@
   async function savePair(): Promise<void> {
     if (!selected || saving) return
     saving = true
+    failed = false
     try {
       await endpointVolumeStore.link(asioName, selected)
       open = false
       onPaired?.()
+    } catch {
+      failed = true
     } finally {
       saving = false
     }
@@ -58,6 +62,9 @@
     </div>
     {#if nameMismatch}
       <p class="pair-warn" role="note">{COPY.pairNameMismatch}</p>
+    {/if}
+    {#if failed}
+      <p class="pair-warn" role="alert">{COPY.pairFailed}</p>
     {/if}
   {/if}
 </div>

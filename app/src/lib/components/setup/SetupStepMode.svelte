@@ -37,9 +37,9 @@
 
 {#if setupWizardStore.applyError !== null}
   <div class="step-error" role="alert">
-    <p>{COPY.modeApplyFailed}</p>
-    {#if errorParts.messages.length + errorParts.details.length > 0}
-      <TechDetails lines={[...errorParts.messages, ...errorParts.details]} />
+    <p>{errorParts.messages[0] ?? COPY.modeApplyFailed}</p>
+    {#if errorParts.messages.length > 1 || errorParts.details.length > 0}
+      <TechDetails lines={[...errorParts.messages.slice(1), ...errorParts.details]} />
     {/if}
   </div>
 {/if}

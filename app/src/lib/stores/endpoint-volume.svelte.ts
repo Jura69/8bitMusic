@@ -104,11 +104,11 @@ class EndpointVolumeStore {
     this.manualConsent = true
   }
 
-  dismissConsent(): void {
-    const id = this.status.endpoint_id
-    if (id && !this.dismissedConsent.includes(id)) {
-      this.dismissedConsent = [...this.dismissedConsent, id]
-    }
+  dismissConsent(alsoEndpointId: string | null = null): void {
+    const ids = [this.status.endpoint_id, alsoEndpointId].filter(
+      (id): id is string => id !== null && !this.dismissedConsent.includes(id),
+    )
+    if (ids.length > 0) this.dismissedConsent = [...this.dismissedConsent, ...new Set(ids)]
     this.manualConsent = false
   }
 

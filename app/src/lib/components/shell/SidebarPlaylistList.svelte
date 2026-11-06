@@ -62,6 +62,7 @@
   }
 
   async function submitRename(id: number): Promise<void> {
+    if (renamingId !== id) return
     const value = renameValue.trim()
     renamingId = null
     if (value) await playlistsStore.renamePlaylist(id, value)

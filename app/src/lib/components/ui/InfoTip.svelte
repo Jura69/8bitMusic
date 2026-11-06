@@ -93,8 +93,15 @@
       const target = e.target as Node
       if (!trigger?.contains(target) && !bubble?.contains(target)) send('outside')
     }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') send('escape')
+    }
     document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   })
 
   $effect(() => () => {

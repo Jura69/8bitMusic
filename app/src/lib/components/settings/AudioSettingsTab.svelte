@@ -6,7 +6,7 @@
   import { splitErrorDetail } from '../../api/error-detail-split'
   import type { OutputDeviceDto, OutputMode } from '../../api/types'
   import { compatStore, currentOutputMode } from '../../stores/compat.svelte'
-  import { outputChoiceStore, resolveModeContext } from '../../stores/output-choice.svelte'
+  import { outputChoiceStore, pickAsioDriver, resolveModeContext } from '../../stores/output-choice.svelte'
   import { playerStore } from '../../stores/player.svelte'
   import EndpointVolumeSection from '../device-settings/EndpointVolumeSection.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -40,7 +40,7 @@
   )
   const candidates = $derived(ctx.candidates)
   const driverOptions = $derived<OutputDeviceDto[]>(ctx.driverOptions)
-  const asioDriver = $derived(chosenDriver ?? currentAsioDriver ?? candidates[0]?.id ?? driverOptions[0]?.id ?? null)
+  const asioDriver = $derived(pickAsioDriver(chosenDriver, candidates, currentAsioDriver, driverOptions))
   const selectedMode = $derived<OutputMode | null>(endpointId === currentEndpoint ? currentMode : null)
   const recommended = $derived(ctx.recommended)
   const unpairedDriver = $derived(currentMode === 'asio' && currentAsioDriver && !currentAsioEndpoint ? currentAsioDriver : null)
@@ -85,7 +85,12 @@
       <InfoTip text={COPY.deviceInfo} />
     </label>
     <div class="field-row">
-      <select id="audio-device-select" bind:value={selectedEndpoint} disabled={outputChoiceStore.applying}>
+      <select
+        id="audio-device-select"
+        bind:value={selectedEndpoint}
+        disabled={outputChoiceStore.applying}
+        onchange={() => (chosenDriver = null)}
+      >
         <option value={DEFAULT_OPTION}>{COPY.windowsDefault}</option>
         {#each outputChoiceStore.endpoints as ep (ep.id)}
           <option value={ep.id}>{ep.name}</option>
@@ -119,7 +124,7 @@
       selected={selectedMode}
       {recommended}
       {currentMode}
-      appliesToName={endpointId === null ? resolvedEndpointName : null}
+      appliesToName={endpointId === null ? (resolvedEndpointName ?? OUTPUT_MODE_UI_COPY_VI.windowsDefaultDevice) : null}
       asioDrivers={driverOptions}
       {asioDriver}
       busy={outputChoiceStore.applying}
@@ -128,8 +133,10 @@
     />
     {#if errorParts.messages.length > 0}
       <div class="apply-error" role="alert">
-        <p>{OUTPUT_MODE_UI_COPY_VI.applyFailed}</p>
-        <TechDetails lines={[...errorParts.messages, ...errorParts.details]} />
+        <p>{errorParts.messages[0] ?? OUTPUT_MODE_UI_COPY_VI.applyFailed}</p>
+        {#if errorParts.messages.length > 1 || errorParts.details.length > 0}
+          <TechDetails lines={[...errorParts.messages.slice(1), ...errorParts.details]} />
+        {/if}
       </div>
     {/if}
     {#if unpairedDriver}

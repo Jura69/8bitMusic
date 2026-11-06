@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { OUTPUT_MODE_UI_COPY_VI } from '../../api/copy/output-mode-copy-vi'
   import { SETTINGS_COPY_VI } from '../../api/copy/settings-copy-vi'
   import { SETUP_COPY_VI as COPY } from '../../api/copy/setup-copy-vi'
   import { compatStore, currentOutputMode } from '../../stores/compat.svelte'
   import { endpointVolumeStore } from '../../stores/endpoint-volume.svelte'
-  import { outputChoiceStore, resolveModeContext } from '../../stores/output-choice.svelte'
+  import { outputChoiceStore, pickAsioDriver, resolveModeContext } from '../../stores/output-choice.svelte'
   import { playerStore } from '../../stores/player.svelte'
   import { expectedVolumeEndpoint, setupWizardStore as wiz } from '../../stores/setup-wizard.svelte'
   import SetupDone from './SetupDone.svelte'
@@ -15,6 +16,8 @@
   let dialogEl = $state<HTMLDivElement | null>(null)
   let confirmExit = $state(false)
   let freshSetup = $state(false)
+  let initialEndpointId = $state<string | null>(null)
+  let recommendedFor = $state<string | null | undefined>(undefined)
 
   const currentMode = $derived(currentOutputMode(playerStore.backend, compatStore.effectiveBackend))
   const currentAsioDriver = $derived(playerStore.backend === 'asio' ? playerStore.deviceId : null)
@@ -25,7 +28,7 @@
   const deviceName = $derived(
     outputChoiceStore.endpoints.find((e) => e.id === ctx.resolvedEndpointId)?.name ?? SETTINGS_COPY_VI.windowsDefault,
   )
-  const asioDriver = $derived(wiz.selectedDriver ?? ctx.candidates[0]?.id ?? currentAsioDriver ?? ctx.driverOptions[0]?.id ?? null)
+  const asioDriver = $derived(pickAsioDriver(wiz.selectedDriver, ctx.candidates, currentAsioDriver, ctx.driverOptions))
   const volumeMode = $derived(wiz.modeApplied ? wiz.selectedMode : currentMode)
   const expectedEndpoint = $derived(
     expectedVolumeEndpoint(
@@ -39,7 +42,7 @@
   const stepNumber = $derived(wiz.step === 'done' ? null : wiz.step)
 
   function exitWizard(): void {
-    endpointVolumeStore.dismissConsent()
+    endpointVolumeStore.dismissConsent(expectedEndpoint)
     wiz.finish()
   }
 
@@ -53,14 +56,23 @@
     const current = await outputChoiceStore.currentChoice()
     const asioEndpoint = outputChoiceStore.asioDrivers.find((d) => d.id === current.asioDriver)?.endpoint_id ?? null
     wiz.selectedEndpointId = current.mode === 'asio' ? asioEndpoint : current.endpointId
-    wiz.selectedDriver = current.asioDriver
+    initialEndpointId = wiz.selectedEndpointId
+    wiz.selectedDriver = null
     freshSetup = current.mode === 'exclusive' && current.endpointId === null
     wiz.selectedMode = freshSetup ? ctx.recommended : current.mode
   }
 
   $effect(() => {
-    if (wiz.step === 2 && freshSetup) wiz.selectedMode = ctx.recommended
+    if (wiz.step !== 2 || !freshSetup || recommendedFor === ctx.resolvedEndpointId) return
+    recommendedFor = ctx.resolvedEndpointId
+    wiz.selectedMode = ctx.recommended
   })
+
+  function skipDevice(): void {
+    wiz.selectedEndpointId = initialEndpointId
+    wiz.selectedDriver = null
+    wiz.next()
+  }
 
   async function continueFromMode(): Promise<void> {
     const mode = wiz.selectedMode ?? ctx.recommended
@@ -139,7 +151,9 @@
           {deviceName}
           recommended={ctx.recommended}
           {currentMode}
-          appliesToName={wiz.selectedEndpointId === null && ctx.resolvedEndpointId ? deviceName : null}
+          appliesToName={wiz.selectedEndpointId === null
+            ? (ctx.resolvedEndpointId ? deviceName : OUTPUT_MODE_UI_COPY_VI.windowsDefaultDevice)
+            : null}
           driverOptions={ctx.driverOptions}
           {asioDriver}
         />
@@ -157,7 +171,7 @@
 
     {#if wiz.step === 1}
       <footer class="setup-nav">
-        <button type="button" class="btn-ghost" onclick={() => wiz.next()}>{COPY.skip}</button>
+        <button type="button" class="btn-ghost" onclick={skipDevice}>{COPY.skip}</button>
         <button type="button" class="btn-primary" onclick={() => wiz.next()}>{COPY.next}</button>
       </footer>
     {:else if wiz.step === 2}

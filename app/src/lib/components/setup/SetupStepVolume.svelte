@@ -73,7 +73,7 @@
         if (lockAllowed) void endpointVolumeStore.setLock(true)
       }}
       onDecline={() => void endpointVolumeStore.setLock(false).then(() => setupWizardStore.next())}
-      onLater={() => setupWizardStore.skipVolume(() => endpointVolumeStore.dismissConsent())}
+      onLater={() => setupWizardStore.skipVolume(() => endpointVolumeStore.dismissConsent(expectedEndpointId))}
     />
   {:else}
     <h2 id="setup-step-title" class="step-title">{COPY.volumeTitle}</h2>
@@ -107,7 +107,9 @@
         type="button"
         class="btn-primary"
         onclick={() => {
-          if (!setupWizardStore.clickGuardActive()) setupWizardStore.skipVolume(() => endpointVolumeStore.dismissConsent())
+          if (!setupWizardStore.clickGuardActive()) {
+            setupWizardStore.skipVolume(() => endpointVolumeStore.dismissConsent(expectedEndpointId))
+          }
         }}
       >
         {stepState === 'checking' ? COPY.skip : COPY.next}

@@ -18,6 +18,7 @@ export const ENDPOINT_VOLUME_COPY_VI = {
   pairSelectAria: 'Thiết bị Windows của driver',
   pairPlaceholder: 'Chọn thiết bị',
   pairConfirm: 'Ghép',
+  pairFailed: 'Chưa ghép được, hãy thử lại.',
   pairNameMismatch: 'Tên thiết bị khác tên driver — kiểm tra lại trước khi ghép.',
   consentTitle: (deviceName: string) => `Khóa volume Windows ở 100% cho ${deviceName}?`,
   consentLevelPercent: (percent: string) =>

@@ -8,7 +8,9 @@ import {
   currentChoiceFromSettings,
   isNoopChoice,
   pairNameLooksRelated,
+  pickAsioDriver,
   recommendMode,
+  shouldShowBypassSafety,
 } from '../stores/output-choice.svelte'
 import { playerStore } from '../stores/player.svelte'
 
@@ -66,6 +68,24 @@ describe('Mode recommendation', () => {
     expect(isNoopChoice(shared, { mode: 'shared', endpointId: XI1, asioDriver: null })).toBe(false)
     expect(isNoopChoice(asio, { mode: 'asio', endpointId: XI1, asioDriver: 'ONIX_XI1 ASIO' })).toBe(true)
     expect(isNoopChoice(asio, { mode: 'exclusive', endpointId: XI1, asioDriver: null })).toBe(false)
+  })
+
+  it('picks the driver paired with the chosen endpoint, not the current one', () => {
+    const xi1 = driver('ONIX_XI1 ASIO', XI1)
+    const other = driver('Other DAC ASIO', LAPTOP)
+    expect(pickAsioDriver(null, [other], 'ONIX_XI1 ASIO', [xi1, other])).toBe('Other DAC ASIO')
+    expect(pickAsioDriver(null, [xi1], 'ONIX_XI1 ASIO', [xi1])).toBe('ONIX_XI1 ASIO')
+    expect(pickAsioDriver('Picked', [xi1], 'ONIX_XI1 ASIO', [xi1])).toBe('Picked')
+    expect(pickAsioDriver(null, [], 'ONIX_XI1 ASIO', [xi1, other])).toBe('ONIX_XI1 ASIO')
+    expect(pickAsioDriver(null, [], null, [other])).toBe('Other DAC ASIO')
+  })
+
+  it('always shows the Windows volume safety line for ASIO and Exclusive', () => {
+    expect(shouldShowBypassSafety(null, 'exclusive')).toBe(true)
+    expect(shouldShowBypassSafety(null, 'asio')).toBe(true)
+    expect(shouldShowBypassSafety('asio', 'shared')).toBe(true)
+    expect(shouldShowBypassSafety('shared', 'exclusive')).toBe(false)
+    expect(shouldShowBypassSafety(null, 'shared')).toBe(false)
   })
 
   it('warns when an endpoint name does not mention the driver device', () => {

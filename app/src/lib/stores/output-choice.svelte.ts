@@ -50,6 +50,22 @@ export function resolveModeContext(
   }
 }
 
+export function shouldShowBypassSafety(tentative: OutputMode | null, current: OutputMode | null): boolean {
+  const mode = tentative ?? current
+  return mode === 'asio' || mode === 'exclusive'
+}
+
+export function pickAsioDriver(
+  chosen: string | null,
+  candidates: readonly OutputDeviceDto[],
+  current: string | null,
+  options: readonly OutputDeviceDto[],
+): string | null {
+  if (chosen) return chosen
+  if (candidates.length > 0) return candidates.find((c) => c.id === current)?.id ?? candidates[0].id
+  return current ?? options[0]?.id ?? null
+}
+
 export function currentChoiceFromSettings(s: AppSettings, effectiveDeviceId: string | null): OutputChoice {
   if (s.backend === 'asio') return { mode: 'asio', endpointId: null, asioDriver: s.device_id }
   const target = s.device_id ?? effectiveDeviceId

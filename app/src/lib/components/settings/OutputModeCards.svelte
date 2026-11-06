@@ -2,6 +2,7 @@
   import { OUTPUT_MODE_COPY_VI, OUTPUT_MODE_UI_COPY_VI as UI } from '../../api/copy/output-mode-copy-vi'
   import { SAFETY_COPY_VI } from '../../api/copy/safety-copy-vi'
   import type { OutputDeviceDto, OutputMode } from '../../api/types'
+  import { shouldShowBypassSafety } from '../../stores/output-choice.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
 
   interface Props {
@@ -36,7 +37,7 @@
   const enabledModes = $derived(MODES.filter((m) => m !== 'asio' || asioAvailable))
   const tentative = $derived(focusedMode ?? selected)
   const rovingMode = $derived(tentative && enabledModes.includes(tentative) ? tentative : enabledModes[0])
-  const showBypassSafety = $derived(currentMode === 'shared' && tentative !== null && tentative !== 'shared')
+  const showBypassSafety = $derived(shouldShowBypassSafety(tentative, currentMode))
 
   function activate(mode: OutputMode): void {
     if (busy || !enabledModes.includes(mode)) return
