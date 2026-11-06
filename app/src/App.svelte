@@ -202,4 +202,7 @@
   .cover-shell { display: flex; flex-direction: column; width: 100%; height: 100vh; background: var(--bg-chassis); }
   .cover-banners { position: relative; z-index: 60; flex-shrink: 0; }
   .main-stage { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
+  @media (max-width: 900px) {
+    .workspace-body { grid-template-columns: 190px 1fr; }
+  }
 </style>

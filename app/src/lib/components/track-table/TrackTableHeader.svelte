@@ -107,4 +107,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  @media (max-width: 1000px) {
+    .table-header {
+      grid-template-columns: 36px 1.6fr 1fr 130px 56px 56px;
+    }
+    .table-header > .col-cover,
+    .table-header > .col-album {
+      display: none;
+    }
+  }
 </style>

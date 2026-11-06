@@ -163,4 +163,14 @@
     display: inline-flex;
     align-items: center;
   }
+
+  @media (max-width: 1000px) {
+    .virtual-row {
+      grid-template-columns: 36px 1.6fr 1fr 130px 56px 56px;
+    }
+    .virtual-row > .col-cover,
+    .virtual-row > .col-album {
+      display: none;
+    }
+  }
 </style>
