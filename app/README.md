@@ -1,47 +1,69 @@
-# Svelte + TS + Vite
+# 8bitMusic desktop app
 
-This template should help get you started developing with Svelte and TypeScript in Vite.
+**English** · [Tiếng Việt](#tiếng-việt)
 
-## Recommended IDE Setup
+This folder holds the 8bitMusic desktop app: a [Tauri 2](https://tauri.app/) shell (`src-tauri/`, crate `bitmusic-app`) and a [Svelte 5](https://svelte.dev/) + TypeScript interface built with Vite (`src/`). For what the player does and how to install it, see the [project README](../README.md).
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+## Layout
 
-## Need an official Svelte framework?
+| Path | Contents |
+| --- | --- |
+| `src/lib/api` | Typed wrappers around Tauri commands, shared types, UI copy and pure logic |
+| `src/lib/stores` | Application state (Svelte 5 runes) |
+| `src/lib/components` | Svelte components |
+| `src/lib/__tests__` | Vitest tests |
+| `src-tauri/src` | Rust side: IPC commands, bridge to the audio engine and library, settings |
+| `src-tauri/tauri.conf.json` | Window, security policy, bundle and installer settings |
 
-Check out [SvelteKit](https://github.com/sveltejs/kit#readme), which is also powered by Vite. Deploy anywhere with its serverless-first approach and adapt to various platforms, with out of the box support for TypeScript, SCSS, and Less, and easily-added support for mdsvex, GraphQL, PostCSS, Tailwind CSS, and more.
+Imports flow one way, `api → stores → components`; ESLint enforces it.
 
-## Technical considerations
+## Scripts
 
-**Why use this over SvelteKit?**
+Run from this folder, with Node.js 22 or later:
 
-- It brings its own routing solution which might not be preferable for some users.
-- It is first and foremost a framework that just happens to use Vite under the hood, not a Vite app.
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install dependencies from the lock file |
+| `npm run tauri dev` | Run the app with hot reload (starts Vite on port 5173) |
+| `npm run build` | Build the interface into `dist/`; needed before workspace `cargo clippy` or `cargo build` |
+| `npm run check` | Type-check Svelte and TypeScript |
+| `npm run lint` | ESLint with zero warnings allowed |
+| `npm test` | Run the Vitest tests |
+| `npx tauri build --bundles msi,nsis -- --locked` | Build the Windows installers |
 
-This template contains as little as possible to get started with Vite + TypeScript + Svelte, while taking into account the developer experience with regards to HMR and intellisense. It demonstrates capabilities on par with the other `create-vite` templates and is a good starting point for beginners dipping their toes into a Vite + Svelte project.
+The Rust toolchain, Windows build requirements and full check list are in the [project README](../README.md#build-from-source).
 
-Should you later need the extended capabilities and extensibility provided by SvelteKit, the template has been structured similarly to SvelteKit so that it is easy to migrate.
+---
 
-**Why `global.d.ts` instead of `compilerOptions.types` inside `jsconfig.json` or `tsconfig.json`?**
+## Tiếng Việt
 
-Setting `compilerOptions.types` shuts out all other types not explicitly listed in the configuration. Using triple-slash references keeps the default TypeScript setting of accepting type information from the entire workspace, while also adding `svelte` and `vite/client` type information.
+Thư mục này chứa ứng dụng desktop 8bitMusic: phần vỏ [Tauri 2](https://tauri.app/) (`src-tauri/`, crate `bitmusic-app`) và giao diện [Svelte 5](https://svelte.dev/) + TypeScript build bằng Vite (`src/`). Trình phát làm gì và cài đặt ra sao: xem [README của dự án](../README.vi.md).
 
-**Why include `.vscode/extensions.json`?**
+### Cấu trúc
 
-Other templates indirectly recommend extensions via the README, but this file allows VS Code to prompt the user to install the recommended extension upon opening the project.
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `src/lib/api` | Hàm gọi command Tauri có kiểu, kiểu dùng chung, câu chữ giao diện và logic thuần |
+| `src/lib/stores` | Trạng thái ứng dụng (Svelte 5 runes) |
+| `src/lib/components` | Component Svelte |
+| `src/lib/__tests__` | Test Vitest |
+| `src-tauri/src` | Phía Rust: command IPC, cầu nối tới engine âm thanh và thư viện, cài đặt |
+| `src-tauri/tauri.conf.json` | Cấu hình cửa sổ, chính sách bảo mật, đóng gói và bộ cài |
 
-**Why enable `allowJs` in the TS template?**
+Import chỉ đi một chiều `api → stores → components`; ESLint bắt buộc điều này.
 
-While `allowJs: false` would indeed prevent the use of `.js` files in the project, it does not prevent the use of JavaScript syntax in `.svelte` files. In addition, it would force `checkJs: false`, bringing the worst of both worlds: not being able to guarantee the entire codebase is TypeScript, and also having worse typechecking for the existing JavaScript. In addition, there are valid use cases in which a mixed codebase may be relevant.
+### Lệnh
 
-**Why is HMR not preserving my local component state?**
+Chạy trong thư mục này, cần Node.js 22 trở lên:
 
-HMR state preservation comes with a number of gotchas! It has been disabled by default in both `svelte-hmr` and `@sveltejs/vite-plugin-svelte` due to its often surprising behavior. You can read the details [here](https://github.com/rixo/svelte-hmr#svelte-hmr).
+| Lệnh | Tác dụng |
+| --- | --- |
+| `npm ci` | Cài phụ thuộc theo lock file |
+| `npm run tauri dev` | Chạy app có hot reload (mở Vite ở cổng 5173) |
+| `npm run build` | Build giao diện vào `dist/`; cần chạy trước `cargo clippy` hoặc `cargo build` toàn workspace |
+| `npm run check` | Kiểm tra kiểu Svelte và TypeScript |
+| `npm run lint` | ESLint, không cho phép cảnh báo nào |
+| `npm test` | Chạy test Vitest |
+| `npx tauri build --bundles msi,nsis -- --locked` | Đóng gói bộ cài Windows |
 
-If you have state that's important to retain within a component, consider creating an external store which would not be replaced by HMR.
-
-```ts
-// store.ts
-// An extremely simple external store
-import { writable } from 'svelte/store'
-export default writable(0)
-```
+Toolchain Rust, yêu cầu build trên Windows và danh sách lệnh kiểm tra đầy đủ nằm trong [README của dự án](../README.vi.md#build-từ-mã-nguồn).

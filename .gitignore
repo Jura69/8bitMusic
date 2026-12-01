@@ -32,3 +32,6 @@ fixtures/generated/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Agent plans, reports and journals live in a separate private repository
+/plans/
