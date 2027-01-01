@@ -35,13 +35,13 @@ symphonia = { version = "0.6.1", default-features = false, features = [
 ] }
 rtrb = "0.4.1"
 md-5 = "0.11"
-wasapi = "=0.26.0"
-windows = "0.62.2"
-lofty = "0.25.5"
+wasapi = "=0.29.0"
+windows = "0.101.0"
+lofty = "0.26.0"
 id3 = "1.17.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
-rusqlite = { version = "0.41", features = ["bundled"] }
-walkdir = "2.5"
+rusqlite = { version = "0.44", features = ["bundled"] }
+walkdir = "3.1"
 tauri = "2"
 tauri-build = "2"
 tauri-plugin-dialog = "2"
